@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% from "_admin_fields.html" import fields with context %}
+{% block title %}Team area - Sipna Papers{% endblock %}
+{% block content %}
+<div class="admin-head">
+  <h1>Team area</h1>
+  <form method="post" action="{{ url_for('admin_logout') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="btn-small btn-quiet" type="submit">Sign out</button>
+  </form>
+</div>
+
+<section class="block">
+  <h2>Waiting for a check ({{ pending|length }})</h2>
+  {% if not pending %}
+    <div class="empty"><p><strong>Nothing is waiting.</strong> Uploads the app could not confirm by itself appear here.</p></div>
+  {% endif %}
+  {% for p in pending %}
+    {% set f = p.fields %}
+    {% set vals = {'branch': f.get('branch') or p.branch, 'exam_type': f.get('exam_type') or p.exam_type,
+                   'subject_code': f.get('subject_code'), 'subject_name': f.get('subject_name'),
+                   'semester': f.get('semester'), 'season': f.get('season'), 'exam_year': f.get('exam_year')} %}
+    <article class="review">
+      <header>
+        <p><strong>Upload #{{ p.id }}</strong>, {{ p.pages }} page{{ 's' if p.pages != 1 }}. Chosen by student: {{ BRANCH_NAMES[p.branch] }}, {{ EXAM_LABEL[p.exam_type] }}.</p>
+        <p class="why">Why it is here: {{ p.reason }}</p>
+        <a class="btn-small" href="{{ url_for('admin_pending_file', pid=p.id) }}" target="_blank" rel="noopener">View the paper</a>
+      </header>
+      <form method="post" action="{{ url_for('admin_approve', pid=p.id) }}">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        {{ fields(vals, 'p' ~ p.id ~ '-') }}
+        <div class="actions">
+          <button class="btn-small" type="submit">Approve and publish</button>
+          <button class="btn-small btn-danger" type="submit" formaction="{{ url_for('admin_reject', pid=p.id) }}" data-confirm="Reject and delete this upload?" formnovalidate>Reject</button>
+        </div>
+      </form>
+    </article>
+  {% endfor %}
+</section>
+
+<section class="block">
+  <h2>Published papers</h2>
+  <form class="search" action="{{ url_for('admin') }}" method="get" role="search">
+    <label class="sr" for="aq">Find a paper</label>
+    <input id="aq" name="q" type="search" value="{{ q }}" placeholder="Subject name or course code">
+    <button type="submit">Find</button>
+  </form>
+  {% if not q %}<p class="muted">Showing the latest 60. Search to find an older one.</p>{% endif %}
+  <ul class="rows">
+    {% for p in papers %}
+      <li class="row row-tight">
+        <div class="row-main">
+          <span class="row-title">{{ p.subject_name }}</span>
+          <span class="row-sub">{{ p.subject_code }}, {{ EXAM_LABEL[p.exam_type] }}, {{ SEASON_LABEL[p.season] }} {{ p.exam_year }}, {{ BRANCH_NAMES[p.branch] }}</span>
+        </div>
+        <span class="actions">
+          <a class="btn-small btn-quiet" href="{{ url_for('paper_view', paper_id=p.id) }}" target="_blank" rel="noopener">View</a>
+          <a class="btn-small btn-quiet" href="{{ url_for('admin_edit', pid=p.id) }}">Edit</a>
+          <form method="post" action="{{ url_for('admin_delete', pid=p.id) }}" data-confirm="Delete this paper for everyone?">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <button class="btn-small btn-danger" type="submit">Delete</button>
+          </form>
+        </span>
+      </li>
+    {% else %}
+      <li class="row"><span class="muted">No papers found.</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endblock %}

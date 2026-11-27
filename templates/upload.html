@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Upload a paper - Sipna Papers{% endblock %}
+{% block content %}
+<h1>Upload a paper</h1>
+<p class="lead">Add a question paper that is missing. We read it to make sure it is filed under the right exam and department.</p>
+
+<form id="upload-form" class="form" action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data">
+  <div class="field">
+    <label for="branch">Department</label>
+    <select id="branch" name="branch" required>
+      <option value="" {{ 'selected' if not sel_branch }} disabled>Choose a department</option>
+      {% for code, name in BRANCHES %}
+        <option value="{{ code }}" {{ 'selected' if code == sel_branch }}>{{ name }}</option>
+      {% endfor %}
+    </select>
+    <p class="help">First year subjects are the same for every branch, so choose “Applied Science &amp; Humanities”.</p>
+  </div>
+
+  <fieldset class="field">
+    <legend>Which exam is it?</legend>
+    <div class="choices">
+      {% for key, label in EXAMS %}
+        <label class="choice">
+          <input type="radio" name="exam" value="{{ key }}" required {{ 'checked' if key == sel_exam }}>
+          <span>{{ label }}</span>
+        </label>
+      {% endfor %}
+    </div>
+    <p class="help">MSE 1 and MSE 2 are the two mid semester exams. ESE is the end semester exam. If you choose the wrong one, the paper is rejected.</p>
+  </fieldset>
+
+  <div class="field">
+    <label for="files">Paper (PDF or photos)</label>
+    <input id="files" name="files" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple required>
+    <ul id="file-list" class="file-list" aria-live="polite"></ul>
+    <p id="file-warning" class="help warn" hidden></p>
+  </div>
+
+  <div class="tips">
+    <h2>For a quick approval</h2>
+    <ul>
+      <li>Include the first page. The college name, course code and exam name must be visible.</li>
+      <li>Photographing? Lay the paper flat in good light, one photo per page, in order.</li>
+      <li>Up to 8 files, 40 MB in total. Photos are shrunk automatically.</li>
+    </ul>
+  </div>
+
+  <button id="submit-btn" class="btn" type="submit">Upload paper</button>
+  <p id="busy" class="busy" hidden role="status">Reading your paper. This can take up to 30 seconds, so keep this page open.</p>
+</form>
+{% endblock %}

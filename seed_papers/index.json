@@ -1,0 +1,200 @@
+[
+  {
+    "file": "BTITPC07IT3T_MSE1_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTITPC07IT3T",
+    "subject_name": "Computer Architecture & Organization",
+    "exam_type": "MSE1",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 2
+  },
+  {
+    "file": "BTITPC03IT3T_MSE1_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTITPC03IT3T",
+    "subject_name": "Data Structures & Algorithm",
+    "exam_type": "MSE1",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 2
+  },
+  {
+    "file": "BTITPC05IT3T_MSE1_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTITPC05IT3T",
+    "subject_name": "Object Oriented Programming",
+    "exam_type": "MSE1",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 2
+  },
+  {
+    "file": "BTALOE03IT3T_MSE1_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTALOE03IT3T",
+    "subject_name": "Soft Skills and Presentation Skills",
+    "exam_type": "MSE1",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 1
+  },
+  {
+    "file": "BTITHM01IT3T_MSE1_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTITHM01IT3T",
+    "subject_name": "Management Information System",
+    "exam_type": "MSE1",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 1
+  },
+  {
+    "file": "BTITPC07IT3T_MSE2_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTITPC07IT3T",
+    "subject_name": "Computer Architecture & Organization",
+    "exam_type": "MSE2",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 2
+  },
+  {
+    "file": "BTITPC03IT3T_MSE2_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTITPC03IT3T",
+    "subject_name": "Data Structures & Algorithm",
+    "exam_type": "MSE2",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 2
+  },
+  {
+    "file": "BTITPC05IT3T_MSE2_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTITPC05IT3T",
+    "subject_name": "Object Oriented Programming",
+    "exam_type": "MSE2",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 1
+  },
+  {
+    "file": "BTITPC02IT3T_MSE2_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTITPC02IT3T",
+    "subject_name": "Discrete Structures & Graph Theory",
+    "exam_type": "MSE2",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 2
+  },
+  {
+    "file": "BTALMD11AD3T_MSE2_W2026.pdf",
+    "branch": "AIDS",
+    "semester": 3,
+    "subject_code": "BTALMD11AD3T",
+    "subject_name": "Fundamentals of Artificial Intelligence",
+    "exam_type": "MSE2",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 2
+  },
+  {
+    "file": "BTALOE03IT3T_MSE2_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTALOE03IT3T",
+    "subject_name": "Soft Skills and Presentation Skills",
+    "exam_type": "MSE2",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 1
+  },
+  {
+    "file": "BTITHM01IT3T_MSE2_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTITHM01IT3T",
+    "subject_name": "Management Information System",
+    "exam_type": "MSE2",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 1
+  },
+  {
+    "file": "BTITPC07IT3T_ESE_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTITPC07IT3T",
+    "subject_name": "Computer Architecture & Organization",
+    "exam_type": "ESE",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 1
+  },
+  {
+    "file": "BTITHM01IT3T_ESE_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTITHM01IT3T",
+    "subject_name": "Management Information System",
+    "exam_type": "ESE",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 1
+  },
+  {
+    "file": "BTITPC03IT3T_ESE_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTITPC03IT3T",
+    "subject_name": "Data Structures & Algorithm",
+    "exam_type": "ESE",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 3
+  },
+  {
+    "file": "BTITPC05IT3T_ESE_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTITPC05IT3T",
+    "subject_name": "Object Oriented Programming",
+    "exam_type": "ESE",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 2
+  },
+  {
+    "file": "BTALOE03IT3T_ESE_W2026.pdf",
+    "branch": "IT",
+    "semester": 3,
+    "subject_code": "BTALOE03IT3T",
+    "subject_name": "Soft Skills and Presentation Skills",
+    "exam_type": "ESE",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 1
+  },
+  {
+    "file": "BTALMD11AD3T_ESE_W2026.pdf",
+    "branch": "AIDS",
+    "semester": 3,
+    "subject_code": "BTALMD11AD3T",
+    "subject_name": "Fundamentals of Artificial Intelligence",
+    "exam_type": "ESE",
+    "season": "WINTER",
+    "exam_year": 2026,
+    "pages": 2
+  }
+]

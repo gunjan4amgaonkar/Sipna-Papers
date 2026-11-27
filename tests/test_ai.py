@@ -1,0 +1,135 @@
+import json
+import unittest
+from unittest import mock
+
+import helpers  # noqa: F401
+import ai
+
+LISTING = {"models": [
+    {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+    {"name": "models/gemini-3.5-flash-lite", "supportedGenerationMethods": ["generateContent"]},
+    {"name": "models/gemini-3.8-flash", "supportedGenerationMethods": ["generateContent", "countTokens"]},
+    {"name": "models/gemini-3.9-flash-preview-11-2026", "supportedGenerationMethods": ["generateContent"]},
+    {"name": "models/gemini-3.8-flash-image", "supportedGenerationMethods": ["generateContent"]},
+    {"name": "models/gemini-3.8-flash-live", "supportedGenerationMethods": ["bidiGenerateContent"]},
+    {"name": "models/gemini-3.8-flash-tts", "supportedGenerationMethods": ["generateContent"]},
+    {"name": "models/text-embedding-004", "supportedGenerationMethods": ["embedContent"]},
+    {"name": "models/gemma-4-27b", "supportedGenerationMethods": ["generateContent"]},
+    {"name": "models/gemini-2.0-flash-exp", "supportedGenerationMethods": ["generateContent"]},
+]}
+
+GOOD = {"is_question_paper": True, "exam_text": "ESE", "course_code": "BTITPC07IT3T"}
+
+
+def reply(obj, fence=False):
+    text = json.dumps(obj)
+    if fence:
+        text = "```json\n" + text + "\n```"
+    return {"candidates": [{"content": {"parts": [{"text": text}]}}]}
+
+
+class Resp:
+    def __init__(self, status=200, body=None):
+        self.status_code = status
+        self._body = body if body is not None else {}
+
+    def json(self):
+        return self._body
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise RuntimeError(self.status_code)
+
+
+class Picking(unittest.TestCase):
+    def test_prefers_newest_stable_non_lite_flash_and_skips_unusable(self):
+        picked = ai.pick_models(LISTING)
+        self.assertEqual(picked[0], "models/gemini-3.8-flash")
+        for bad in ("image", "live", "tts", "embedding", "gemma", "exp"):
+            self.assertFalse(any(bad in m for m in picked), bad)
+        self.assertEqual(len(picked), 3)
+
+    def test_empty_listing(self):
+        self.assertEqual(ai.pick_models({}), [])
+
+
+class Parsing(unittest.TestCase):
+    def test_plain_and_fenced_json(self):
+        self.assertEqual(ai.parse_reply(reply(GOOD)), GOOD)
+        self.assertEqual(ai.parse_reply(reply(GOOD, fence=True)), GOOD)
+
+    def test_garbage_raises(self):
+        for bad in ({}, {"candidates": []}, {"candidates": [{"content": {"parts": [{"text": "no json"}]}}]},
+                    {"candidates": [{"content": {"parts": [{"text": "[1,2]"}]}}]}, {"candidates": [{"finishReason": "SAFETY"}]}):
+            with self.assertRaises(Exception):
+                ai.parse_reply(bad)
+
+
+class Extract(unittest.TestCase):
+    def setUp(self):
+        ai._MODEL_CACHE.update(at=0.0, models=[])
+
+    def test_no_key(self):
+        with self.assertRaises(ai.AIUnavailable):
+            ai.extract([b"x"], "")
+
+    def test_happy_path_sends_images_and_key_header(self):
+        with mock.patch("ai.requests.get", return_value=Resp(200, LISTING)), \
+             mock.patch("ai.requests.post", return_value=Resp(200, reply(GOOD))) as post:
+            out = ai.extract([b"jpeg1", b"jpeg2"], "KEY")
+        self.assertEqual(out, GOOD)
+        url = post.call_args.args[0]
+        self.assertTrue(url.endswith("models/gemini-3.8-flash:generateContent"), url)
+        self.assertEqual(post.call_args.kwargs["headers"]["x-goog-api-key"], "KEY")
+        parts = post.call_args.kwargs["json"]["contents"][0]["parts"]
+        self.assertEqual(len(parts), 3)   # prompt + 2 images
+        self.assertEqual(post.call_args.kwargs["json"]["generationConfig"]["temperature"], 0)
+
+    def test_falls_back_to_next_model_on_429_and_404(self):
+        seq = [Resp(429), Resp(404), Resp(200, reply(GOOD))]
+        with mock.patch("ai.requests.get", return_value=Resp(200, LISTING)), \
+             mock.patch("ai.requests.post", side_effect=seq) as post:
+            self.assertEqual(ai.extract([b"x"], "KEY"), GOOD)
+        self.assertEqual(post.call_count, 3)
+
+    def test_all_models_fail(self):
+        with mock.patch("ai.requests.get", return_value=Resp(200, LISTING)), \
+             mock.patch("ai.requests.post", return_value=Resp(500)):
+            with self.assertRaises(ai.AIUnavailable):
+                ai.extract([b"x"], "KEY")
+
+    def test_rejected_key_stops_immediately(self):
+        with mock.patch("ai.requests.get", return_value=Resp(200, LISTING)), \
+             mock.patch("ai.requests.post", return_value=Resp(403)) as post:
+            with self.assertRaises(ai.AIUnavailable):
+                ai.extract([b"x"], "BAD")
+        self.assertEqual(post.call_count, 1)
+
+    def test_model_listing_failure_is_unavailable_not_crash(self):
+        import requests
+        with mock.patch("ai.requests.get", side_effect=requests.ConnectionError("down")):
+            with self.assertRaises(ai.AIUnavailable):
+                ai.extract([b"x"], "KEY")
+
+    def test_network_error_on_call_tries_next(self):
+        import requests
+        seq = [requests.Timeout("slow"), Resp(200, reply(GOOD))]
+        with mock.patch("ai.requests.get", return_value=Resp(200, LISTING)), \
+             mock.patch("ai.requests.post", side_effect=seq):
+            self.assertEqual(ai.extract([b"x"], "KEY"), GOOD)
+
+    def test_configured_models_skip_listing(self):
+        with mock.patch("ai.requests.get") as get, mock.patch("ai.requests.post", return_value=Resp(200, reply(GOOD))) as post:
+            ai.extract([b"x"], "KEY", ["my-model"])
+        get.assert_not_called()
+        self.assertTrue(post.call_args.args[0].endswith("models/my-model:generateContent"))
+
+    def test_bad_reply_tries_next_then_gives_up(self):
+        with mock.patch("ai.requests.get", return_value=Resp(200, LISTING)), \
+             mock.patch("ai.requests.post", return_value=Resp(200, {"candidates": []})):
+            with self.assertRaises(ai.AIUnavailable):
+                ai.extract([b"x"], "KEY")
+
+
+if __name__ == "__main__":
+    unittest.main()

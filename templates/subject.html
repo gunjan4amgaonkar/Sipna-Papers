@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ s.name }} papers - Sipna Papers{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb">
+  <a href="{{ url_for('home') }}">Home</a> <span aria-hidden="true">/</span>
+  <a href="{{ url_for('dept', code=s.branch) }}">{{ BRANCH_NAMES[s.branch] }}</a> <span aria-hidden="true">/</span>
+  <span>{{ s.code }}</span>
+</nav>
+<h1>{{ s.name }}</h1>
+<p class="lead">{{ s.code }}. {{ semester_label(s.semester) }}, {{ year_title(s.semester) }}.</p>
+
+{% for key, label in EXAMS %}
+<section class="block exam" id="{{ key }}">
+  <h2>{{ label }}</h2>
+  {% if s.exams[key] %}
+    <ul class="rows">
+      {% for p in s.exams[key] %}
+        <li class="row row-tight">
+          <div class="row-main">
+            <span class="row-title">{{ SEASON_LABEL[p.season] }} {{ p.exam_year }}</span>
+            <span class="row-sub">{{ p.pages }} page{{ 's' if p.pages != 1 }}</span>
+          </div>
+          <span class="actions">
+            <a class="btn-small" href="{{ url_for('paper_view', paper_id=p.id) }}" target="_blank" rel="noopener">View</a>
+            <a class="btn-small btn-quiet" href="{{ url_for('paper_download', paper_id=p.id) }}">Download</a>
+          </span>
+        </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <div class="empty">
+      <p><strong>{{ label }} paper not uploaded yet.</strong> Have it? Upload it so the next student finds it here.</p>
+      <a class="btn-small" href="{{ url_for('upload', branch=s.branch, exam=key) }}">Upload {{ label }}</a>
+    </div>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

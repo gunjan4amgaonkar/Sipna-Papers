@@ -1,0 +1,36 @@
+"""Settings. Everything secret comes from environment variables - nothing is hard-coded."""
+import os
+
+
+def _int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, "").strip() or default)
+    except ValueError:
+        return default
+
+
+def _flag(name: str, default: bool) -> bool:
+    raw = os.environ.get(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+class Config:
+    # Neon (or any Postgres) connection string. Empty => a local SQLite file, for testing on your laptop.
+    DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+    SQLITE_PATH = os.environ.get("SQLITE_PATH", "local.db")
+
+    SECRET_KEY = os.environ.get("SECRET_KEY", "").strip()
+    ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+
+    GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+    GEMINI_MODELS = [m.strip() for m in os.environ.get("GEMINI_MODELS", "").split(",") if m.strip()]
+
+    MAX_UPLOAD_MB = _int("MAX_UPLOAD_MB", 40)
+    UPLOADS_PER_HOUR_PER_IP = _int("UPLOADS_PER_HOUR_PER_IP", 40)
+    UPLOADS_PER_HOUR_TOTAL = _int("UPLOADS_PER_HOUR_TOTAL", 300)
+    AI_CALLS_PER_DAY = _int("AI_CALLS_PER_DAY", 300)
+
+    SEED_ON_START = _flag("SEED_ON_START", True)
+    DEBUG = _flag("FLASK_DEBUG", False)

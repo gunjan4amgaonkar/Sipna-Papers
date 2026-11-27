@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Team sign-in - Sipna Papers{% endblock %}
+{% block content %}
+<h1>Team sign-in</h1>
+<p class="lead">For the club members who check uploads and remove wrong papers.</p>
+{% if error %}<p class="flash flash-error" role="alert">{{ error }}</p>{% endif %}
+<form class="form narrow" method="post" action="{{ url_for('admin_login') }}">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="field">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required>
+  </div>
+  <button class="btn" type="submit">Sign in</button>
+</form>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "_admin_fields.html" import fields with context %}
+{% block title %}Edit paper - Sipna Papers{% endblock %}
+{% block content %}
+<nav class="crumbs"><a href="{{ url_for('admin') }}">Team area</a> <span aria-hidden="true">/</span> <span>Edit paper #{{ p.id }}</span></nav>
+<h1>Edit paper details</h1>
+<p class="lead">Fix a wrongly read course code, exam or year. The paper file itself does not change.</p>
+<form class="form" method="post" action="{{ url_for('admin_edit', pid=p.id) }}">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {{ fields(p, 'e-') }}
+  <div class="actions">
+    <button class="btn" type="submit">Save changes</button>
+    <a class="btn btn-quiet" href="{{ url_for('admin') }}">Cancel</a>
+  </div>
+</form>
+{% endblock %}

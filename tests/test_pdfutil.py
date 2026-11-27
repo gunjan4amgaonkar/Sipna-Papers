@@ -1,0 +1,105 @@
+import io
+import unittest
+
+import helpers  # noqa: F401  (sets sys.path)
+import pdfutil
+from helpers import make_pdf_bytes, make_photo
+
+
+class Normalize(unittest.TestCase):
+    def test_photo_becomes_small_valid_pdf(self):
+        big = make_photo(size=(4000, 5300))
+        out = pdfutil.normalize_files([("p.jpg", big)])
+        self.assertEqual(out.pages, 1)
+        self.assertTrue(out.pdf.startswith(b"%PDF-"))
+        self.assertLess(len(out.pdf), len(big))
+        import pypdf
+        r = pypdf.PdfReader(io.BytesIO(out.pdf))
+        self.assertEqual(len(r.pages), 1)
+        img = pdfutil.Image.open(io.BytesIO(out.page_jpegs[0]))
+        self.assertLessEqual(max(img.size), pdfutil.LONG_EDGE)
+
+    def test_pdf_pages_counted_and_rendered(self):
+        src = make_pdf_bytes(3)
+        out = pdfutil.normalize_files([("a.pdf", src)])
+        self.assertEqual(out.pages, 3)
+        self.assertEqual(len(out.page_jpegs), 3)
+
+    def test_several_photos_are_pages_in_order(self):
+        out = pdfutil.normalize_files([("1.jpg", make_photo("one", seed=1)), ("2.png", make_photo("two", fmt="PNG", seed=2)),
+                                       ("3.webp", make_photo("three", fmt="WEBP", seed=3))])
+        self.assertEqual(out.pages, 3)
+
+    def test_same_input_gives_same_hash_different_input_differs(self):
+        a1 = pdfutil.normalize_files([("a.jpg", make_photo(seed=1))])
+        a2 = pdfutil.normalize_files([("a.jpg", make_photo(seed=1))])
+        b = pdfutil.normalize_files([("a.jpg", make_photo(seed=9))])
+        self.assertEqual(a1.sha256, a2.sha256)
+        self.assertNotEqual(a1.sha256, b.sha256)
+
+    def test_output_readable_by_poppler_and_pdfium(self):
+        import subprocess, tempfile, os
+        out = pdfutil.normalize_files([("a.jpg", make_photo()), ("b.jpg", make_photo(seed=3))])
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
+            f.write(out.pdf)
+        try:
+            info = subprocess.run(["pdfinfo", f.name], capture_output=True, text=True).stdout
+            self.assertIn("Pages:           2", info)
+            import pypdfium2 as pdfium
+            self.assertEqual(len(pdfium.PdfDocument(out.pdf)), 2)
+        finally:
+            os.unlink(f.name)
+
+    def test_junk_is_rejected_politely(self):
+        for name, data in [("x.txt", b"hello world"), ("x.exe", b"MZ\x90\x00" * 50), ("x.pdf", b"%PDF-1.4 broken"),
+                           ("x.jpg", b"\xff\xd8\xff garbage")]:
+            with self.assertRaises(pdfutil.UploadError, msg=name):
+                pdfutil.normalize_files([(name, data)])
+
+    def test_gif_and_other_image_formats_rejected(self):
+        buf = io.BytesIO()
+        pdfutil.Image.new("RGB", (50, 50)).save(buf, "GIF")
+        with self.assertRaises(pdfutil.UploadError):
+            pdfutil.normalize_files([("a.gif", buf.getvalue())])
+
+    def test_empty_and_too_many(self):
+        with self.assertRaises(pdfutil.UploadError):
+            pdfutil.normalize_files([])
+        with self.assertRaises(pdfutil.UploadError):
+            pdfutil.normalize_files([("a.jpg", b"")])
+        with self.assertRaises(pdfutil.UploadError):
+            pdfutil.normalize_files([("a.jpg", make_photo(size=(200, 300)))] * (pdfutil.MAX_FILES + 1))
+
+    def test_too_many_pages(self):
+        from pypdf import PdfWriter
+        w = PdfWriter()
+        for _ in range(pdfutil.MAX_PAGES + 1):
+            w.add_blank_page(width=595, height=842)
+        buf = io.BytesIO()
+        w.write(buf)
+        with self.assertRaises(pdfutil.UploadError):
+            pdfutil.normalize_files([("a.pdf", buf.getvalue())])
+        # exactly at the limit is fine
+        w = PdfWriter()
+        for _ in range(pdfutil.MAX_PAGES):
+            w.add_blank_page(width=595, height=842)
+        buf = io.BytesIO()
+        w.write(buf)
+        self.assertEqual(pdfutil.normalize_files([("a.pdf", buf.getvalue())]).pages, pdfutil.MAX_PAGES)
+
+    def test_transparent_png_and_palette_images_work(self):
+        buf = io.BytesIO()
+        pdfutil.Image.new("RGBA", (300, 400), (255, 0, 0, 80)).save(buf, "PNG")
+        self.assertEqual(pdfutil.normalize_files([("a.png", buf.getvalue())]).pages, 1)
+        buf = io.BytesIO()
+        pdfutil.Image.new("P", (300, 400)).save(buf, "PNG")
+        self.assertEqual(pdfutil.normalize_files([("a.png", buf.getvalue())]).pages, 1)
+
+    def test_pretending_to_be_pdf_by_name_does_not_matter(self):
+        # the type is decided by the bytes, never by the filename
+        out = pdfutil.normalize_files([("evil.pdf", make_photo(size=(300, 400)))])
+        self.assertEqual(out.pages, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>{% block title %}Sipna Papers - previous year question papers{% endblock %}</title>
+  <meta name="description" content="MSE 1, MSE 2 and ESE previous year question papers for every department of Sipna College of Engineering &amp; Technology, Amravati.">
+  <meta name="theme-color" content="#1e3a8a">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v=2">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="{{ url_for('home') }}">Sipna Papers</a>
+      <nav class="nav" aria-label="Main">
+        <a href="{{ url_for('home') }}">Browse</a>
+        <a class="nav-upload" href="{{ url_for('upload') }}">Upload a paper</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% for cat, msg in msgs %}<p class="flash flash-{{ cat }}" role="status">{{ msg }}</p>{% endfor %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="foot">
+    <div class="wrap foot-row">
+      <p>Made by students for students of Sipna College of Engineering &amp; Technology. This is not an official college website.</p>
+      <p><a href="{{ url_for('admin') }}">Team sign-in</a></p>
+    </div>
+  </footer>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=1" defer></script>
+</body>
+</html>

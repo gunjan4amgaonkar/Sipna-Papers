@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ o.title }} - Sipna Papers{% endblock %}
+{% block content %}
+<section class="result result-{{ o.kind }}">
+  <h1>{{ o.title }}</h1>
+  <p class="lead">{{ o.message }}</p>
+  <div class="result-actions">
+    {% if o.link %}<a class="btn" href="{{ o.link }}">{{ o.link_text or 'Continue' }}</a>{% endif %}
+    <a class="btn btn-quiet" href="{{ url_for('upload') }}">{{ 'Upload another paper' if o.kind != 'rejected' else 'Try again' }}</a>
+    <a class="btn btn-quiet" href="{{ url_for('home') }}">Back to browse</a>
+  </div>
+</section>
+{% endblock %}

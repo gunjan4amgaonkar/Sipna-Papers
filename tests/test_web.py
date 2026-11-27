@@ -1,0 +1,299 @@
+import io
+import os
+import re
+import unittest
+from unittest import mock
+
+import helpers
+from helpers import good_meta, make_photo
+
+from app import create_app
+
+
+class WebCase(unittest.TestCase):
+    def setUp(self):
+        _db, self.path = helpers.temp_db(seed=False)
+        self.app = create_app({"SQLITE_PATH": self.path, "SECRET_KEY": "s" * 40, "ADMIN_PASSWORD": "open-sesame",
+                               "GEMINI_API_KEY": "k", "SEED_ON_START": False})
+        self.c = self.app.test_client()
+
+    def tearDown(self):
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            try:
+                os.unlink(self.path + suffix)
+            except OSError:
+                pass
+
+    def upload(self, branch, exam, meta=None, error=None, photo=None, client=None):
+        photo = photo or make_photo(seed=hash((branch, exam, str(meta))) % 150)
+        fake = mock.patch("ai.extract", side_effect=error) if error else mock.patch("ai.extract", return_value=meta)
+        with fake:
+            return (client or self.c).post("/upload", data={"branch": branch, "exam": exam,
+                                                           "files": [(io.BytesIO(photo), "paper.jpg")]},
+                                           content_type="multipart/form-data")
+
+    def login(self, client=None):
+        client = client or self.c
+        page = client.get("/admin/login").get_data(as_text=True)
+        token = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+        r = client.post("/admin/login", data={"csrf": token, "password": "open-sesame"})
+        self.assertEqual(r.status_code, 302)
+        return client
+
+    def csrf(self, client=None):
+        page = (client or self.c).get("/admin").get_data(as_text=True)
+        return re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+
+
+class Browse(WebCase):
+    def test_all_pages_render(self):
+        for path in ["/", "/search", "/search?q=data", "/dept/IT", "/dept/CSE", "/dept/ENTC", "/dept/CIVIL", "/dept/MECH",
+                     "/dept/AIDS", "/dept/ASH", "/dept/it", "/subject/BTITPC03IT3T", "/upload", "/offline", "/healthz",
+                     "/healthz?db=1", "/manifest.webmanifest", "/sw.js", "/static/css/app.css", "/static/js/app.js"]:
+            r = self.c.get(path)
+            self.assertEqual(r.status_code, 200 if "subject" not in path else 404, path)  # library starts empty
+
+    def test_every_department_page_has_the_empty_message_when_it_has_no_papers(self):
+        for code in ["CSE", "ENTC", "CIVIL", "MECH", "AIDS", "IT"]:
+            html = self.c.get(f"/dept/{code}").get_data(as_text=True)
+            self.assertIn("No papers here yet", html, code)
+            for sem in ("Semester III", "Semester IV", "Semester VIII"):
+                self.assertIn(sem, html, code)
+        html = self.c.get("/dept/ASH").get_data(as_text=True)
+        self.assertIn("Semester I", html)
+        self.assertIn("Semester II", html)
+        self.assertNotIn("Semester III<", html)
+
+    def test_unknown_things_are_404_not_500(self):
+        for path in ["/dept/NOPE", "/subject/ZZZZZZZZ", "/subject/a", "/paper/999/view", "/paper/999/download", "/nope",
+                     "/subject/%27%3B%20DROP%20TABLE%20papers%3B--"]:
+            self.assertEqual(self.c.get(path).status_code, 404, path)
+
+    def test_security_headers(self):
+        r = self.c.get("/")
+        self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff")
+        self.assertIn("default-src 'self'", r.headers["Content-Security-Policy"])
+        self.assertEqual(r.headers["X-Frame-Options"], "DENY")
+
+    def test_no_inline_script_or_style_that_the_csp_would_block(self):
+        for path in ["/", "/dept/IT", "/upload", "/search?q=x", "/admin/login"]:
+            html = self.c.get(path).get_data(as_text=True)
+            self.assertNotRegex(html, r"<script(?![^>]*\bsrc=)", path)
+            self.assertNotRegex(html, r'\sstyle="', path)
+            self.assertNotRegex(html, r"\sonclick=|\sonsubmit=", path)
+
+    def test_search_is_safe_with_odd_input(self):
+        for q in ["%", "_", "'; DROP TABLE papers; --", "<script>alert(1)</script>", "a" * 500, "\\", "   ", "% %"]:
+            r = self.c.get("/search", query_string={"q": q})
+            self.assertEqual(r.status_code, 200, q)
+            self.assertNotIn("<script>alert(1)</script>", r.get_data(as_text=True))
+
+    def test_too_big_upload_is_a_friendly_error(self):
+        self.app.config["MAX_CONTENT_LENGTH"] = 1000
+        r = self.c.post("/upload", data={"branch": "IT", "exam": "MSE1", "files": [(io.BytesIO(b"x" * 5000), "a.jpg")]},
+                        content_type="multipart/form-data")
+        self.assertEqual(r.status_code, 413)
+        self.assertIn("too large", r.get_data(as_text=True))
+
+
+class Library(WebCase):
+    """Uses the real starter papers."""
+
+    def setUp(self):
+        super().setUp()
+        from seed import seed_if_needed
+        seed_if_needed(self.app.extensions["db"], log=lambda *_: None)
+
+    def test_starter_papers_show_up_everywhere(self):
+        home = self.c.get("/").get_data(as_text=True)
+        self.assertIn("16 papers", home)         # IT
+        self.assertIn("2 papers", home)          # AIDS
+        self.assertIn("No papers yet", home)     # CSE etc.
+        it = self.c.get("/dept/IT").get_data(as_text=True)
+        for name in ["Computer Architecture", "Data Structures", "Object Oriented", "Discrete Structures",
+                     "Management Information System", "Soft Skills and Presentation Skills"]:
+            self.assertIn(name, it)
+        self.assertNotIn("OE-I", it)
+        self.assertIn("slot-off", it)   # Discrete Structures has no MSE 1 / ESE
+        aids = self.c.get("/dept/AIDS").get_data(as_text=True)
+        self.assertIn("Fundamentals of Artificial Intelligence", aids)
+
+    def test_search_by_name_partial_and_code(self):
+        self.assertIn("Data Structures", self.c.get("/search?q=data struct").get_data(as_text=True))
+        self.assertIn("Data Structures", self.c.get("/search?q=btitpc03it3t").get_data(as_text=True))
+        self.assertIn("Discrete", self.c.get("/search?q=discrete").get_data(as_text=True))
+        self.assertIn("Nothing found", self.c.get("/search?q=zzzzzz").get_data(as_text=True))
+        self.assertIn("Fundamentals of Artificial", self.c.get("/search?q=artificial").get_data(as_text=True))
+
+    def test_subject_page_lists_each_exam(self):
+        html = self.c.get("/subject/BTITPC02IT3T").get_data(as_text=True)   # Discrete Structures: MSE 2 only
+        self.assertIn("MSE 1 paper not uploaded yet", html)
+        self.assertIn("ESE paper not uploaded yet", html)
+        self.assertIn("/upload?branch=IT&amp;exam=MSE1", html)
+        self.assertIn("Winter 2026", html)
+        html = self.c.get("/subject/BTITPC03IT3T").get_data(as_text=True)
+        self.assertNotIn("not uploaded yet", html)
+
+    def test_every_paper_opens_as_a_real_pdf(self):
+        with self.app.extensions["db"].session() as c:
+            ids = [r["id"] for r in c.run("SELECT id FROM papers")]
+        self.assertEqual(len(ids), 18)
+        for i in ids:
+            r = self.c.get(f"/paper/{i}/view")
+            self.assertEqual((r.status_code, r.mimetype), (200, "application/pdf"), i)
+            self.assertTrue(r.data.startswith(b"%PDF-"))
+            self.assertIn("inline", r.headers["Content-Disposition"])
+            r = self.c.get(f"/paper/{i}/download")
+            self.assertIn("attachment", r.headers["Content-Disposition"])
+            self.assertRegex(r.headers["Content-Disposition"], r'filename="BT[A-Z0-9]+_(MSE1|MSE2|ESE)_Winter2026\.pdf"')
+
+    def test_upload_page_prefills_from_links(self):
+        html = self.c.get("/upload?branch=IT&exam=MSE2").get_data(as_text=True)
+        self.assertRegex(html, r'<option value="IT"\s+selected')
+        self.assertRegex(html, r'value="MSE2"[^>]*\bchecked')
+        html = self.c.get("/upload?branch=%3Cscript%3E&exam=X").get_data(as_text=True)
+        self.assertNotIn("<script>", html)
+
+    def test_upload_flow_through_the_website(self):
+        meta = good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory", exam="ESE (W-2026)", term="ESE (W-2026)")
+        r = self.upload("IT", "ESE", meta)
+        html = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("Paper added", html)
+        self.assertNotIn("not uploaded yet</strong> Have it? Upload it so the next student finds it here.</p>\n      <a class=\"btn-small\" href=\"/upload?branch=IT&amp;exam=ESE", html)
+        self.assertIn("Winter 2026", self.c.get("/subject/BTITPC02IT3T").get_data(as_text=True))
+        # same paper again (different photo): rejected and points to it
+        r = self.upload("IT", "ESE", meta, photo=make_photo("again", seed=140))
+        self.assertIn("Already in the app", r.get_data(as_text=True))
+        # wrong exam chosen
+        r = self.upload("IT", "MSE1", good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory", exam="MSE-II"))
+        self.assertIn("Paper not accepted", r.get_data(as_text=True))
+        self.assertIn("MSE 2", r.get_data(as_text=True))
+
+    def test_upload_with_no_file_or_bad_file(self):
+        r = self.c.post("/upload", data={"branch": "IT", "exam": "MSE1"}, content_type="multipart/form-data")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("choose a file", r.get_data(as_text=True))
+        r = self.c.post("/upload", data={"branch": "IT", "exam": "MSE1", "files": [(io.BytesIO(b"hello"), "a.pdf")]},
+                        content_type="multipart/form-data")
+        self.assertIn("could not use that file", r.get_data(as_text=True))
+
+
+class Admin(WebCase):
+    def setUp(self):
+        super().setUp()
+        from seed import seed_if_needed
+        seed_if_needed(self.app.extensions["db"], log=lambda *_: None)
+
+    def test_admin_requires_login_for_everything(self):
+        for method, path in [("get", "/admin"), ("get", "/admin/pending/1/file"), ("post", "/admin/pending/1/approve"),
+                             ("post", "/admin/pending/1/reject"), ("get", "/admin/paper/1/edit"), ("post", "/admin/paper/1/edit"),
+                             ("post", "/admin/paper/1/delete")]:
+            r = getattr(self.c, method)(path)
+            self.assertEqual(r.status_code, 302, path)
+            self.assertIn("/admin/login", r.headers["Location"])
+
+    def test_wrong_password_and_lockout(self):
+        page = self.c.get("/admin/login").get_data(as_text=True)
+        token = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+        for _ in range(8):
+            r = self.c.post("/admin/login", data={"csrf": token, "password": "nope"})
+            self.assertIn("Wrong password", r.get_data(as_text=True))
+        r = self.c.post("/admin/login", data={"csrf": token, "password": "open-sesame"})
+        self.assertIn("Too many wrong attempts", r.get_data(as_text=True))
+
+    def test_login_without_csrf_is_refused(self):
+        self.assertEqual(self.c.post("/admin/login", data={"password": "open-sesame"}).status_code, 400)
+
+    def test_admin_actions_need_csrf(self):
+        self.login()
+        self.assertEqual(self.c.post("/admin/paper/1/delete").status_code, 400)
+        self.assertEqual(self.c.post("/admin/paper/1/delete", data={"csrf": "wrong"}).status_code, 400)
+        self.assertEqual(self.c.post("/admin/logout").status_code, 400)
+
+    def test_review_queue_approve_flow(self):
+        # the AI is down: the paper goes to the queue
+        r = self.upload("IT", "ESE", error=__import__("ai").AIUnavailable("quota"))
+        self.assertIn("waiting for a quick check", r.get_data(as_text=True))
+        self.login()
+        admin = self.c.get("/admin").get_data(as_text=True)
+        self.assertIn("Waiting for a check (1)", admin)
+        pid = int(re.search(r"/admin/pending/(\d+)/approve", admin).group(1))
+        pdf = self.c.get(f"/admin/pending/{pid}/file")
+        self.assertEqual(pdf.mimetype, "application/pdf")
+        token = self.csrf()
+        form = {"csrf": token, "branch": "IT", "exam_type": "ESE", "season": "WINTER", "exam_year": "2026",
+                "subject_code": "BTITPC02IT3T", "subject_name": "Discrete Structures & Graph Theory", "semester": "3"}
+        r = self.c.post(f"/admin/pending/{pid}/approve", data=form, follow_redirects=True)
+        self.assertIn("Approved", r.get_data(as_text=True))
+        self.assertIn("Waiting for a check (0)", r.get_data(as_text=True))
+        self.assertIn("Winter 2026", self.c.get("/subject/BTITPC02IT3T").get_data(as_text=True))
+
+    def test_approving_a_duplicate_is_refused_cleanly(self):
+        self.upload("IT", "MSE2", error=__import__("ai").AIUnavailable("x"))
+        self.login()
+        admin = self.c.get("/admin").get_data(as_text=True)
+        pid = int(re.search(r"/admin/pending/(\d+)/approve", admin).group(1))
+        form = {"csrf": self.csrf(), "branch": "IT", "exam_type": "MSE2", "season": "WINTER", "exam_year": "2026",
+                "subject_code": "BTITPC07IT3T", "subject_name": "Computer Architecture & Organization", "semester": "3"}
+        r = self.c.post(f"/admin/pending/{pid}/approve", data=form, follow_redirects=True)
+        self.assertIn("already exists", r.get_data(as_text=True))
+        self.assertIn("Waiting for a check (1)", r.get_data(as_text=True))  # still in the queue
+
+    def test_reject_pending(self):
+        self.upload("IT", "MSE2", error=__import__("ai").AIUnavailable("x"))
+        self.login()
+        pid = int(re.search(r"/admin/pending/(\d+)/approve", self.c.get("/admin").get_data(as_text=True)).group(1))
+        r = self.c.post(f"/admin/pending/{pid}/reject", data={"csrf": self.csrf()}, follow_redirects=True)
+        self.assertIn("Waiting for a check (0)", r.get_data(as_text=True))
+
+    def test_edit_and_delete_a_published_paper(self):
+        self.login()
+        with self.app.extensions["db"].session() as c:
+            p = c.one("SELECT id FROM papers WHERE subject_code = 'BTITPC07IT3T' AND exam_type = 'ESE'")
+        pid = p["id"]
+        self.assertEqual(self.c.get(f"/admin/paper/{pid}/edit").status_code, 200)
+        form = {"csrf": self.csrf(), "branch": "IT", "exam_type": "ESE", "season": "SUMMER", "exam_year": "2027",
+                "subject_code": "BTITPC07IT3T", "subject_name": "Computer Architecture & Organization", "semester": "3"}
+        r = self.c.post(f"/admin/paper/{pid}/edit", data=form, follow_redirects=True)
+        self.assertIn("Saved", r.get_data(as_text=True))
+        self.assertIn("Summer 2027", self.c.get("/subject/BTITPC07IT3T").get_data(as_text=True))
+        # editing into a clash with another paper is refused, nothing changes
+        clash = dict(form, exam_type="MSE2", season="WINTER", exam_year="2026")
+        r = self.c.post(f"/admin/paper/{pid}/edit", data=clash)
+        self.assertIn("already has that", r.get_data(as_text=True))
+        # invalid values refused
+        r = self.c.post(f"/admin/paper/{pid}/edit", data=dict(form, semester="12"))
+        self.assertIn("between 1 and 8", r.get_data(as_text=True))
+        # delete
+        r = self.c.post(f"/admin/paper/{pid}/delete", data={"csrf": self.csrf()}, follow_redirects=True)
+        self.assertIn("Paper deleted", r.get_data(as_text=True))
+        self.assertEqual(self.c.get(f"/paper/{pid}/view").status_code, 404)
+        with self.app.extensions["db"].session() as c:
+            self.assertIsNone(c.one("SELECT 1 AS x FROM paper_files WHERE paper_id = ?", (pid,)))
+
+    def test_admin_search_and_logout(self):
+        self.login()
+        self.assertIn("Computer Architecture", self.c.get("/admin?q=architecture").get_data(as_text=True))
+        r = self.c.post("/admin/logout", data={"csrf": self.csrf()})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.c.get("/admin").status_code, 302)
+
+    def test_no_admin_password_means_nobody_gets_in(self):
+        app = create_app({"SQLITE_PATH": self.path, "SECRET_KEY": "s" * 40, "ADMIN_PASSWORD": "", "SEED_ON_START": False})
+        c = app.test_client()
+        page = c.get("/admin/login").get_data(as_text=True)
+        token = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+        r = c.post("/admin/login", data={"csrf": token, "password": ""})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(c.get("/admin").status_code, 302)
+
+
+class Startup(unittest.TestCase):
+    def test_production_without_secret_key_refuses_to_start(self):
+        with self.assertRaises(RuntimeError):
+            create_app({"DATABASE_URL": "postgresql://u:p@localhost/db", "SECRET_KEY": "", "DEBUG": False})
+
+
+if __name__ == "__main__":
+    unittest.main()

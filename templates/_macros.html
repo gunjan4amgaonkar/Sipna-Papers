@@ -1,0 +1,29 @@
+{# One row per subject: name and code, then the three exam slots. Filled slot = paper available, dashed = not uploaded yet. #}
+{% macro slots(s) %}
+  <span class="slots">
+    {% for key, label in EXAMS %}
+      {% set n = s.exams[key]|length %}
+      {% if n %}
+        <a class="slot slot-on" href="{{ url_for('subject', code=s.code) }}#{{ key }}" aria-label="{{ label }}: {{ n }} paper{{ 's' if n != 1 }} available">{{ label }}{% if n > 1 %} <b>{{ n }}</b>{% endif %}</a>
+      {% else %}
+        <span class="slot slot-off" aria-label="{{ label }}: not uploaded yet">{{ label }}</span>
+      {% endif %}
+    {% endfor %}
+  </span>
+{% endmacro %}
+
+{% macro subject_table(subjects, show_branch=false) %}
+  <ul class="rows">
+    {% for s in subjects %}
+      <li class="row">
+        <div class="row-main">
+          <a class="row-title" href="{{ url_for('subject', code=s.code) }}">{{ s.name }}</a>
+          <span class="row-sub">{{ s.code }}{% if show_branch %}, {{ BRANCH_NAMES[s.branch] }}, {{ semester_label(s.semester) }}{% endif %}</span>
+        </div>
+        {{ slots(s) }}
+      </li>
+    {% endfor %}
+  </ul>
+{% endmacro %}
+
+{% macro paper_label(p) %}{{ SEASON_LABEL[p.season] }} {{ p.exam_year }}{% endmacro %}

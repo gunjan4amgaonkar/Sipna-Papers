@@ -1,0 +1,294 @@
+"""All the decision rules, as plain functions (no database, no AI) so they can be tested.
+
+Vocabulary used everywhere in the app
+  exam_type : 'MSE1' | 'MSE2' | 'ESE'
+  season    : 'WINTER' | 'SUMMER'
+  branch    : one of the codes in BRANCHES
+"""
+from __future__ import annotations
+
+import difflib
+import re
+from dataclasses import dataclass, field
+
+BRANCHES = [
+    ("CSE", "Computer Science & Engineering"),
+    ("ENTC", "Electronics & Telecommunication"),
+    ("IT", "Information Technology"),
+    ("CIVIL", "Civil Engineering"),
+    ("MECH", "Mechanical Engineering"),
+    ("AIDS", "Artificial Intelligence & Data Science"),
+    ("ASH", "Applied Science & Humanities (First Year)"),
+]
+BRANCH_NAMES = dict(BRANCHES)
+
+EXAMS = [("MSE1", "MSE 1"), ("MSE2", "MSE 2"), ("ESE", "ESE")]
+EXAM_LABEL = dict(EXAMS)
+SEASONS = [("WINTER", "Winter"), ("SUMMER", "Summer")]
+SEASON_LABEL = dict(SEASONS)
+
+# The 3rd and 4th letters from the END of a course code name the branch,
+# e.g. BTITPC07**IT**3T -> IT.   VERIFIED = seen on real papers, so a mismatch is a hard "no".
+# LIKELY = my best guess for other branches: used only to ACCEPT, never to reject.
+# >>> When you see a real code from another branch, move/add its letters to VERIFIED. <<<
+VERIFIED_LETTERS = {"IT": "IT", "AD": "AIDS"}
+LIKELY_LETTERS = {"CS": "CSE", "CE": "CIVIL", "ME": "MECH", "ET": "ENTC", "EN": "ENTC", "EC": "ENTC"}
+
+YEAR_NAMES = {1: "First Year", 2: "Second Year", 3: "Third Year", 4: "Final Year"}
+
+
+def year_of_semester(sem: int) -> int:
+    return (int(sem) + 1) // 2
+
+
+def semester_label(sem: int) -> str:
+    roman = {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII"}
+    return f"Semester {roman.get(int(sem), sem)}"
+
+
+# --------------------------------------------------------------------------- text helpers
+_TO_DIGIT = {"O": "0", "Q": "0", "I": "1", "L": "1", "S": "5", "B": "8", "Z": "2"}
+_TO_LETTER = {"0": "O", "1": "I", "5": "S", "8": "B", "2": "Z"}
+
+
+def normalize_code(raw) -> str | None:
+    """'BTITPCO7 IT3T' -> 'BTITPC07IT3T'.  Fixes the O/0 and I/1 mix-ups scanners and AI make."""
+    if not isinstance(raw, str):
+        return None
+    code = re.sub(r"[^A-Za-z0-9]", "", raw).upper()
+    if not (6 <= len(code) <= 20):
+        return None
+    if len(code) == 12 and code.startswith("BT"):
+        # layout: BT + 2 letters + 2 letters + 2 digits + 2 letters + 1 digit + T
+        fixed = []
+        for i, ch in enumerate(code):
+            want_digit = i in (6, 7, 10)
+            if want_digit and not ch.isdigit():
+                ch = _TO_DIGIT.get(ch, ch)
+            elif not want_digit and ch.isdigit():
+                ch = _TO_LETTER.get(ch, ch)
+            fixed.append(ch)
+        code = "".join(fixed)
+    return code
+
+
+def branch_letters(code: str) -> str:
+    return code[-4:-2]
+
+
+def parse_exam(text) -> str | None:
+    """Understands 'MSE-I', 'MSE - II', 'ESE (W-2026)', 'Mid Sem 2', 'End Semester'."""
+    if not isinstance(text, str):
+        return None
+    t = " " + re.sub(r"[^A-Za-z0-9]+", " ", text).upper() + " "
+    if re.search(r"\bESE\b|\bEND SEM(?:ESTER)?\b", t):
+        return "ESE"
+    m = re.search(r"\bMSE\s*(II|I|1|2)\b|\bMID SEM(?:ESTER)?\s*(II|I|1|2)\b", t)
+    if m:
+        v = m.group(1) or m.group(2)
+        return "MSE2" if v in ("II", "2") else "MSE1"
+    return None
+
+
+def parse_term(text) -> tuple[str | None, int | None]:
+    """'W-26 WINTER - 2026' -> ('WINTER', 2026);  'ESE (W-2026)' -> ('WINTER', 2026)."""
+    if not isinstance(text, str):
+        return None, None
+    t = text.upper()
+    season = None
+    if re.search(r"WINTER", t):
+        season = "WINTER"
+    elif re.search(r"SUMMER", t):
+        season = "SUMMER"
+    else:
+        m = re.search(r"(?<![A-Z])([WS])\s*[-/]?\s*(\d{2,4})\b", t)
+        if m:
+            season = "WINTER" if m.group(1) == "W" else "SUMMER"
+    year = None
+    m = re.search(r"\b(20\d{2})\b", t)
+    if m:
+        year = int(m.group(1))
+    else:
+        m = re.search(r"(?<![A-Z])[WS]\s*[-/]?\s*(\d{2})\b", t)
+        if m:
+            year = 2000 + int(m.group(1))
+    return season, year
+
+
+_ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8}
+
+
+def parse_semester(*texts) -> int | None:
+    for text in texts:
+        if text is None:
+            continue
+        if isinstance(text, int) and 1 <= text <= 8:
+            return text
+        if not isinstance(text, str):
+            continue
+        t = re.sub(r"[^A-Za-z0-9]+", " ", text).upper().strip()
+        m = re.search(r"\bSEM(?:ESTER)?\s*(VIII|VII|VI|IV|V|III|II|I|[1-8])\b", t)
+        if not m and re.fullmatch(r"(VIII|VII|VI|IV|V|III|II|I|[1-8])", t):
+            m = re.match(r"(.+)", t)
+        if m:
+            token = m.group(1)
+            return _ROMAN.get(token) or (int(token) if token.isdigit() else None)
+    return None
+
+
+# Only these elective tags are ever removed from the front of a name (e.g. "OE-I", "MDM - I -").
+_PREFIX = re.compile(
+    r"^(?:OEC?|PEC?|MDM|MD|HM|OC|AEC|SEC|VEC|IKS)(?:\s*[-–]\s*|\s+)(?:IV|V?I{1,3}|V|\d)\b\s*[-–:.]*\s+(?=[A-Za-z])"
+)
+
+
+def clean_name(raw) -> str | None:
+    """Tidy a subject name: 'OE-I Soft Skills ...' -> 'Soft Skills ...'."""
+    if not isinstance(raw, str):
+        return None
+    name = re.sub(r"\s+", " ", raw).strip(" -:.\t")
+    stripped = _PREFIX.sub("", name, count=1)
+    if len(stripped) >= 5:
+        name = stripped
+    name = name.strip(" -:.")
+    return name[:120] if len(name) >= 3 else None
+
+
+def name_similarity(a: str, b: str) -> float:
+    na = re.sub(r"[^a-z0-9]+", " ", a.lower()).strip()
+    nb = re.sub(r"[^a-z0-9]+", " ", b.lower()).strip()
+    return difflib.SequenceMatcher(None, na, nb).ratio()
+
+
+def within_one_edit(a: str, b: str) -> bool:
+    """True if a and b differ by at most one character (and are not equal)."""
+    if a == b or abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b)) == 1
+    short, long_ = (a, b) if len(a) < len(b) else (b, a)
+    i = 0
+    while i < len(short) and short[i] == long_[i]:
+        i += 1
+    return short[i:] == long_[i + 1:]
+
+
+# --------------------------------------------------------------------------- analysis
+@dataclass
+class Analysis:
+    """What we learned from the AI's reading of the paper, checked against the form."""
+    reject: str | None = None            # a message => stop, do not store
+    issues: list = field(default_factory=list)   # reasons a human should look (=> pending)
+    branch: str | None = None
+    semester: int | None = None
+    subject_code: str | None = None
+    subject_name: str | None = None
+    exam_type: str | None = None
+    season: str | None = None
+    exam_year: int | None = None
+
+    @property
+    def complete(self) -> bool:
+        return all([self.branch, self.semester, self.subject_code, self.subject_name,
+                    self.exam_type, self.season, self.exam_year])
+
+
+def _truthy(v) -> bool:
+    return v is True or (isinstance(v, str) and v.strip().lower() in ("true", "yes", "1"))
+
+
+def analyze(meta, selected_branch: str, selected_exam: str) -> Analysis:
+    """meta = dict from the AI (or None if the AI could not be used)."""
+    a = Analysis(branch=selected_branch)
+    if meta is None:
+        a.issues.append("The AI reader was not available, so the details were not checked.")
+        return a
+    if not isinstance(meta, dict):
+        a.issues.append("The AI reader gave an unusable answer.")
+        return a
+
+    if not _truthy(meta.get("is_question_paper")) or not _truthy(meta.get("header_visible", True)):
+        a.reject = ("This does not look like a question paper, or its first page (with the "
+                    "college name, course code and exam name) is missing. Please upload the "
+                    "full paper with a clear first page.")
+        return a
+
+    header = " ".join(str(meta.get(k) or "") for k in ("exam_text", "term_text"))
+    a.exam_type = parse_exam(meta.get("exam_text")) or parse_exam(header)
+    season, year = parse_term(meta.get("term_text"))
+    s2, y2 = parse_term(header)
+    a.season, a.exam_year = season or s2, year or y2
+    ai_season = str(meta.get("season") or "").upper()
+    if a.season is None and ai_season in ("WINTER", "SUMMER"):
+        a.season = ai_season
+    if a.exam_year is None and isinstance(meta.get("year"), int):
+        a.exam_year = meta["year"]
+    a.subject_code = normalize_code(meta.get("course_code"))
+    a.subject_name = clean_name(meta.get("course_name"))
+    a.semester = parse_semester(meta.get("semester_text"), meta.get("term_text"), meta.get("exam_text"))
+
+    # Hard rule 1: the exam printed on the paper must be the exam the student chose.
+    if a.exam_type and a.exam_type != selected_exam:
+        a.reject = (f"This paper is {EXAM_LABEL[a.exam_type]}, but you chose {EXAM_LABEL[selected_exam]}. "
+                    f"Please upload it again under {EXAM_LABEL[a.exam_type]}.")
+        return a
+
+    # Hard rule 2: the branch letters in the course code must match the department chosen.
+    if a.subject_code:
+        letters = branch_letters(a.subject_code)
+        if letters in VERIFIED_LETTERS:
+            real = VERIFIED_LETTERS[letters]
+            if real != selected_branch:
+                a.reject = (f"The course code {a.subject_code} belongs to {BRANCH_NAMES[real]}, "
+                            f"but you chose {BRANCH_NAMES[selected_branch]}. "
+                            f"Please upload it under {BRANCH_NAMES[real]}.")
+                return a
+        elif LIKELY_LETTERS.get(letters) == selected_branch:
+            pass
+        else:
+            a.issues.append(f"The branch letters '{letters}' in the course code are not known yet.")
+
+    # Everything else is soft: anything missing means "ask a human", never a guess.
+    if not a.exam_type:
+        a.issues.append("The exam name (MSE 1 / MSE 2 / ESE) could not be read.")
+    if not a.subject_code:
+        a.issues.append("The course code could not be read.")
+    if not a.subject_name:
+        a.issues.append("The course name could not be read.")
+    if not a.season or not a.exam_year:
+        a.issues.append("The season/year (Winter or Summer, and the year) could not be read.")
+    elif not (2000 <= a.exam_year <= 2100):
+        a.issues.append("The exam year looks wrong.")
+    if not a.semester:
+        a.issues.append("The semester could not be read.")
+    if not _truthy(meta.get("legible", True)):
+        a.issues.append("The scan is hard to read.")
+    return a
+
+
+def check_against_known(a: Analysis, known: list[dict]) -> list[str]:
+    """known = [{'subject_code','subject_name','semester','branch'}] already in the library.
+
+    Catches AI misreads (a code that is one character away from a known one, or a known
+    code with a different subject name) so they never silently create a wrong subject.
+    """
+    issues = []
+    if not a.subject_code:
+        return issues
+    same = [k for k in known if k["subject_code"] == a.subject_code]
+    if same:
+        k = same[0]
+        if a.subject_name and name_similarity(a.subject_name, k["subject_name"]) < 0.6:
+            issues.append(f"Course code {a.subject_code} is already used for '{k['subject_name']}', "
+                          f"but this paper says '{a.subject_name}'.")
+        if a.semester and int(k["semester"]) != a.semester:
+            issues.append(f"Course code {a.subject_code} is stored under semester {k['semester']}, "
+                          f"but this paper says semester {a.semester}.")
+        if k["branch"] != a.branch:
+            issues.append(f"Course code {a.subject_code} is stored under {k['branch']}, not {a.branch}.")
+    else:
+        near = sorted({k["subject_code"] for k in known if within_one_edit(k["subject_code"], a.subject_code)})
+        if near:
+            issues.append(f"Course code {a.subject_code} is one character away from existing code "
+                          f"{', '.join(near)} - possibly misread.")
+    return issues

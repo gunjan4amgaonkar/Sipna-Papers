@@ -1,0 +1,39 @@
+{# The paper-details fields, shared by "approve" and "edit". `v` is a dict of current values. #}
+{% macro fields(v, prefix='') %}
+  <div class="grid">
+    <div class="field">
+      <label for="{{ prefix }}branch">Department</label>
+      <select id="{{ prefix }}branch" name="branch" required>
+        {% for code, name in BRANCHES %}<option value="{{ code }}" {{ 'selected' if v.branch == code }}>{{ name }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="{{ prefix }}exam_type">Exam</label>
+      <select id="{{ prefix }}exam_type" name="exam_type" required>
+        {% for key, label in EXAMS %}<option value="{{ key }}" {{ 'selected' if v.exam_type == key }}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="{{ prefix }}subject_code">Course code</label>
+      <input id="{{ prefix }}subject_code" name="subject_code" value="{{ v.subject_code or '' }}" required maxlength="24">
+    </div>
+    <div class="field">
+      <label for="{{ prefix }}subject_name">Course name</label>
+      <input id="{{ prefix }}subject_name" name="subject_name" value="{{ v.subject_name or '' }}" required maxlength="120">
+    </div>
+    <div class="field">
+      <label for="{{ prefix }}semester">Semester (1 to 8)</label>
+      <input id="{{ prefix }}semester" name="semester" type="number" min="1" max="8" value="{{ v.semester or '' }}" required>
+    </div>
+    <div class="field">
+      <label for="{{ prefix }}season">Season</label>
+      <select id="{{ prefix }}season" name="season" required>
+        {% for key, label in SEASONS %}<option value="{{ key }}" {{ 'selected' if v.season == key }}>{{ label }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="{{ prefix }}exam_year">Exam year</label>
+      <input id="{{ prefix }}exam_year" name="exam_year" type="number" min="2000" max="2100" value="{{ v.exam_year or '' }}" required>
+    </div>
+  </div>
+{% endmacro %}

@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% from "_macros.html" import subject_table with context %}
+{% block title %}{{ BRANCH_NAMES[code] }} papers - Sipna Papers{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a> <span aria-hidden="true">/</span> <span>{{ BRANCH_NAMES[code] }}</span></nav>
+<h1>{{ BRANCH_NAMES[code] }}</h1>
+<p class="lead">{{ total }} paper{{ 's' if total != 1 }} available. A filled tag opens the paper; a dashed tag means nobody has uploaded it yet.</p>
+{% if code != 'ASH' %}
+  <p class="note">Looking for first year? Those subjects are the same for every branch, so they are listed under <a href="{{ url_for('dept', code='ASH') }}">First year</a>.</p>
+{% endif %}
+
+{% for sem, subjects in by_sem %}
+<section class="block" id="sem{{ sem }}">
+  <div class="sem-head">
+    <h2>{{ semester_label(sem) }}</h2>
+    <span class="muted">{{ year_title(sem) }}</span>
+  </div>
+  {% if subjects %}
+    {{ subject_table(subjects) }}
+  {% else %}
+    <div class="empty empty-compact">
+      <p><strong>No papers here yet.</strong> Have one from a senior? Upload it for everyone.</p>
+      <a class="btn-small" href="{{ url_for('upload', branch=code) }}">Upload</a>
+    </div>
+  {% endif %}
+</section>
+{% endfor %}
+{% endblock %}

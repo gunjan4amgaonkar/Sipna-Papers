@@ -1,0 +1,80 @@
+# Sipna Papers
+
+Previous year question papers (MSE 1, MSE 2, ESE) for every department. Students search, open and
+download papers, and upload the ones that are missing. Uploads are read by AI and checked for the
+right exam, the right department and duplicates.
+
+The 18 papers from your scan are already inside (`seed_papers/`) and load automatically the first
+time the app starts.
+
+## 1. Try it on your laptop (5 minutes)
+
+```powershell
+cd sipna-papers
+python -m venv venv
+.\venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python app.py
+```
+
+Open http://127.0.0.1:5000. This uses a local file database, so nothing online is touched.
+Without a Gemini key every upload goes to the team check queue (that is expected).
+
+Run the tests any time: `pip install -r requirements-dev.txt` then `python -m pytest tests -q`.
+
+## 2. Create the free accounts
+
+| What | Where | What you copy |
+|---|---|---|
+| Database (does not expire) | neon.com, create a project | the connection string (starts with `postgresql://`) |
+| AI reader | aistudio.google.com, "Get API key" | the API key |
+| Hosting | render.com | (you connect GitHub in step 4) |
+
+## 3. Prove the database works (do this before deploying)
+
+```powershell
+$env:DATABASE_URL = "paste-your-neon-connection-string-here"
+python check_setup.py
+```
+
+Every line must say `OK` and the last line must say `All good`. If anything says `FAIL`, stop and
+send me the output.
+
+## 4. Put it online
+
+1. Push this folder to a new GitHub repository.
+2. On Render: New > Blueprint (or Web Service) > pick the repository. `render.yaml` has the settings.
+3. In Render > Environment, set `DATABASE_URL`, `ADMIN_PASSWORD` and `GEMINI_API_KEY`
+   (`SECRET_KEY` is created for you).
+4. Open the Render link. You should see the 18 papers under Information Technology and
+   Artificial Intelligence & Data Science.
+
+### Keep it awake (free)
+Render's free plan sleeps after 15 minutes without visitors and takes about a minute to wake.
+Create a free monitor at uptimerobot.com that opens `https://YOUR-APP.onrender.com/healthz` every
+5 minutes. That address does not touch the database, so it never wakes Neon either.
+
+## 5. Running it day to day
+
+* Team area: `/admin`. Uploads the app is not sure about wait there: **Approve** (fix the details if
+  needed) or **Reject**. You can also edit or delete any published paper.
+* Share the link in the college groups. Install it on a phone: browser menu > "Add to Home screen".
+
+## How uploads are checked
+
+1. Abuse limits (uploads per hour per place).
+2. The file must really be a PDF or photo; it is rebuilt as one small PDF.
+3. The exact same file already uploaded: rejected.
+4. AI reads the header: not a question paper, wrong exam (MSE 1 uploaded as MSE 2), or a course code
+   from another department: rejected.
+5. Same course code + exam + season + year already in the app: rejected with a link to it. The
+   database itself also enforces this, so two simultaneous uploads can never both be saved.
+6. Anything unclear (AI down, unreadable code, code one character away from a known one, unknown
+   department letters): goes to the team queue. The app never guesses.
+
+## Adding more departments' course-code letters
+
+The two letters before the last two characters of a course code name the branch (`BTITPC07`**`IT`**`3T`).
+`IT` and `AD` (AI & Data Science) are confirmed from real papers. Others are guesses in `rules.py`
+(`LIKELY_LETTERS`) and only ever *accept*, never reject. When you have a real paper from another
+department, move its letters into `VERIFIED_LETTERS`.

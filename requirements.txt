@@ -1,0 +1,6 @@
+Flask>=3.0,<4
+gunicorn>=22
+psycopg[binary]>=3.2,<4
+pypdfium2>=4.30
+Pillow>=10.3
+requests>=2.31
