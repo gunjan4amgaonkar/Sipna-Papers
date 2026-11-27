@@ -1,21 +1,212 @@
-// Small enhancements. The site works without any of this (forms are normal forms).
+// Enhancements only. Every page and form still works without any of this.
 (function () {
   "use strict";
 
-  // Installable app + quick repeat visits
+  var $ = function (sel, root) { return (root || document).querySelector(sel); };
+  var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
+  var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms || 8); } catch (e) {} }
+
+  // ---------------------------------------------------------------- installable app
   if ("serviceWorker" in navigator) {
     window.addEventListener("load", function () {
       navigator.serviceWorker.register("/sw.js").catch(function () {});
     });
   }
+  var deferredInstall = null;
+  var installBtn = $("#install-btn");
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    deferredInstall = e;
+    if (installBtn) installBtn.hidden = false;
+  });
+  if (installBtn) {
+    installBtn.addEventListener("click", function () {
+      if (!deferredInstall) return;
+      deferredInstall.prompt();
+      deferredInstall.userChoice.finally(function () { deferredInstall = null; installBtn.hidden = true; });
+    });
+  }
+  window.addEventListener("appinstalled", function () { if (installBtn) installBtn.hidden = true; });
 
-  // "Are you sure?" on buttons/forms that carry data-confirm
+  // ---------------------------------------------------------------- toast
+  var toastEl = $("#toast");
+  var toastTimer = null;
+  function toast(msg) {
+    if (!toastEl) return;
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.hidden = true; }, 1800);
+  }
+
+  // ---------------------------------------------------------------- theme toggle
+  var themeBtn = $("#theme-toggle");
+  function currentTheme() {
+    var t = document.documentElement.getAttribute("data-theme");
+    if (t) return t;
+    return window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  }
+  function paintThemeColor(t) {
+    var m = $('meta[name="theme-color"]');
+    if (m) m.setAttribute("content", t === "light" ? "#f3f1ff" : "#07070f");
+  }
+  paintThemeColor(currentTheme());
+  if (themeBtn) {
+    themeBtn.addEventListener("click", function () {
+      var next = currentTheme() === "light" ? "dark" : "light";
+      document.documentElement.setAttribute("data-theme", next);
+      try { localStorage.setItem("sp-theme", next); } catch (e) {}
+      paintThemeColor(next);
+      buzz(10);
+    });
+  }
+
+  // ---------------------------------------------------------------- tiny haptic tick on taps
+  document.addEventListener("click", function (e) {
+    if (e.target.closest && e.target.closest(".tile, .slot-on, .chip, .semchip, .seg-item, .btn, .btn-small, .tab, .code-chip")) buzz(6);
+  });
+
+  // ---------------------------------------------------------------- count-up numbers
+  $$("[data-count]").forEach(function (el) {
+    var target = parseInt(el.getAttribute("data-count"), 10);
+    if (!isFinite(target) || target < 2 || reduceMotion) return;
+    var start = null, dur = 900;
+    function frame(t) {
+      if (start === null) start = t;
+      var p = Math.min(1, (t - start) / dur);
+      el.textContent = String(Math.round(target * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) requestAnimationFrame(frame);
+    }
+    el.textContent = "0";
+    requestAnimationFrame(frame);
+  });
+
+  // ---------------------------------------------------------------- copy course code
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise(function (resolve, reject) {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", ""); ta.className = "sr";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy") ? resolve() : reject(); } catch (e) { reject(e); }
+      document.body.removeChild(ta);
+    });
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-copy]");
+    if (!b) return;
+    e.preventDefault();
+    var code = b.getAttribute("data-copy");
+    copyText(code).then(function () { toast("Copied " + code); }, function () { toast(code); });
+  });
+
+  // ---------------------------------------------------------------- share (WhatsApp, etc. via the phone's share sheet)
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-share]");
+    if (!b) return;
+    var data = { title: b.getAttribute("data-title") || document.title, text: b.getAttribute("data-text") || "", url: location.href };
+    if (navigator.share) {
+      navigator.share(data).catch(function () {});
+    } else {
+      copyText(location.href).then(function () { toast("Link copied"); }, function () { toast(location.href); });
+    }
+  });
+
+  // ---------------------------------------------------------------- live filter on department pages
+  var filterInput = $("[data-filter]");
+  if (filterInput) {
+    var items = $$("[data-filter-item]");
+    var groups = $$("[data-filter-group]");
+    var noMatch = $("#no-match");
+    filterInput.addEventListener("input", function () {
+      var q = filterInput.value.trim().toLowerCase();
+      var words = q.split(/\s+/).filter(Boolean);
+      var anyShown = false;
+      items.forEach(function (li) {
+        var text = li.getAttribute("data-text") || "";
+        var ok = words.every(function (w) { return text.indexOf(w) !== -1; });
+        li.hidden = !ok;
+      });
+      groups.forEach(function (g) {
+        var has = $$("[data-filter-item]", g).some(function (li) { return !li.hidden; });
+        var hasItems = $$("[data-filter-item]", g).length > 0;
+        // while filtering, hide semesters with no match (including empty placeholders)
+        g.hidden = q !== "" && !has;
+        if (!g.hidden && (has || (!hasItems && q === ""))) anyShown = true;
+      });
+      if (noMatch) noMatch.hidden = q === "" || anyShown;
+    });
+  }
+
+  // ---------------------------------------------------------------- scroll-spy for the sticky chip rails
+  $$("[data-spy]").forEach(function (box) {
+    var links = $$('a[href^="#"]', box);
+    if (!links.length || !("IntersectionObserver" in window)) return;
+    var map = {};
+    links.forEach(function (a) {
+      var t = document.getElementById(a.getAttribute("href").slice(1));
+      if (t) map[t.id] = a;
+    });
+    function setOn(id) {
+      links.forEach(function (a) { a.classList.toggle("on", a === map[id]); });
+      var a = map[id];
+      var rail = a && (a.parentElement.classList.contains("semrail") ? a.parentElement : null);
+      if (rail) rail.scrollTo({ left: a.offsetLeft - rail.clientWidth / 2 + a.clientWidth / 2, behavior: reduceMotion ? "auto" : "smooth" });
+    }
+    var visible = {};
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) { visible[en.target.id] = en.isIntersecting ? en.boundingClientRect.top : null; });
+      var best = null;
+      Object.keys(visible).forEach(function (id) {
+        if (visible[id] === null) return;
+        if (best === null || Math.abs(visible[id]) < Math.abs(visible[best])) best = id;
+      });
+      if (best) setOn(best);
+    }, { rootMargin: "-140px 0px -55% 0px", threshold: [0, 1] });
+    Object.keys(map).forEach(function (id) { io.observe(document.getElementById(id)); });
+  });
+
+  // ---------------------------------------------------------------- "Are you sure?" on buttons/forms that carry data-confirm
   document.addEventListener("submit", function (e) {
     var msg = (e.submitter && e.submitter.getAttribute("data-confirm")) || e.target.getAttribute("data-confirm");
     if (msg && !window.confirm(msg)) e.preventDefault();
   });
 
-  // Upload form
+  // ---------------------------------------------------------------- confetti when a paper is published
+  var party = $("[data-celebrate]");
+  if (party && !reduceMotion) {
+    var canvas = document.createElement("canvas");
+    canvas.className = "confetti";
+    canvas.setAttribute("aria-hidden", "true");
+    document.body.appendChild(canvas);
+    var ctx = canvas.getContext("2d");
+    var W = canvas.width = window.innerWidth, H = canvas.height = window.innerHeight;
+    var colors = ["#7c5cff", "#ff4fa3", "#19d3ff", "#b8ff5c", "#ffc24d"];
+    var bits = [];
+    for (var i = 0; i < 110; i++) {
+      bits.push({
+        x: W / 2 + (Math.random() - 0.5) * 80, y: H * 0.35, vx: (Math.random() - 0.5) * 14, vy: -Math.random() * 14 - 4,
+        s: 5 + Math.random() * 6, r: Math.random() * 6, vr: (Math.random() - 0.5) * 0.4, c: colors[i % colors.length]
+      });
+    }
+    var t0 = null;
+    (function tick(t) {
+      if (t0 === null) t0 = t;
+      ctx.clearRect(0, 0, W, H);
+      bits.forEach(function (b) {
+        b.vy += 0.35; b.vx *= 0.99; b.x += b.vx; b.y += b.vy; b.r += b.vr;
+        ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.r); ctx.fillStyle = b.c; ctx.fillRect(-b.s / 2, -b.s / 2, b.s, b.s * 0.6); ctx.restore();
+      });
+      if (t - t0 < 2600) requestAnimationFrame(tick); else canvas.remove();
+    })(0);
+    buzz([20, 40, 20]);
+  }
+
+  // ---------------------------------------------------------------- upload form
   var form = document.getElementById("upload-form");
   if (!form) return;
   var input = document.getElementById("files");
@@ -23,26 +214,83 @@
   var warning = document.getElementById("file-warning");
   var button = document.getElementById("submit-btn");
   var busy = document.getElementById("busy");
-  var MAX_TOTAL = 40 * 1024 * 1024;
+  var meter = document.getElementById("meter");
+  var meterFill = document.getElementById("meter-fill");
+  var zone = document.getElementById("dropzone");
+  var MAX_TOTAL = 40 * 1024 * 1024, MAX_FILES = 8;
+  var held = [];
+  var canSet = typeof DataTransfer !== "undefined";
 
   function mb(bytes) { return (bytes / 1048576).toFixed(1) + " MB"; }
+  function sameFile(a, b) { return a.name === b.name && a.size === b.size && a.lastModified === b.lastModified; }
 
-  input.addEventListener("change", function () {
+  function syncInput() {
+    if (!canSet) return;
+    try {
+      var dt = new DataTransfer();
+      held.forEach(function (f) { dt.items.add(f); });
+      input.files = dt.files;
+    } catch (e) { canSet = false; }
+  }
+
+  function render() {
     list.textContent = "";
     var total = 0;
-    Array.prototype.forEach.call(input.files, function (f) {
+    held.forEach(function (f, idx) {
       total += f.size;
       var li = document.createElement("li");
-      li.textContent = f.name + " (" + mb(f.size) + ")";
+      var ico = document.createElement("span"); ico.className = "f-ico"; ico.textContent = f.type === "application/pdf" ? "📄" : "🖼️";
+      var name = document.createElement("span"); name.className = "f-name"; name.textContent = f.name;
+      var size = document.createElement("span"); size.className = "f-size"; size.textContent = mb(f.size);
+      name.appendChild(size);
+      li.appendChild(ico); li.appendChild(name);
+      if (canSet) {
+        var x = document.createElement("button");
+        x.type = "button"; x.className = "f-x"; x.textContent = "×"; x.setAttribute("aria-label", "Remove " + f.name);
+        x.addEventListener("click", function () { held.splice(idx, 1); syncInput(); render(); buzz(8); });
+        li.appendChild(x);
+      }
       list.appendChild(li);
     });
     var problems = [];
-    if (input.files.length > 8) problems.push("Please choose at most 8 files.");
-    if (total > MAX_TOTAL) problems.push("These files total " + mb(total) + ". The limit is 40 MB, so choose fewer or smaller photos.");
+    if (held.length > MAX_FILES) problems.push("Please keep it to " + MAX_FILES + " files or fewer.");
+    if (total > MAX_TOTAL) problems.push("These files total " + mb(total) + ". The limit is 40 MB, so remove some or choose smaller photos.");
     warning.hidden = problems.length === 0;
     warning.textContent = problems.join(" ");
     button.disabled = problems.length > 0;
+    meter.hidden = held.length === 0;
+    meter.classList.toggle("over", total > MAX_TOTAL);
+    meterFill.style.width = Math.min(100, Math.round((total / MAX_TOTAL) * 100)) + "%";
+    var title = zone && zone.querySelector(".dz-title");
+    if (title) title.textContent = held.length ? "Add more pages" : "Tap to add the paper";
+    var needFiles = held.length === 0;
+    input.required = needFiles;
+  }
+
+  input.addEventListener("change", function () {
+    var picked = Array.prototype.slice.call(input.files || []);
+    if (canSet) {
+      picked.forEach(function (f) { if (!held.some(function (h) { return sameFile(h, f); })) held.push(f); });
+      syncInput();
+    } else {
+      held = picked;
+    }
+    render();
   });
+
+  // drag & drop on desktop
+  if (zone) {
+    ["dragenter", "dragover"].forEach(function (ev) { zone.addEventListener(ev, function (e) { e.preventDefault(); zone.classList.add("drag"); }); });
+    ["dragleave", "drop"].forEach(function (ev) { zone.addEventListener(ev, function () { zone.classList.remove("drag"); }); });
+    zone.addEventListener("drop", function (e) {
+      e.preventDefault();
+      if (!e.dataTransfer || !e.dataTransfer.files || !canSet) return;
+      Array.prototype.forEach.call(e.dataTransfer.files, function (f) {
+        if (!held.some(function (h) { return sameFile(h, f); })) held.push(f);
+      });
+      syncInput(); render();
+    });
+  }
 
   form.addEventListener("submit", function (e) {
     if (e.defaultPrevented) return;

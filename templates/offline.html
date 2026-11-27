@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}You are offline - Sipna Papers{% endblock %}
 {% block content %}
-<section class="result">
+<section class="result pop">
+  <p class="big-emoji" aria-hidden="true">📡</p>
   <h1>You are offline</h1>
   <p class="lead">Connect to the internet and try again. Papers you already opened can be found in your downloads.</p>
   <div class="result-actions"><a class="btn" href="{{ url_for('home') }}">Try again</a></div>

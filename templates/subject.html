@@ -3,33 +3,53 @@
 {% block content %}
 <nav class="crumbs" aria-label="Breadcrumb">
   <a href="{{ url_for('home') }}">Home</a> <span aria-hidden="true">/</span>
-  <a href="{{ url_for('dept', code=s.branch) }}">{{ BRANCH_NAMES[s.branch] }}</a> <span aria-hidden="true">/</span>
+  <a href="{{ url_for('dept', code=s.branch) }}">{{ s.branch }}</a> <span aria-hidden="true">/</span>
   <span>{{ s.code }}</span>
 </nav>
-<h1>{{ s.name }}</h1>
-<p class="lead">{{ s.code }}. {{ semester_label(s.semester) }}, {{ year_title(s.semester) }}.</p>
+
+<header class="hero-card bt-{{ s.branch|lower }} pop">
+  <p class="hero-card-top">{{ BRANCH_NAMES[s.branch] }}</p>
+  <h1>{{ s.name }}</h1>
+  <p class="hero-card-meta">
+    <button class="code-chip code-chip-on" type="button" data-copy="{{ s.code }}" aria-label="Copy course code {{ s.code }}">{{ s.code }}</button>
+    <span>{{ semester_label(s.semester) }} · {{ year_title(s.semester) }}</span>
+  </p>
+  <button class="share-btn" type="button" data-share data-title="{{ s.name }} question papers" data-text="{{ s.name }} previous year papers (MSE 1, MSE 2, ESE) on Sipna Papers">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
+    Share with friends
+  </button>
+</header>
+
+<div class="sticky-tools" data-spy>
+  <div class="seg" role="navigation" aria-label="Jump to exam">
+    {% for key, label in EXAMS %}
+      <a class="seg-item ex-{{ key|lower }} {{ 'has' if s.exams[key] }}" href="#{{ key }}">{{ label }}{% if s.exams[key] %} <b>{{ s.exams[key]|length }}</b>{% endif %}</a>
+    {% endfor %}
+  </div>
+</div>
 
 {% for key, label in EXAMS %}
 <section class="block exam" id="{{ key }}">
-  <h2>{{ label }}</h2>
+  <div class="block-head"><h2><span class="exam-badge ex-{{ key|lower }}">{{ label }}</span></h2></div>
   {% if s.exams[key] %}
-    <ul class="rows">
+    <ul class="cards">
       {% for p in s.exams[key] %}
-        <li class="row row-tight">
-          <div class="row-main">
-            <span class="row-title">{{ SEASON_LABEL[p.season] }} {{ p.exam_year }}</span>
-            <span class="row-sub">{{ p.pages }} page{{ 's' if p.pages != 1 }}</span>
+        <li class="paper">
+          <span class="paper-ico" aria-hidden="true">PDF</span>
+          <div class="paper-main">
+            <span class="paper-title">{{ SEASON_LABEL[p.season] }} {{ p.exam_year }}</span>
+            <span class="paper-sub">{{ p.pages }} page{{ 's' if p.pages != 1 }}</span>
           </div>
           <span class="actions">
             <a class="btn-small" href="{{ url_for('paper_view', paper_id=p.id) }}" target="_blank" rel="noopener">View</a>
-            <a class="btn-small btn-quiet" href="{{ url_for('paper_download', paper_id=p.id) }}">Download</a>
+            <a class="btn-small btn-quiet" href="{{ url_for('paper_download', paper_id=p.id) }}" aria-label="Download {{ label }} {{ SEASON_LABEL[p.season] }} {{ p.exam_year }}">Save</a>
           </span>
         </li>
       {% endfor %}
     </ul>
   {% else %}
     <div class="empty">
-      <p><strong>{{ label }} paper not uploaded yet.</strong> Have it? Upload it so the next student finds it here.</p>
+      <p><strong>{{ label }} isn’t here yet.</strong> Have it? Upload it so the next student finds it.</p>
       <a class="btn-small" href="{{ url_for('upload', branch=s.branch, exam=key) }}">Upload {{ label }}</a>
     </div>
   {% endif %}

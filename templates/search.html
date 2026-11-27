@@ -1,22 +1,27 @@
 {% extends "base.html" %}
-{% from "_macros.html" import subject_table with context %}
+{% from "_macros.html" import subject_cards with context %}
 {% block title %}Search - Sipna Papers{% endblock %}
 {% block content %}
-<h1>Search</h1>
-<form class="search" action="{{ url_for('search') }}" method="get" role="search">
+<h1 class="page-title pop">Search</h1>
+<form class="search pop" action="{{ url_for('search') }}" method="get" role="search">
   <label class="sr" for="q">Search by subject name or course code</label>
-  <input id="q" name="q" type="search" value="{{ q }}" placeholder="Subject or course code" autocomplete="off" enterkeyhint="search">
-  <button type="submit">Search</button>
+  <svg class="search-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+  <input id="q" name="q" type="search" value="{{ q }}" placeholder="Subject or course code" autocomplete="off" enterkeyhint="search" {{ 'autofocus' if not q }}>
+  <button type="submit" aria-label="Search"><span>Go</span></button>
 </form>
 
 {% if not q %}
-  <p class="muted">Type a subject name or course code to search every department.</p>
+  <div class="empty empty-center">
+    <p class="big-emoji" aria-hidden="true">🔎</p>
+    <p><strong>Search every department at once.</strong> Type a subject name, or a course code like BTITPC03IT3T.</p>
+  </div>
 {% elif subjects %}
-  <p class="lead">{{ subjects|length }} subject{{ 's' if subjects|length != 1 }} match “{{ q }}”.</p>
-  <section class="block">{{ subject_table(subjects, true) }}</section>
+  <p class="lead">{{ subjects|length }} subject{{ 's' if subjects|length != 1 }} match “{{ q }}”</p>
+  <section class="block">{{ subject_cards(subjects, true) }}</section>
 {% else %}
-  <div class="empty">
-    <p><strong>Nothing found for “{{ q }}”.</strong> Check the spelling, or search with part of the name (for example “data struct”). If the paper is missing, you can add it.</p>
+  <div class="empty empty-center">
+    <p class="big-emoji" aria-hidden="true">🫥</p>
+    <p><strong>Nothing found for “{{ q }}”.</strong> Check the spelling or try part of the name (like “data struct”). If the paper is missing, you can add it.</p>
     <a class="btn-small" href="{{ url_for('upload') }}">Upload a paper</a>
   </div>
 {% endif %}

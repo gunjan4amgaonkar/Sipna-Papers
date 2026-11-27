@@ -1,51 +1,75 @@
 {% extends "base.html" %}
 {% block title %}Upload a paper - Sipna Papers{% endblock %}
 {% block content %}
-<h1>Upload a paper</h1>
-<p class="lead">Add a question paper that is missing. We read it to make sure it is filed under the right exam and department.</p>
+<h1 class="page-title pop">Upload a paper</h1>
+<p class="lead pop">Three quick taps. We read the paper to make sure it lands under the right exam and department.</p>
 
 <form id="upload-form" class="form" action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data">
-  <div class="field">
-    <label for="branch">Department</label>
-    <select id="branch" name="branch" required>
-      <option value="" {{ 'selected' if not sel_branch }} disabled>Choose a department</option>
-      {% for code, name in BRANCHES %}
-        <option value="{{ code }}" {{ 'selected' if code == sel_branch }}>{{ name }}</option>
-      {% endfor %}
-    </select>
-    <p class="help">First year subjects are the same for every branch, so choose “Applied Science &amp; Humanities”.</p>
-  </div>
-
-  <fieldset class="field">
-    <legend>Which exam is it?</legend>
-    <div class="choices">
-      {% for key, label in EXAMS %}
-        <label class="choice">
-          <input type="radio" name="exam" value="{{ key }}" required {{ 'checked' if key == sel_exam }}>
-          <span>{{ label }}</span>
-        </label>
-      {% endfor %}
+  <section class="step pop">
+    <span class="step-num" aria-hidden="true">1</span>
+    <div class="field">
+      <label for="branch">Department</label>
+      <select id="branch" name="branch" required>
+        <option value="" {{ 'selected' if not sel_branch }} disabled>Choose a department</option>
+        {% for code, name in BRANCHES %}
+          <option value="{{ code }}" {{ 'selected' if code == sel_branch }}>{{ name }}</option>
+        {% endfor %}
+      </select>
+      <p class="help">First year subjects are common to every branch, so pick “Applied Science &amp; Humanities”.</p>
     </div>
-    <p class="help">MSE 1 and MSE 2 are the two mid semester exams. ESE is the end semester exam. If you choose the wrong one, the paper is rejected.</p>
-  </fieldset>
+  </section>
 
-  <div class="field">
-    <label for="files">Paper (PDF or photos)</label>
-    <input id="files" name="files" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple required>
-    <ul id="file-list" class="file-list" aria-live="polite"></ul>
-    <p id="file-warning" class="help warn" hidden></p>
-  </div>
+  <section class="step pop">
+    <span class="step-num" aria-hidden="true">2</span>
+    <fieldset class="field">
+      <legend>Which exam is it?</legend>
+      <div class="choices">
+        {% for key, label in EXAMS %}
+          <label class="choice ex-{{ key|lower }}">
+            <input type="radio" name="exam" value="{{ key }}" required {{ 'checked' if key == sel_exam }}>
+            <span>{{ label }}</span>
+          </label>
+        {% endfor %}
+      </div>
+      <p class="help">MSE 1 and MSE 2 are the mid semester exams. ESE is the end semester exam. A wrong choice gets the paper rejected.</p>
+    </fieldset>
+  </section>
 
-  <div class="tips">
-    <h2>For a quick approval</h2>
+  <section class="step pop">
+    <span class="step-num" aria-hidden="true">3</span>
+    <div class="field">
+      <label for="files">Paper (PDF or photos)</label>
+      <label class="dropzone" for="files" id="dropzone">
+        <span class="dz-ico" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+        </span>
+        <span class="dz-title">Tap to add the paper</span>
+        <span class="dz-sub">PDF, or photos from camera or gallery</span>
+      </label>
+      <input id="files" class="file-input" name="files" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple required>
+      <ul id="file-list" class="file-list" aria-live="polite"></ul>
+      <div id="meter" class="meter" hidden><i id="meter-fill"></i></div>
+      <p id="file-warning" class="help warn" hidden></p>
+    </div>
+  </section>
+
+  <details class="tips">
+    <summary>Tips for a quick approval</summary>
     <ul>
-      <li>Include the first page. The college name, course code and exam name must be visible.</li>
+      <li>Include the first page. College name, course code and exam name must be visible.</li>
       <li>Photographing? Lay the paper flat in good light, one photo per page, in order.</li>
-      <li>Up to 8 files, 40 MB in total. Photos are shrunk automatically.</li>
+      <li>Up to 8 files and 40 MB in total. Photos are shrunk automatically.</li>
     </ul>
-  </div>
+  </details>
 
-  <button id="submit-btn" class="btn" type="submit">Upload paper</button>
-  <p id="busy" class="busy" hidden role="status">Reading your paper. This can take up to 30 seconds, so keep this page open.</p>
+  <button id="submit-btn" class="btn btn-big" type="submit">Upload paper</button>
+
+  <div id="busy" class="busy" hidden role="status">
+    <div class="busy-card">
+      <div class="scan" aria-hidden="true"><i></i></div>
+      <p><strong>Reading your paper…</strong></p>
+      <p class="muted">This can take up to 30 seconds. Please keep this page open.</p>
+    </div>
+  </div>
 </form>
 {% endblock %}

@@ -1,7 +1,8 @@
 {% extends "base.html" %}
 {% block title %}{{ o.title }} - Sipna Papers{% endblock %}
 {% block content %}
-<section class="result result-{{ o.kind }}">
+<section class="result result-{{ o.kind }} pop" {{ 'data-celebrate' if o.kind == 'published' }}>
+  <p class="big-emoji" aria-hidden="true">{{ {'published': '🎉', 'pending': '⏳', 'rejected': '🙅'}.get(o.kind, 'ℹ️') }}</p>
   <h1>{{ o.title }}</h1>
   <p class="lead">{{ o.message }}</p>
   <div class="result-actions">
