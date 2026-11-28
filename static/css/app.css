@@ -519,7 +519,8 @@ h2 { font-size: 1.3rem; font-weight: 800; }
 
 /* ---- photo crop screen ---- */
 body.crop-open { overflow: hidden; }
-.crop { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); background: rgba(8, 6, 24, 0.96); color: #fff; }
+.crop { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); background: #080618; color: #fff; }
+.crop-hint small { font-weight: 500; opacity: 0.8; }
 .crop-hint { margin: 0; font-weight: 650; text-align: center; }
 .crop-stage { position: relative; flex: 1; min-height: 0; max-width: 100%; display: grid; place-items: center; }
 .crop-stage > .crop-img { display: block; max-width: 100%; max-height: calc(100dvh - 160px); user-select: none; -webkit-user-drag: none; }

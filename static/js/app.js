@@ -279,7 +279,7 @@
     box.setAttribute("aria-modal", "true");
     box.setAttribute("aria-label", "Crop the photo");
     box.innerHTML =
-      '<p class="crop-hint">Drag the corners to fit the paper</p>' +
+      '<p class="crop-hint">Drag the corners to fit the paper.<br><small>Keep the top part (college name, course code, exam) inside the box.</small></p>' +
       '<div class="crop-stage"><img class="crop-img" alt="">' +
       '<div class="crop-sel"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div>' +
       '<div class="crop-bar">' +
@@ -289,7 +289,7 @@
     document.body.appendChild(box);
     document.body.classList.add("crop-open");
     var r = { x: 0, y: 0, w: 0, h: 0 };   // selection in displayed-image pixels
-    var MIN = 40;
+    var MIN = 80;
 
     function paint() {
       sel.style.left = r.x + "px"; sel.style.top = r.y + "px";
@@ -304,6 +304,7 @@
     img.onload = function () {
       var dw = img.clientWidth, dh = img.clientHeight, m = Math.min(dw, dh) * 0.04;
       r = { x: m, y: m, w: dw - 2 * m, h: dh - 2 * m };
+      MIN = Math.max(80, Math.round(Math.min(dw, dh) * 0.3));   // cannot crop down to a sliver
       paint();
     };
     img.onerror = function () { finish(file); };
