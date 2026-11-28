@@ -86,6 +86,13 @@ def create_app(overrides: dict | None = None) -> Flask:
     if cfg.SEED_ON_START:
         seed_if_needed(db)
     app.extensions["db"] = db
+    try:
+        with db.session() as c:
+            moved = store.regroup_electives(c)
+        if moved:
+            logging.getLogger("sipna").info("Moved %d open-elective / MDM paper(s) into their own sections", moved)
+    except Exception:
+        app.logger.exception("Could not regroup the elective papers")
     if cfg.GEMINI_API_KEY and cfg.DATABASE_URL:   # production only
         ai.warm_up(cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS)
 
@@ -113,6 +120,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         return {
             "EXAM_LABEL": rules.EXAM_LABEL, "SEASON_LABEL": rules.SEASON_LABEL, "EXAMS": rules.EXAMS,
             "SEASONS": rules.SEASONS, "BRANCHES": rules.BRANCHES, "BRANCH_NAMES": rules.BRANCH_NAMES,
+            "ELECTIVE_BRANCHES": rules.ELECTIVE_BRANCHES, "offered_by": lambda code: rules.BRANCH_BY_LETTERS.get(rules.branch_letters(code)) if len(code) == 12 else None,
             "semester_label": rules.semester_label, "semester_short": rules.semester_short, "semester_badge": rules.semester_badge, "year_title": store.year_title,
             "csrf_token": csrf_token, "is_admin": bool(session.get("admin")),
         }
@@ -317,7 +325,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-11-29-final4"}
+        return {"ok": True, "version": "2026-11-29-electives"}
 
     @app.get("/sw.js")
     def service_worker():

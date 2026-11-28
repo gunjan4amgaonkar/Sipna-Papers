@@ -444,3 +444,53 @@ class AsyncUpload(unittest.TestCase):
                             content_type="multipart/form-data")
             r, html = self.wait_for_result(r.headers["Location"])
         self.assertIn("Tell us about this paper", html)
+
+
+class ElectiveSections(WebCase):
+    def add(self, code, name, branch, semester, exam="MSE1"):
+        import store
+        with self.app.extensions["db"].session() as c:
+            store.insert_paper(c, {"branch": branch, "semester": semester, "subject_code": code, "subject_name": name,
+                                   "exam_type": exam, "season": "WINTER", "exam_year": 2026, "pages": 1},
+                               b"%PDF-1.4 x", f"h{code}{exam}")
+
+    def test_own_pages_exist_and_show_semesters_three_onwards_only(self):
+        for code, title in (("OE", "Open Electives (OE)"), ("MDM", "Multidisciplinary Minor (MDM)")):
+            html = self.c.get(f"/dept/{code}").get_data(as_text=True)
+            self.assertIn(title, html)
+            for sem in ("Semester III", "Semester VIII"):
+                self.assertIn(sem, html)
+            self.assertNotIn("Chemistry Group", html)
+
+    def test_existing_oe_and_mdm_papers_move_out_of_the_department_pages(self):
+        import store
+        self.add("BTALOE03IT3T", "Soft Skills and Presentation Skills", "IT", 3)
+        self.add("BTALMD11AD3T", "Fundamentals of Artificial Intelligence", "AIDS", 3)
+        self.add("BTITPC07IT3T", "Computer Architecture & Organization", "IT", 3)
+        with self.app.extensions["db"].session() as c:
+            self.assertEqual(store.regroup_electives(c), 2)
+            self.assertEqual(store.regroup_electives(c), 0)            # nothing left to move: safe on every start
+        it = self.c.get("/dept/IT").get_data(as_text=True)
+        self.assertIn("Computer Architecture", it)
+        self.assertNotIn("Soft Skills", it)
+        oe = self.c.get("/dept/OE").get_data(as_text=True)
+        self.assertIn("Soft Skills and Presentation Skills", oe)
+        self.assertIn("Offered by IT", oe)
+        mdm = self.c.get("/dept/MDM").get_data(as_text=True)
+        self.assertIn("Fundamentals of Artificial Intelligence", mdm)
+        self.assertIn("Offered by AIDS", mdm)
+        self.assertNotIn("Soft Skills", mdm)
+        self.assertEqual(self.c.get("/subject/BTALOE03IT3T").status_code, 200)
+
+    def test_home_page_has_a_tile_for_each_section(self):
+        html = self.c.get("/").get_data(as_text=True)
+        self.assertIn('href="/dept/OE"', html)
+        self.assertIn('href="/dept/MDM"', html)
+        self.assertIn("Semester 3 onwards", html)
+
+    def test_uploaded_electives_land_in_their_section(self):
+        meta = good_meta(code="BTALOE03IT3T", name="Soft Skills and Presentation Skills", exam="MSE-I",
+                         term="SY-BTECH(SEM-III) MSE-I W-26 WINTER - 2026", branch_text="CIVIL")
+        r = self.upload(meta)
+        self.assertIn("Open Electives (OE)", r.get_data(as_text=True))
+        self.assertIn("Soft Skills", self.c.get("/dept/OE").get_data(as_text=True))

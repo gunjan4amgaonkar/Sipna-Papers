@@ -177,5 +177,18 @@ def set_state(c, key: str, value: str) -> None:
           "ON CONFLICT (key) DO UPDATE SET value = excluded.value", (key, value))
 
 
+def regroup_electives(c) -> int:
+    """Move open-elective and MDM papers (course code letters OE / MD, semester 3+) out of the department
+    sections into their own sections. Safe to run on every start: papers already moved are left alone."""
+    moved = 0
+    for letters, branch in (("OE", "OE"), ("MD", "MDM")):
+        rows = c.run("SELECT id FROM papers WHERE length(subject_code) = 12 AND subject_code LIKE 'BT%' "
+                     "AND substr(subject_code, 5, 2) = ? AND semester >= 3 AND branch <> ?", (letters, branch))
+        for r in rows:
+            c.run("UPDATE papers SET branch = ? WHERE id = ?", (branch, r["id"]))
+            moved += 1
+    return moved
+
+
 def branch_name(code: str) -> str:
     return BRANCH_NAMES.get(code, code)

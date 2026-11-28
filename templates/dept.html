@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import subject_cards with context %}
-{% set EMOJI = {'CSE': '💻', 'ENTC': '📡', 'IT': '🌐', 'CIVIL': '🏗️', 'MECH': '⚙️', 'AIDS': '🤖', 'ASH': '🎓'} %}
+{% set EMOJI = {'CSE': '💻', 'ENTC': '📡', 'IT': '🌐', 'CIVIL': '🏗️', 'MECH': '⚙️', 'AIDS': '🤖', 'OE': '🎯', 'MDM': '🧩', 'ASH': '🎓'} %}
 {% block title %}{{ BRANCH_NAMES[code] }} papers - Sipna Papers{% endblock %}
 {% block content %}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a> <span aria-hidden="true">/</span> <span>{{ code }}</span></nav>
@@ -18,7 +18,9 @@
   <span><i class="slot slot-off">MSE 2</i> not uploaded yet</span>
 </div>
 
-{% if code != 'ASH' %}
+{% if code in ELECTIVE_BRANCHES %}
+  <p class="note">{{ 'Open electives' if code == 'OE' else 'Multidisciplinary minor (MDM) subjects' }} from every department live here, from semester 3 onwards. Type a subject or a department (like IT or Civil) in the filter.</p>
+{% elif code != 'ASH' %}
   <p class="note">Looking for first year? Those subjects are the same for every branch, so they live under <a href="{{ url_for('dept', code='ASH') }}">First year</a>.</p>
 {% endif %}
 
@@ -77,7 +79,7 @@
     </div>
   </div>
   {% if subjects %}
-    {{ subject_cards(subjects) }}
+    {{ subject_cards(subjects, offered=(code in ELECTIVE_BRANCHES)) }}
   {% else %}
     <div class="empty" data-filter-empty-keep>
       <p><strong>Nothing here yet 👀</strong> Got one from a senior? Be the hero and upload it.</p>

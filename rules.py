@@ -18,8 +18,14 @@ BRANCHES = [
     ("CIVIL", "Civil Engineering"),
     ("MECH", "Mechanical Engineering"),
     ("AIDS", "Artificial Intelligence & Data Science"),
+    ("OE", "Open Electives (OE)"),
+    ("MDM", "Multidisciplinary Minor (MDM)"),
     ("ASH", "Applied Science & Humanities (First Year)"),
 ]
+# Open electives and MDM subjects are offered by every department and differ a lot, so they have their own
+# sections (not under a department). They exist from semester 3 onwards, never in first year.
+ELECTIVE_BRANCHES = ("OE", "MDM")
+ELECTIVE_TYPE_LETTERS = {"OE": "OE", "MD": "MDM"}    # letters 5-6 of a course code: BTAL**OE**03IT3T
 BRANCH_NAMES = dict(BRANCHES)
 
 EXAMS = [("MSE1", "MSE 1"), ("MSE2", "MSE 2"), ("ESE", "ESE")]
@@ -98,6 +104,14 @@ def normalize_code(raw) -> str | None:
 
 def branch_letters(code: str) -> str:
     return code[-4:-2]
+
+
+def elective_branch(code) -> str | None:
+    """'OE' or 'MDM' when the course code is an open elective / MDM subject of semester 3 or later."""
+    if isinstance(code, str) and len(code) == 12 and code.startswith("BT") and code[-2].isdigit() \
+            and int(code[-2]) >= 3:
+        return ELECTIVE_TYPE_LETTERS.get(code[4:6])
+    return None
 
 
 def parse_exam(text) -> str | None:
@@ -209,7 +223,7 @@ _EXAM_WORDS = [
     ("MSE1", re.compile(r"\b(?:mse|mid\s*sem(?:ester)?)\s*[-_]?\s*(?:1|i)\b")),
     ("ESE", re.compile(r"\b(?:ese|end\s*sem(?:ester)?)\b")),
 ]
-_SEARCH_BRANCH = {"cse": "CSE", "entc": "ENTC", "extc": "ENTC", "civil": "CIVIL", "mech": "MECH",
+_SEARCH_BRANCH = {"oe": "OE", "mdm": "MDM", "cse": "CSE", "entc": "ENTC", "extc": "ENTC", "civil": "CIVIL", "mech": "MECH",
                   "mechanical": "MECH", "aids": "AIDS", "it": "IT"}
 _FILLER = {"paper", "papers", "question", "questions", "qp", "pyq", "previous", "year", "exam", "of", "the"}
 _SMALL_WORDS = {"and", "of", "the", "to", "for", "in", "a"}
@@ -346,6 +360,7 @@ def analyze(meta, catalog=None) -> Analysis:
     # Department: the known-subject list first, then the first-year rule, then the code letters.
     code = a.subject_code
     entry = catalog.find(code) if catalog is not None else None
+    elective = elective_branch(code)
     allowed = set()
     if entry:
         if a.semester and a.semester != entry["semester"] and entry["semester"] not in (1, 2):
@@ -359,8 +374,12 @@ def analyze(meta, catalog=None) -> Analysis:
         allowed = set(entry["branches"])
     if code and not entry and len(code) == 12 and code[-2] in "12" and a.semester in (1, 2):
         a.semester = int(code[-2])   # first year: the code says which group; the printed semester may be the other one
+    if elective and not a.semester:
+        a.semester = int(code[-2])
     if a.semester in (1, 2):
         a.branch = "ASH"   # first year: the same subjects for every department
+    elif elective:
+        a.branch = elective   # open electives and MDM have their own sections, whichever department offers them
     elif not entry and code:
         letters = branch_letters(code)
         a.branch = BRANCH_BY_LETTERS.get(letters)
@@ -371,7 +390,8 @@ def analyze(meta, catalog=None) -> Analysis:
 
     # Cross-check the "S.Y. B.Tech. (IT)" bracket when the paper has one.
     bracket = parse_branch_text(meta.get("branch_text"))
-    if bracket and a.branch and a.branch != "ASH" and bracket != a.branch and bracket not in allowed:
+    if bracket and a.branch and a.branch != "ASH" and a.branch not in ELECTIVE_BRANCHES \
+            and bracket != a.branch and bracket not in allowed:
         a.issues.append(f"The department printed on the paper ({bracket}) does not match its course code.")
 
     # Everything else is soft: anything missing means "ask a human", never a guess.

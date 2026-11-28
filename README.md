@@ -105,3 +105,10 @@ On the real site (when `DATABASE_URL` is set) an upload returns at once and the 
 (Render's free plan has little CPU and 512 MB of memory) and survives slow AI answers. Set
 `ASYNC_UPLOADS=0` to turn it off. A file that is an exact copy of a long stored "paper" is re-read, and the
 real papers inside it replace the long entry.
+
+## Open Electives (OE) and MDM sections
+Open-elective and MDM subjects are offered by every department and differ a lot, so they are not filed under a
+department. They have their own sections (`/dept/OE` and `/dept/MDM`), from semester 3 onwards. A paper goes there
+when its course code has the letters `OE` or `MD` in the 5th-6th place (for example `BTALOE03IT3T`), or when the
+student picks "Open Electives (OE)" / "Multidisciplinary Minor (MDM)" in the manual form (2nd to final year only).
+On every start, papers already stored under a department with such a code are moved into their section.

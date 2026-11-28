@@ -191,7 +191,7 @@ class Pipeline(unittest.TestCase):
                                   term="ESE (W-2026)", branch_text="AD"))
         o = upload(self.db, ai_fn, photo=make_photo(seed=64))
         self.assertEqual(o.kind, "published", o.message)
-        self.assertIn("Artificial Intelligence & Data Science", o.message)
+        self.assertIn("Multidisciplinary Minor (MDM)", o.message)
 
     def test_completely_new_subject_is_published(self):
         ai_fn = fake_ai(good_meta(code="BTITPC41IT4T", name="Operating Systems", exam="MSE-I",
@@ -594,3 +594,42 @@ class BundleUpload(unittest.TestCase):
         with self.db.session() as c:
             rows = c.run("SELECT exam_type, pages FROM papers ORDER BY exam_type")
         self.assertEqual([(r["exam_type"], r["pages"]) for r in rows], [("ESE", 3), ("MSE1", 2), ("MSE2", 2)])
+
+
+class ElectiveManual(unittest.TestCase):
+    def setUp(self):
+        self.db, self.path = temp_db(seed=False)
+
+    def tearDown(self):
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            try:
+                os.unlink(self.path + suffix)
+            except OSError:
+                pass
+
+    def hold(self, seed):
+        o = upload(self.db, None, photo=make_photo(seed=seed))
+        self.assertEqual(o.kind, "manual")
+        return o.token
+
+    def form(self, **kw):
+        base = {"year": "2", "branch": "OE", "exam_type": "MSE1", "season": "WINTER", "exam_year": "2026",
+                "subject_name": "Soft Skills and Presentation Skills"}
+        base.update(kw)
+        return base
+
+    def test_oe_and_mdm_can_be_chosen_for_years_two_to_four(self):
+        for n, (branch, name) in enumerate([("OE", "Soft Skills and Presentation Skills"),
+                                            ("MDM", "Fundamentals of Artificial Intelligence")]):
+            out, err, _ = service.finish_manual(self.db, self.hold(170 + n), self.form(branch=branch, subject_name=name))
+            self.assertIsNone(err)
+            self.assertEqual(out.kind, "published", out.message)
+        with self.db.session() as c:
+            rows = c.run("SELECT branch, semester, subject_code FROM papers ORDER BY id")
+        self.assertEqual([(r["branch"], r["semester"]) for r in rows], [("OE", 3), ("MDM", 3)])
+        self.assertTrue(rows[0]["subject_code"].startswith("BTALOE"))      # the catalog code, not a made-up one
+
+    def test_first_year_cannot_be_an_elective(self):
+        out, err, _ = service.finish_manual(self.db, self.hold(175), self.form(year="1", group="CHEMISTRY"))
+        self.assertIsNone(out)
+        self.assertIn("First year", err)

@@ -259,6 +259,8 @@ h2 { font-size: 1.3rem; font-weight: 800; }
 .bt-mech { --tile: linear-gradient(140deg, #64748b, #1f2937); }
 .bt-aids { --tile: linear-gradient(140deg, #b721ff, #21c8f6); }
 .bt-ash { --tile: linear-gradient(140deg, #ff4fa3, #ff8a3d); }
+.bt-oe { --tile: linear-gradient(140deg, #14b8a6, #84cc16); }
+.bt-mdm { --tile: linear-gradient(140deg, #8b5cf6, #ec4899); }
 
 /* swipe rail of recent papers */
 .rail { list-style: none; margin: 0 -16px; padding: 4px 16px 14px; display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }

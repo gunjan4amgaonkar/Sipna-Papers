@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import paper_label with context %}
-{% set EMOJI = {'CSE': '💻', 'ENTC': '📡', 'IT': '🌐', 'CIVIL': '🏗️', 'MECH': '⚙️', 'AIDS': '🤖', 'ASH': '🎓'} %}
+{% set EMOJI = {'CSE': '💻', 'ENTC': '📡', 'IT': '🌐', 'CIVIL': '🏗️', 'MECH': '⚙️', 'AIDS': '🤖', 'OE': '🎯', 'MDM': '🧩', 'ASH': '🎓'} %}
 {% block content %}
 <section class="hero">
   <p class="pill pop"><span class="live" aria-hidden="true"></span> <b data-count="{{ total }}">{{ total }}</b> papers and growing</p>
@@ -25,14 +25,14 @@
 
 <section class="stats pop" aria-label="Library at a glance">
   <div class="stat"><b data-count="{{ total }}">{{ total }}</b><span>Papers</span></div>
-  <div class="stat"><b data-count="{{ BRANCHES|length }}">{{ BRANCHES|length }}</b><span>Departments</span></div>
+  <div class="stat"><b data-count="{{ BRANCHES|length - 2 }}">{{ BRANCHES|length - 2 }}</b><span>Departments</span></div>
   <div class="stat"><b>3</b><span>Exams each</span></div>
 </section>
 
 <section class="block">
   <div class="block-head"><h2>Pick your branch</h2><span class="muted">Tap to dive in</span></div>
   <ul class="tiles">
-    {% for code, name in BRANCHES if code != 'ASH' %}
+    {% for code, name in BRANCHES if code != 'ASH' and code not in ELECTIVE_BRANCHES %}
       <li>
         <a class="tile bt-{{ code|lower }}" href="{{ url_for('dept', code=code) }}">
           <span class="tile-emoji" aria-hidden="true">{{ EMOJI[code] }}</span>
@@ -41,6 +41,18 @@
           <span class="tile-count {{ 'is-empty' if not counts.get(code) }}">{% if counts.get(code) %}{{ counts[code] }} paper{{ 's' if counts[code] != 1 }}{% else %}Coming soon{% endif %}</span>
         </a>
       </li>
+    {% endfor %}
+    {% for code, name in BRANCHES if code in ELECTIVE_BRANCHES %}
+    <li class="tile-wide">
+      <a class="tile bt-{{ code|lower }}" href="{{ url_for('dept', code=code) }}">
+        <span class="tile-emoji" aria-hidden="true">{{ EMOJI[code] }}</span>
+        <span class="tile-wide-text">
+          <span class="tile-code">{{ name }}</span>
+          <span class="tile-name">Semester 3 onwards · subjects from every department</span>
+        </span>
+        <span class="tile-count {{ 'is-empty' if not counts.get(code) }}">{% if counts.get(code) %}{{ counts[code] }} paper{{ 's' if counts[code] != 1 }}{% else %}Coming soon{% endif %}</span>
+      </a>
+    </li>
     {% endfor %}
     <li class="tile-wide">
       <a class="tile bt-ash" href="{{ url_for('dept', code='ASH') }}">
