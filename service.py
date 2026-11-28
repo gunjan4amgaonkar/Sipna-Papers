@@ -125,6 +125,11 @@ def process_bundle(db, norm, segments, leading: int, catalog, known) -> Outcome:
         existing = None
         with db.session() as c:
             existing = store.paper_by_hash(c, sha) or store.paper_by_key(c, a.subject_code, a.exam_type, a.season, a.exam_year)
+            if existing and len(segments) >= 3 and existing["pages"] >= 8 and existing["pages"] >= 2 * count:
+                # A "paper" that long, with the same exam, is this very file filed as one paper by mistake
+                # (an old upload). The real, separate paper replaces it.
+                store.delete_paper(c, existing["id"])
+                existing = None
             if not existing:
                 near_miss = bool(rules.check_against_known(a, known, in_catalog=catalog.find(a.subject_code) is not None))
         if existing:

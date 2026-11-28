@@ -582,3 +582,15 @@ class BundleUpload(unittest.TestCase):
         o = self.run_bundle([self.paper(1, "MSE-II")], files=files)      # the AI sees just one paper
         self.assertEqual(o.title, "Already in the app")
         self.assertEqual(counts(self.db), 1)
+
+    def test_an_old_long_entry_with_the_same_exam_is_replaced_even_if_the_file_bytes_differ(self):
+        long_files = [("L%d.jpg" % i, make_photo(seed=i + 150)) for i in range(7)]
+        with self.db.session() as c:        # filed as one 15-page "paper" by an old version, different bytes
+            store.insert_paper(c, {"branch": "IT", "semester": 3, "subject_code": "BTITPC07IT3T",
+                                   "subject_name": "Computer Architecture & Organization", "exam_type": "MSE2",
+                                   "season": "WINTER", "exam_year": 2026, "pages": 15}, b"%PDF old", "oldhash")
+        o = self.run_bundle([self.paper(1, "MSE-II"), self.paper(3, "MSE-I"), self.paper(5, "ESE")], files=long_files)
+        self.assertEqual([i["status"] for i in o.items], ["added"] * 3)
+        with self.db.session() as c:
+            rows = c.run("SELECT exam_type, pages FROM papers ORDER BY exam_type")
+        self.assertEqual([(r["exam_type"], r["pages"]) for r in rows], [("ESE", 3), ("MSE1", 2), ("MSE2", 2)])

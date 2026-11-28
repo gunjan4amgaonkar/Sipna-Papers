@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Reading your paper - Sipna Papers{% endblock %}
+{% block head %}<meta http-equiv="refresh" content="3">{% endblock %}
+{% block content %}
+<section class="result pop">
+  <p class="big-emoji" aria-hidden="true">⏳</p>
+  <h1>Reading your file…</h1>
+  <p class="lead">We are checking every page and filing each paper in the right place. A long PDF can take up to a minute. Keep this page open - it updates by itself.</p>
+  <div class="result-actions">
+    <a class="btn btn-quiet" href="{{ url_for('upload_job', jid=jid) }}">Check now</a>
+  </div>
+</section>
+{% endblock %}

@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import os
 import re
 import secrets
 import sys
+import threading
 import time
 from types import SimpleNamespace
 
@@ -26,6 +28,8 @@ from seed import seed_if_needed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CODE_RE = re.compile(r"^[A-Z0-9]{6,20}$")
+JOB_RE = re.compile(r"^[0-9]{10}[A-Za-z0-9_-]{20,48}$")
+JOB_LOST_AFTER = 240      # seconds: a job that has not finished by then was lost (the server restarted)
 
 
 def create_app(overrides: dict | None = None) -> Flask:
@@ -197,22 +201,82 @@ def create_app(overrides: dict | None = None) -> Flask:
     def paper_download(paper_id):
         return _pdf(paper_id, True)
 
+    job_slots = threading.BoundedSemaphore(2)    # at most two long uploads are processed at the same time
+
+    def job_save(jid, state, outcome=None, prefill=None):
+        payload = {"state": state, "t": int(time.time()), "prefill": prefill or {}}
+        if outcome is not None:
+            payload["o"] = {k: getattr(outcome, k, None) for k in
+                            ("kind", "title", "message", "link", "link_text", "token", "items")}
+        with db.session() as c:
+            store.set_state(c, f"job:{jid}", json.dumps(payload))
+
+    def job_load(jid):
+        with db.session() as c:
+            raw = store.get_state(c, f"job:{jid}")
+        return json.loads(raw) if raw else None
+
+    def failed_outcome(extra=""):
+        return service.Outcome("rejected", "Please try again in a little while",
+                               "Something went wrong while checking this paper. Nothing was saved. "
+                               "Please upload it again in a minute." + extra)
+
+    def run_job(jid, files, who, prefill):
+        outcome = None
+        try:
+            with job_slots:
+                outcome = service.process_upload(db, cfg, files, who)
+        except Exception:
+            app.logger.exception("UPLOAD FAILED")
+            outcome = failed_outcome(_detail(sys.exc_info()[1]))
+        try:
+            job_save(jid, "done", outcome, prefill)
+        except Exception:
+            app.logger.exception("Could not save the result of upload %s", jid)
+
     @app.route("/upload", methods=["GET", "POST"])
     def upload():
         if request.method == "GET":
             return render_template("upload.html")
         files = [(f.filename or "", f.read()) for f in request.files.getlist("files")]
+        prefill = {k: (request.form.get(k) or "").strip() for k in ("year", "branch", "exam_type")}
+        if cfg.ASYNC_UPLOADS:
+            jid = f"{int(time.time()):010d}{secrets.token_urlsafe(18)}"
+            try:
+                with db.session() as c:     # forget finished jobs older than a day
+                    c.run("DELETE FROM app_state WHERE key LIKE 'job:%' AND key < ?",
+                          (f"job:{int(time.time()) - 86400:010d}",))
+                job_save(jid, "working", None, prefill)
+                threading.Thread(target=run_job, args=(jid, files, ip_hash(), prefill), daemon=True).start()
+                return redirect(url_for("upload_job", jid=jid), code=303)
+            except Exception:
+                app.logger.exception("COULD NOT START UPLOAD JOB")   # fall back to doing it right here
         try:
             outcome = service.process_upload(db, cfg, files, ip_hash())
         except Exception:
             # Show the cause in the hosting logs (Render -> Logs) and give the student a calm message.
             app.logger.exception("UPLOAD FAILED")
-            outcome = service.Outcome("rejected", "Please try again in a little while",
-                                      "Something went wrong while checking this paper. Nothing was saved. "
-                                      "Please upload it again in a minute." + _detail(sys.exc_info()[1]))
+            outcome = failed_outcome(_detail(sys.exc_info()[1]))
         if outcome.kind == "manual":
-            prefill = {k: (request.form.get(k) or "").strip() for k in ("year", "branch", "exam_type")}
             return render_manual(outcome.token, outcome.message, prefill, None)
+        return render_template("result.html", o=outcome)
+
+    @app.get("/upload/job/<jid>")
+    def upload_job(jid):
+        """The page a student waits on while a long file is read. It refreshes itself until the result is ready."""
+        if not JOB_RE.match(jid):
+            abort(404)
+        job = job_load(jid)
+        if not job:
+            return render_template("result.html", o=service.Outcome(
+                "rejected", "That took too long", "This upload is no longer available. Please upload the paper again.")), 410
+        if job["state"] != "done":
+            if time.time() - job.get("t", 0) > JOB_LOST_AFTER:
+                return render_template("result.html", o=failed_outcome()), 200
+            return render_template("processing.html", jid=jid)
+        outcome = service.Outcome(**job["o"])
+        if outcome.kind == "manual":
+            return render_manual(outcome.token, outcome.message, job.get("prefill") or {}, None)
         return render_template("result.html", o=outcome)
 
     def render_manual(token, message, values, error):
@@ -253,7 +317,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-11-29-final3"}
+        return {"ok": True, "version": "2026-11-29-final4"}
 
     @app.get("/sw.js")
     def service_worker():

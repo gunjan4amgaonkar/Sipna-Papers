@@ -54,7 +54,8 @@ def _to_jpeg(img: Image.Image) -> tuple[bytes, int, int]:
     return buf.getvalue(), img.size[0], img.size[1]
 
 
-def _pdf_pages(data: bytes) -> list[Image.Image]:
+def _pdf_pages(data: bytes):
+    """Yield the pages of a PDF one at a time, so only one full-size page is in memory at once."""
     try:
         import pypdfium2 as pdfium
     except Exception as exc:  # pragma: no cover - dependency problem
@@ -64,42 +65,45 @@ def _pdf_pages(data: bytes) -> list[Image.Image]:
         n = len(doc)
     except Exception as exc:
         raise UploadError("That PDF could not be opened (it may be damaged or password-protected).") from exc
-    if n == 0:
-        raise UploadError("That PDF has no pages.")
-    if n > MAX_PAGES:
-        raise UploadError(f"That PDF has {n} pages. A paper should be at most {MAX_PAGES} pages.")
-    pages = []
     try:
+        if n == 0:
+            raise UploadError("That PDF has no pages.")
+        if n > MAX_PAGES:
+            raise UploadError(f"That PDF has {n} pages. A paper should be at most {MAX_PAGES} pages.")
         for i in range(n):
-            page = doc[i]
-            w, h = page.get_size()
-            if w <= 0 or h <= 0:
-                raise UploadError("That PDF has an unreadable page.")
-            scale = max(0.2, min(4.0, LONG_EDGE / max(w, h)))
-            pages.append(page.render(scale=scale).to_pil())
-    except UploadError:
-        raise
-    except Exception as exc:
-        raise UploadError("That PDF could not be read.") from exc
+            try:
+                page = doc[i]
+                try:
+                    w, h = page.get_size()
+                    if w <= 0 or h <= 0:
+                        raise UploadError("That PDF has an unreadable page.")
+                    scale = max(0.2, min(4.0, LONG_EDGE / max(w, h)))
+                    img = page.render(scale=scale).to_pil()
+                finally:
+                    page.close()
+            except UploadError:
+                raise
+            except Exception as exc:
+                raise UploadError("That PDF could not be read.") from exc
+            yield img
     finally:
         try:
             doc.close()
         except Exception:
             pass
-    return pages
 
 
-def _image_pages(data: bytes) -> list[Image.Image]:
+def _image_pages(data: bytes):
     try:
         img = Image.open(io.BytesIO(data))
         if img.format not in ("JPEG", "PNG", "WEBP"):
             raise UploadError("Only PDF, JPG, PNG or WEBP files are accepted.")
         img.load()
-        return [img]
     except UploadError:
         raise
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, ValueError) as exc:
         raise UploadError("One of the files is not a valid PDF or photo.") from exc
+    yield img
 
 
 def build_pdf(pages: list[tuple[bytes, int, int]]) -> bytes:
@@ -146,15 +150,14 @@ def normalize_files(files: list[tuple[str, bytes]]) -> Normalized:
         raise UploadError("Please choose a file to upload.")
     if len(files) > MAX_FILES:
         raise UploadError(f"Please upload at most {MAX_FILES} files at once.")
-    images: list[Image.Image] = []
+    pages = []    # (jpeg, width, height); each page is turned into a small JPEG right away and the big image is dropped
     for _name, data in files:
-        if data[:5] == b"%PDF-":
-            images.extend(_pdf_pages(data))
-        else:
-            images.extend(_image_pages(data))
-        if len(images) > MAX_PAGES:
-            raise UploadError(f"That is more than {MAX_PAGES} pages. A paper should be at most {MAX_PAGES} pages.")
-    pages = [_to_jpeg(img) for img in images]
+        source = _pdf_pages(data) if data[:5] == b"%PDF-" else _image_pages(data)
+        for img in source:
+            pages.append(_to_jpeg(img))
+            img.close()
+            if len(pages) > MAX_PAGES:
+                raise UploadError(f"That is more than {MAX_PAGES} pages. A paper should be at most {MAX_PAGES} pages.")
     pdf = build_pdf(pages)
     return Normalized(
         pdf=pdf,

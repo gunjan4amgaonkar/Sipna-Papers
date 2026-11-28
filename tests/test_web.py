@@ -2,6 +2,7 @@ import io
 import os
 import re
 import unittest
+import zlib
 from unittest import mock
 
 import helpers
@@ -25,7 +26,7 @@ class WebCase(unittest.TestCase):
                 pass
 
     def upload(self, meta=None, error=None, photo=None, client=None):
-        photo = photo or make_photo(seed=hash(str(meta)) % 150)
+        photo = photo or make_photo(seed=zlib.crc32(str(meta).encode()) % 150)
         fake = mock.patch("ai.extract", side_effect=error) if error else mock.patch("ai.extract", return_value=meta)
         with fake:
             return (client or self.c).post("/upload", data={"files": [(io.BytesIO(photo), "paper.jpg")]},
@@ -373,3 +374,73 @@ class BundleWeb(WebCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn("Tell us about this paper", page.get_data(as_text=True))
         self.assertEqual(self.c.get("/upload/details/nothing-here").status_code, 410)
+
+
+class AsyncUpload(unittest.TestCase):
+    """The real site reads long files in the background; the student's page waits and refreshes itself."""
+
+    def setUp(self):
+        _db, self.path = helpers.temp_db(seed=False)
+        self.app = create_app({"SQLITE_PATH": self.path, "SECRET_KEY": "s" * 40, "GEMINI_API_KEY": "k",
+                               "SEED_ON_START": False, "ASYNC_UPLOADS": True})
+        self.c = self.app.test_client()
+
+    def tearDown(self):
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            try:
+                os.unlink(self.path + suffix)
+            except OSError:
+                pass
+
+    def wait_for_result(self, location):
+        import time
+        for _ in range(100):
+            r = self.c.get(location)
+            html = r.get_data(as_text=True)
+            if "Reading your file" not in html:
+                return r, html
+            time.sleep(0.05)
+        self.fail("the background job never finished")
+
+    def test_upload_returns_at_once_then_shows_the_papers(self):
+        def paper(start, exam):
+            return {"page": start, "starts_paper": True,
+                    **good_meta(exam=exam, term=f"SY-BTECH(SEM-III) {exam} W-26 WINTER - 2026")}
+        pages = [paper(1, "MSE-I"), {"page": 2, "starts_paper": False}, paper(3, "MSE-II"),
+                 {"page": 4, "starts_paper": False}, paper(5, "ESE"), {"page": 6, "starts_paper": False}]
+        files = [(io.BytesIO(make_photo(seed=i + 3)), f"p{i}.jpg") for i in range(6)]
+        with mock.patch("ai.extract_many", return_value={"pages": pages}):
+            r = self.c.post("/upload", data={"files": files}, content_type="multipart/form-data")
+            self.assertEqual(r.status_code, 303)
+            location = r.headers["Location"]
+            self.assertIn("/upload/job/", location)
+            r, html = self.wait_for_result(location)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(html.count("Added:"), 3, html)
+
+    def test_waiting_page_refreshes_itself_and_unknown_jobs_are_gone(self):
+        import app as app_module
+        jid = "0000000001" + "a" * 24
+        with self.app.extensions["db"].session() as c:
+            import json, time, store
+            store.set_state(c, f"job:{jid}", json.dumps({"state": "working", "t": int(time.time()), "prefill": {}}))
+        page = self.c.get(f"/upload/job/{jid}").get_data(as_text=True)
+        self.assertIn('http-equiv="refresh"', page)
+        self.assertEqual(self.c.get("/upload/job/0000000002" + "b" * 24).status_code, 410)
+        self.assertEqual(self.c.get("/upload/job/not-a-job").status_code, 404)
+
+    def test_a_job_that_never_finishes_is_reported_as_failed(self):
+        jid = "0000000003" + "c" * 24
+        with self.app.extensions["db"].session() as c:
+            import json, store
+            store.set_state(c, f"job:{jid}", json.dumps({"state": "working", "t": 1, "prefill": {}}))
+        html = self.c.get(f"/upload/job/{jid}").get_data(as_text=True)
+        self.assertIn("Please try again", html)
+        self.assertNotIn("Reading your file", html)
+
+    def test_unreadable_single_photo_still_asks_for_details_through_the_job_page(self):
+        with mock.patch("ai.extract", side_effect=__import__("ai").AIUnavailable("down")):
+            r = self.c.post("/upload", data={"files": [(io.BytesIO(make_photo(seed=9)), "p.jpg")], "year": "2"},
+                            content_type="multipart/form-data")
+            r, html = self.wait_for_result(r.headers["Location"])
+        self.assertIn("Tell us about this paper", html)

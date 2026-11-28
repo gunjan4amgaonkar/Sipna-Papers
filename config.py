@@ -32,5 +32,9 @@ class Config:
     UPLOADS_PER_HOUR_TOTAL = _int("UPLOADS_PER_HOUR_TOTAL", 300)
     AI_CALLS_PER_DAY = _int("AI_CALLS_PER_DAY", 300)
 
+    # Long uploads (a PDF with many papers) are processed in the background while the student's page
+    # keeps asking "done yet?". Needed on the real site; local testing keeps the simple one-step flow.
+    ASYNC_UPLOADS = _flag("ASYNC_UPLOADS", bool(os.environ.get("DATABASE_URL", "").strip()))
+
     SEED_ON_START = _flag("SEED_ON_START", True)
     DEBUG = _flag("FLASK_DEBUG", False)
