@@ -267,73 +267,34 @@
     input.required = held.length === 0 && preparing === 0;
   }
 
-  // ---------------------------------------------------------------- auto-crop and shrink each photo
-  // No manual cropping: we find the sheet of paper in the photo, cut away the table around it,
-  // and shrink the result so it uploads fast. If we are not sure where the paper is, the photo is kept whole.
+  // ---------------------------------------------------------------- shrink big photos before uploading
+  // No cropping. Photos above 300 KB are scaled down in the browser (same size the server keeps)
+  // so they upload quickly on mobile data. If anything goes wrong the original photo is used.
   var IMG_TYPE = /^image\/(jpeg|png|webp)$/;
   var EDGE = 1700, SHRINK_OVER = 300 * 1024;
 
-  function loadImage(file) {
-    return new Promise(function (resolve, reject) {
+  function prepare(file) {
+    return new Promise(function (resolve) {
+      if (!file || !IMG_TYPE.test(file.type) || file.size <= SHRINK_OVER || !window.HTMLCanvasElement) return resolve(file);
       var url = URL.createObjectURL(file), im = new Image();
-      im.onload = function () { URL.revokeObjectURL(url); resolve(im); };
-      im.onerror = function () { URL.revokeObjectURL(url); reject(new Error("load")); };
+      var timer = window.setTimeout(function () { URL.revokeObjectURL(url); resolve(file); }, 8000);
+      function give(f) { window.clearTimeout(timer); URL.revokeObjectURL(url); resolve(f); }
+      im.onload = function () {
+        try {
+          var k = Math.min(1, EDGE / Math.max(im.naturalWidth, im.naturalHeight));
+          var c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
+          var ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(im, 0, 0, c.width, c.height);
+          c.toBlob(function (blob) {
+            if (!blob || blob.size >= file.size) return give(file);
+            give(new File([blob], file.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg", lastModified: file.lastModified }));
+          }, "image/jpeg", 0.8);
+        } catch (e) { give(file); }
+      };
+      im.onerror = function () { give(file); };
       im.src = url;
     });
-  }
-
-  // Returns {x, y, w, h} in the image's own pixels, or null when no clear sheet is found.
-  function findPaper(im) {
-    var W = im.naturalWidth, H = im.naturalHeight, k = 240 / Math.max(W, H);
-    var w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
-    var c = document.createElement("canvas"); c.width = w; c.height = h;
-    var ctx = c.getContext("2d"); ctx.drawImage(im, 0, 0, w, h);
-    var data = ctx.getImageData(0, 0, w, h).data, gray = new Uint8Array(w * h), hist = new Array(256).fill(0), n = w * h, i;
-    for (i = 0; i < n; i++) { var g = (data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114) | 0; gray[i] = g; hist[g]++; }
-    // Otsu threshold: separates the bright paper from the darker surroundings
-    var sum = 0, t; for (t = 0; t < 256; t++) sum += t * hist[t];
-    var sumB = 0, wB = 0, best = -1, thr = 128;
-    for (t = 0; t < 256; t++) {
-      wB += hist[t]; if (!wB) continue; var wF = n - wB; if (!wF) break;
-      sumB += t * hist[t]; var mB = sumB / wB, mF = (sum - sumB) / wF, between = wB * wF * (mB - mF) * (mB - mF);
-      if (between > best) { best = between; thr = t; }
-    }
-    var rows = new Array(h).fill(0), cols = new Array(w).fill(0), x, y;
-    for (y = 0; y < h; y++) for (x = 0; x < w; x++) if (gray[y * w + x] > thr) { rows[y]++; cols[x]++; }
-    function span(arr, len, total) {
-      var cut = total * 0.35, a = -1, b = -1, j;
-      for (j = 0; j < len; j++) if (arr[j] >= cut) { a = j; break; }
-      for (j = len - 1; j >= 0; j--) if (arr[j] >= cut) { b = j; break; }
-      return a >= 0 && b > a ? [a, b + 1] : null;
-    }
-    var sy = span(rows, h, w * 0.5), sx = span(cols, w, h * 0.5);
-    if (!sx || !sy) return null;
-    var areaShare = ((sx[1] - sx[0]) * (sy[1] - sy[0])) / (w * h);
-    if (areaShare < 0.3 || areaShare > 0.93) return null;     // unclear, or nothing to cut away
-    var mx = (sx[1] - sx[0]) * 0.02, my = (sy[1] - sy[0]) * 0.02;
-    var x0 = Math.max(0, sx[0] - mx), y0 = Math.max(0, sy[0] - my), x1 = Math.min(w, sx[1] + mx), y1 = Math.min(h, sy[1] + my);
-    return { x: Math.round(x0 / k), y: Math.round(y0 / k), w: Math.round((x1 - x0) / k), h: Math.round((y1 - y0) / k) };
-  }
-
-  function prepare(file) {
-    if (!file || !IMG_TYPE.test(file.type) || !window.HTMLCanvasElement) return Promise.resolve(file);
-    return loadImage(file).then(function (im) {
-      var box = null;
-      try { box = findPaper(im); } catch (e) { box = null; }
-      var sx = box ? box.x : 0, sy = box ? box.y : 0, sw = box ? box.w : im.naturalWidth, sh = box ? box.h : im.naturalHeight;
-      if (!box && file.size <= SHRINK_OVER) return file;       // already small and nothing to cut
-      var s = Math.min(1, EDGE / Math.max(sw, sh));
-      var c = document.createElement("canvas");
-      c.width = Math.max(1, Math.round(sw * s)); c.height = Math.max(1, Math.round(sh * s));
-      var ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
-      ctx.drawImage(im, sx, sy, sw, sh, 0, 0, c.width, c.height);
-      return new Promise(function (resolve) {
-        c.toBlob(function (blob) {
-          if (!blob || (!box && blob.size >= file.size)) return resolve(file);
-          resolve(new File([blob], file.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg", lastModified: file.lastModified }));
-        }, "image/jpeg", 0.8);
-      });
-    }).catch(function () { return file; });
   }
 
   var preparing = 0;

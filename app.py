@@ -6,12 +6,14 @@ import hmac
 import os
 import re
 import secrets
+import sys
 from types import SimpleNamespace
 
 from flask import (Flask, Response, abort, flash, g, redirect, render_template, request, session,
                    url_for)
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+import ai
 import rules
 import service
 import store
@@ -48,6 +50,8 @@ def create_app(overrides: dict | None = None) -> Flask:
     if cfg.SEED_ON_START:
         seed_if_needed(db)
     app.extensions["db"] = db
+    if cfg.GEMINI_API_KEY and cfg.DATABASE_URL:   # production only
+        ai.warm_up(cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS)
 
     # ------------------------------------------------------------------ helpers
     def ip_hash() -> str:
@@ -84,7 +88,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         resp.headers["X-Frame-Options"] = "DENY"
         if resp.mimetype == "text/html":
             resp.headers["Content-Security-Policy"] = (
-                "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+                "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; "
                 "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
             resp.headers["Cache-Control"] = "no-store" if request.path.startswith("/admin") else "no-cache"
         return resp
@@ -163,7 +167,7 @@ def create_app(overrides: dict | None = None) -> Flask:
             app.logger.exception("UPLOAD FAILED")
             outcome = service.Outcome("rejected", "Please try again in a little while",
                                       "Something went wrong while checking this paper. Nothing was saved. "
-                                      "Please upload it again in a minute.")
+                                      "Please upload it again in a minute." + _detail(sys.exc_info()[1]))
         return render_template("result.html", o=outcome)
 
     @app.get("/healthz")
@@ -171,7 +175,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True}
+        return {"ok": True, "version": "2026-11-28-final"}
 
     @app.get("/sw.js")
     def service_worker():
@@ -274,11 +278,25 @@ def create_app(overrides: dict | None = None) -> Flask:
         return render_template("message.html", title="Something went wrong",
                                text="That request could not be processed. Go back, reload the page and try again."), 400
 
+    def _detail(exc) -> str:
+        """Only when SHOW_ERRORS=1 is set in the hosting settings: the cause, to help fix a bug."""
+        if os.environ.get("SHOW_ERRORS") != "1" or exc is None:
+            return ""
+        return f" [{type(exc).__name__}: {str(exc)[:160]}]"
+
     @app.errorhandler(500)
-    def server_error(_e):
-        app.logger.exception("SERVER ERROR")
-        return render_template("message.html", title="Something broke on our side",
-                               text="Please try again in a minute. If it keeps happening, tell a club member."), 500
+    def server_error(e):
+        original = getattr(e, "original_exception", e)
+        app.logger.error("SERVER ERROR", exc_info=original)
+        text = "Please try again in a minute. If it keeps happening, tell a club member." + _detail(original)
+        try:
+            return render_template("message.html", title="Something broke on our side", text=text), 500
+        except Exception:
+            app.logger.exception("The error page itself failed")
+            from markupsafe import escape
+            return ("<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
+                    "<body style='font-family:sans-serif;padding:24px'><h2>Something broke on our side</h2>"
+                    f"<p>{escape(text)}</p><p><a href='/'>Back to Sipna Papers</a></p>"), 500
 
     return app
 
