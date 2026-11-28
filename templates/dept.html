@@ -30,7 +30,7 @@
   </div>
   <div class="semrail" role="navigation" aria-label="Jump to semester">
     {% for sem, subjects in by_sem %}
-      <a class="semchip" href="#sem{{ sem }}">Sem {{ sem }}{% if subjects %} <b>{{ subjects|length }}</b>{% endif %}</a>
+      <a class="semchip" href="#sem{{ sem }}">{{ semester_short(sem) }}{% if subjects %} <b>{{ subjects|length }}</b>{% endif %}</a>
     {% endfor %}
   </div>
 </div>
@@ -38,7 +38,7 @@
 {% for sem, subjects in by_sem %}
 <section class="block sem" id="sem{{ sem }}" data-filter-group>
   <div class="sem-head">
-    <span class="sem-num" aria-hidden="true">{{ sem }}</span>
+    <span class="sem-num" aria-hidden="true">{{ semester_badge(sem) }}</span>
     <div>
       <h2>{{ semester_label(sem) }}</h2>
       <span class="muted">{{ year_title(sem) }}</span>

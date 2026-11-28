@@ -100,7 +100,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         return {
             "EXAM_LABEL": rules.EXAM_LABEL, "SEASON_LABEL": rules.SEASON_LABEL, "EXAMS": rules.EXAMS,
             "SEASONS": rules.SEASONS, "BRANCHES": rules.BRANCHES, "BRANCH_NAMES": rules.BRANCH_NAMES,
-            "semester_label": rules.semester_label, "year_title": store.year_title,
+            "semester_label": rules.semester_label, "semester_short": rules.semester_short, "semester_badge": rules.semester_badge, "year_title": store.year_title,
             "csrf_token": csrf_token, "is_admin": bool(session.get("admin")),
         }
 
@@ -223,7 +223,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-11-28-manual5"}
+        return {"ok": True, "version": "2026-11-28-groups"}
 
     @app.get("/sw.js")
     def service_worker():

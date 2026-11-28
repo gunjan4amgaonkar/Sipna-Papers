@@ -45,9 +45,29 @@ def year_of_semester(sem: int) -> int:
     return (int(sem) + 1) // 2
 
 
+# First year is organised in two groups, not in two semesters: every student studies the Chemistry
+# group subjects in one term and the Physics group subjects in the other (the divisions swap).
+# Course codes end with 1 (Chemistry group) or 2 (Physics group), so "semester" 1 / 2 stored for
+# first-year papers really means the group.
+GROUP_NAMES = {1: "Chemistry Group", 2: "Physics Group"}
+GROUP_SHORT = {1: "Chemistry", 2: "Physics"}
+GROUP_BADGE = {1: "C", 2: "P"}
+
+
 def semester_label(sem: int) -> str:
-    roman = {1: "I", 2: "II", 3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII"}
+    if int(sem) in GROUP_NAMES:
+        return GROUP_NAMES[int(sem)]
+    roman = {3: "III", 4: "IV", 5: "V", 6: "VI", 7: "VII", 8: "VIII"}
     return f"Semester {roman.get(int(sem), sem)}"
+
+
+def semester_short(sem: int) -> str:
+    """Short label for the jump chips on a department page."""
+    return GROUP_SHORT.get(int(sem)) or f"Sem {sem}"
+
+
+def semester_badge(sem: int) -> str:
+    return GROUP_BADGE.get(int(sem)) or str(sem)
 
 
 # --------------------------------------------------------------------------- text helpers
@@ -328,7 +348,7 @@ def analyze(meta, catalog=None) -> Analysis:
     entry = catalog.find(code) if catalog is not None else None
     allowed = set()
     if entry:
-        if a.semester and a.semester != entry["semester"]:
+        if a.semester and a.semester != entry["semester"] and entry["semester"] not in (1, 2):
             a.issues.append(f"The semester on the paper (Sem {a.semester}) does not match the "
                             f"subject list (Sem {entry['semester']}).")
         a.semester = entry["semester"]
@@ -337,6 +357,8 @@ def analyze(meta, catalog=None) -> Analysis:
         a.subject_code = entry.get("same_as") or code
         a.branch = branch_for_entry(code, entry)
         allowed = set(entry["branches"])
+    if code and not entry and len(code) == 12 and code[-2] in "12" and a.semester in (1, 2):
+        a.semester = int(code[-2])   # first year: the code says which group; the printed semester may be the other one
     if a.semester in (1, 2):
         a.branch = "ASH"   # first year: the same subjects for every department
     elif not entry and code:

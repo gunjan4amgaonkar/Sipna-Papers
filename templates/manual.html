@@ -19,6 +19,14 @@
           {% endfor %}
         </select>
       </div>
+      <div class="field" id="m-group-field" {{ 'hidden' if v.year != '1' }}>
+        <label for="m-group">Group (first year)</label>
+        <select id="m-group" name="group">
+          <option value="" {{ 'selected' if not v.group }}>Choose…</option>
+          <option value="CHEMISTRY" {{ 'selected' if v.group == 'CHEMISTRY' }}>Chemistry group</option>
+          <option value="PHYSICS" {{ 'selected' if v.group == 'PHYSICS' }}>Physics group</option>
+        </select>
+      </div>
       <div class="field">
         <label for="m-branch">Department</label>
         <select id="m-branch" name="branch" required>

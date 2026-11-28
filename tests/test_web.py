@@ -59,8 +59,10 @@ class Browse(WebCase):
             for sem in ("Semester III", "Semester IV", "Semester VIII"):
                 self.assertIn(sem, html, code)
         html = self.c.get("/dept/ASH").get_data(as_text=True)
-        self.assertIn("Semester I", html)
-        self.assertIn("Semester II", html)
+        self.assertIn("Chemistry Group", html)
+        self.assertIn("Physics Group", html)
+        self.assertNotIn("Semester I<", html)
+        self.assertNotIn("Semester II<", html)
         self.assertNotIn("Semester III<", html)
 
     def test_unknown_things_are_404_not_500(self):

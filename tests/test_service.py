@@ -346,9 +346,26 @@ class ManualDetails(unittest.TestCase):
     def test_first_year_must_be_applied_science(self):
         _o, err, _ = service.finish_manual(self.db, self.held.token, self.form(year="1", branch="IT"))
         self.assertIn("First year", err)
+        _o, err, _ = service.finish_manual(self.db, self.held.token,
+                                           self.form(year="1", branch="ASH", subject_name="Engineering Physics"))
+        self.assertIn("group", err.lower())      # first year also needs the Chemistry / Physics group
         o, err, _ = service.finish_manual(self.db, self.held.token,
-                                          self.form(year="1", branch="ASH", subject_name="Engineering Physics"))
+                                          self.form(year="1", branch="ASH", group="PHYSICS",
+                                                    subject_name="Engineering Physics"))
         self.assertEqual(o.kind, "published", err)
+        self.assertIn("/subject/BTCSBS05SH2T", o.link)
+
+    def test_first_year_group_decides_the_semester_not_the_season(self):
+        # Winter exam of a Chemistry group subject: still group 1 (Winter would have meant an odd semester anyway);
+        # a SUMMER exam of a Chemistry group subject must also stay in group 1.
+        o, err, _ = service.finish_manual(self.db, self.held.token,
+                                          self.form(year="1", branch="ASH", group="CHEMISTRY", season="SUMMER",
+                                                    subject_name="Engineering Chemistry"))
+        self.assertEqual(o.kind, "published", err)
+        with self.db.session() as c:
+            row = c.one("SELECT semester, subject_code FROM papers WHERE subject_name = 'Engineering Chemistry' "
+                        "AND season = 'SUMMER' AND exam_year = 2024")
+        self.assertEqual((row["semester"], row["subject_code"]), (1, "BTALBS02SH1T"))
 
     def test_second_year_cannot_pick_first_year_department(self):
         _o, err, _ = service.finish_manual(self.db, self.held.token, self.form(branch="ASH"))
@@ -375,3 +392,44 @@ class ManualDetails(unittest.TestCase):
         o, _err, _ = service.finish_manual(self.db, self.held.token, self.form(exam_type="ESE"))
         self.assertEqual(o.kind, "rejected")
         self.assertEqual(counts(self.db), 19)
+
+
+class FirstYearGroups(unittest.TestCase):
+    """The two first-year groups swap every term, so the printed semester can be the other one."""
+
+    def setUp(self):
+        self.db, self.path = temp_db()
+
+    def tearDown(self):
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            try:
+                os.unlink(self.path + suffix)
+            except OSError:
+                pass
+
+    def test_chemistry_group_paper_printed_as_semester_two_is_still_filed(self):
+        ai_fn = fake_ai(good_meta(code="BTALBS02SH1T", name="Engineering Chemistry", exam="MSE-I",
+                                  term="FY-BTECH(SEM-II) MSE-I S-26 SUMMER - 2026", branch_text="FY"))
+        meta_fn = lambda pages: {**ai_fn(pages), "semester_text": "SEM-II"}
+        o = upload(self.db, meta_fn, photo=make_photo(seed=81))
+        self.assertEqual(o.kind, "published", o.message)
+        with self.db.session() as c:
+            row = c.one("SELECT semester, branch FROM papers WHERE subject_code = 'BTALBS02SH1T'")
+        self.assertEqual((row["semester"], row["branch"]), (1, "ASH"))
+
+    def test_physics_group_paper_printed_as_semester_one_is_still_filed(self):
+        ai_fn = fake_ai(good_meta(code="BTALBS04SH2T", name="Engineering Maths-II", exam="MSE-II",
+                                  term="FY-BTECH-MSE II-S2026 SUMMER 2026", branch_text="FY"))
+        meta_fn = lambda pages: {**ai_fn(pages), "semester_text": "SEM-I"}
+        o = upload(self.db, meta_fn, photo=make_photo(seed=82))
+        self.assertEqual(o.kind, "published", o.message)
+        with self.db.session() as c:
+            row = c.one("SELECT semester FROM papers WHERE subject_code = 'BTALBS04SH2T'")
+        self.assertEqual(row["semester"], 2)
+
+    def test_labels(self):
+        import rules
+        self.assertEqual(rules.semester_label(1), "Chemistry Group")
+        self.assertEqual(rules.semester_label(2), "Physics Group")
+        self.assertEqual(rules.semester_label(3), "Semester III")
+        self.assertEqual((rules.semester_short(1), rules.semester_short(4)), ("Chemistry", "Sem 4"))

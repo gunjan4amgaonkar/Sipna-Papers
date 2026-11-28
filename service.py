@@ -151,8 +151,9 @@ def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dic
     """The student described a held paper. Returns (outcome, error, cleaned values)."""
     year_txt, branch = (form.get("year") or "").strip(), (form.get("branch") or "").strip()
     exam, season = (form.get("exam_type") or "").strip(), (form.get("season") or "").strip()
+    group = (form.get("group") or "").strip().upper()
     name = rules.clean_name(form.get("subject_name"))
-    values = {"year": year_txt, "branch": branch, "exam_type": exam, "season": season,
+    values = {"year": year_txt, "branch": branch, "exam_type": exam, "season": season, "group": group,
               "exam_year": form.get("exam_year") or "", "subject_name": form.get("subject_name") or ""}
     try:
         year = int(year_txt)
@@ -170,9 +171,14 @@ def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dic
         return None, "Choose Winter or Summer.", values
     if not 2000 <= exam_year <= 2100:
         return None, "Choose the exam year.", values
+    if year == 1 and group not in ("CHEMISTRY", "PHYSICS"):
+        return None, "Choose the Chemistry group or the Physics group.", values
     if not name:
         return None, "Type the subject name.", values
-    semester = 2 * year - 1 if season == "WINTER" else 2 * year   # winter exams are odd semesters
+    if year == 1:
+        semester = 1 if group == "CHEMISTRY" else 2     # first year: the group decides, not the season
+    else:
+        semester = 2 * year - 1 if season == "WINTER" else 2 * year   # winter exams are odd semesters
     code = catalog_module.load().code_for(name, branch, semester) or rules.manual_code(branch, semester, name)
 
     with db.session() as c:

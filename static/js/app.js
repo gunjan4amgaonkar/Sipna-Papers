@@ -218,8 +218,17 @@
       });
       if (branchSel.selectedOptions[0] && branchSel.selectedOptions[0].disabled) branchSel.value = first ? "ASH" : "";
     };
-    yearSel.addEventListener("change", syncBranch);
+    var groupField = document.getElementById("m-group-field"), groupSel = document.getElementById("m-group");
+    var syncGroup = function () {
+      if (!groupField) return;
+      var first = yearSel.value === "1";
+      groupField.hidden = !first;
+      if (groupSel) groupSel.required = first;
+      if (!first && groupSel) groupSel.value = "";
+    };
+    yearSel.addEventListener("change", function () { syncBranch(); syncGroup(); });
     syncBranch();
+    syncGroup();
   }
 
   // ---------------------------------------------------------------- upload form
