@@ -148,6 +148,41 @@ def _small(jpeg: bytes) -> bytes:
         return jpeg
 
 
+_DIAG = {"at": 0.0, "result": None}
+
+
+def diagnose(api_key: str, configured_models: list[str] | None = None) -> dict:
+    """A tiny test call to Gemini that says WHY reading papers fails. Cached for a minute."""
+    with _LOCK:
+        if _DIAG["result"] and time.time() - _DIAG["at"] < 60:
+            return _DIAG["result"]
+    out = {"key_set": bool(api_key)}
+    try:
+        if not api_key:
+            raise AIUnavailable("GEMINI_API_KEY is not set in the hosting settings.")
+        models = candidate_models(api_key, configured_models or [])
+        out["models"] = models
+        r = requests.post(f"{API}/{models[0]}:generateContent",
+                          json={"contents": [{"role": "user", "parts": [{"text": "Reply with the word OK."}]}]},
+                          headers={"x-goog-api-key": api_key}, timeout=20)
+        out["status"] = r.status_code
+        if r.status_code == 200:
+            out["ok"] = True
+        else:
+            try:
+                msg = r.json().get("error", {}).get("message", "")
+            except Exception:
+                msg = r.text
+            out["ok"] = False
+            out["error"] = str(msg).replace(api_key, "***")[:240]
+    except Exception as exc:
+        out["ok"] = False
+        out["error"] = str(exc).replace(api_key or "\0", "***")[:240]
+    with _LOCK:
+        _DIAG.update(at=time.time(), result=out)
+    return out
+
+
 def warm_up(api_key: str, configured_models: list[str] | None = None) -> None:
     """Look up the model list once in the background so the first upload does not wait for it."""
     def run():

@@ -218,10 +218,12 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     @app.get("/healthz")
     def healthz():
+        if request.args.get("ai"):
+            return ai.diagnose(cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS)
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-11-28-manual2"}
+        return {"ok": True, "version": "2026-11-28-manual3"}
 
     @app.get("/sw.js")
     def service_worker():
