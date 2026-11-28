@@ -267,182 +267,91 @@
     input.required = needFiles;
   }
 
-  // ---------------------------------------------------------------- crop each photo before adding it
-  var CROPPABLE = /^image\/(jpeg|png|webp)$/;
-  var cropQueue = [], cropping = false, cropDone = null;
+  // ---------------------------------------------------------------- auto-crop and shrink each photo
+  // No manual cropping: we find the sheet of paper in the photo, cut away the table around it,
+  // and shrink the result so it uploads fast. If we are not sure where the paper is, the photo is kept whole.
+  var IMG_TYPE = /^image\/(jpeg|png|webp)$/;
+  var EDGE = 1700, SHRINK_OVER = 300 * 1024;
 
-  function openCropper(file, done) {
-    var url = URL.createObjectURL(file);
-    var box = document.createElement("div");
-    box.className = "crop";
-    box.setAttribute("role", "dialog");
-    box.setAttribute("aria-modal", "true");
-    box.setAttribute("aria-label", "Crop the photo");
-    box.innerHTML =
-      '<p class="crop-hint">Drag the corners to fit the paper.<br><small>Keep the top part (college name, course code, exam) inside the box.</small></p>' +
-      '<div class="crop-stage"><img class="crop-img" alt="">' +
-      '<div class="crop-sel"><b class="g1"></b><b class="g2"></b><b class="g3"></b><b class="g4"></b>' +
-      '<i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i>' +
-      '<i data-h="n"></i><i data-h="s"></i><i data-h="w"></i><i data-h="e"></i></div></div>' +
-      '<div class="crop-bar">' +
-      '<button type="button" class="btn btn-quiet" data-a="left" aria-label="Rotate left">⟲</button>' +
-      '<button type="button" class="btn btn-quiet" data-a="right" aria-label="Rotate right">⟳</button>' +
-      '<button type="button" class="btn btn-quiet" data-a="skip">Whole photo</button>' +
-      '<button type="button" class="btn" data-a="ok">Crop and add</button></div>';
-    var img = box.querySelector(".crop-img"), sel = box.querySelector(".crop-sel");
-    document.body.appendChild(box);
-    document.body.classList.add("crop-open");
-    var r = { x: 0, y: 0, w: 0, h: 0 };   // selection in displayed-image pixels
-    var MIN = 80;
-
-    function paint() {
-      sel.style.left = r.x + "px"; sel.style.top = r.y + "px";
-      sel.style.width = r.w + "px"; sel.style.height = r.h + "px";
-    }
-    function finish(result) {
-      document.body.classList.remove("crop-open");
-      box.remove();
-      URL.revokeObjectURL(url);
-      if (curUrl !== url) URL.revokeObjectURL(curUrl);
-      done(result);
-    }
-    img.onload = function () {
-      var dw = img.clientWidth, dh = img.clientHeight, m = Math.min(dw, dh) * 0.04;
-      r = { x: m, y: m, w: dw - 2 * m, h: dh - 2 * m };
-      MIN = Math.max(80, Math.round(Math.min(dw, dh) * 0.3));   // cannot crop down to a sliver
-      paint();
-    };
-    img.onerror = function () { finish(file); };
-    img.src = url;
-    var rotated = null, curUrl = url, turns = 0;   // rotated = Blob of the turned photo
-
-    function rotate(dir) {
-      var c = document.createElement("canvas");
-      c.width = img.naturalHeight; c.height = img.naturalWidth;
-      var ctx = c.getContext("2d");
-      ctx.translate(c.width / 2, c.height / 2);
-      ctx.rotate(dir * Math.PI / 2);
-      ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
-      c.toBlob(function (blob) {
-        if (!blob) return;
-        if (curUrl !== url) URL.revokeObjectURL(curUrl);
-        rotated = blob; turns += 1;
-        curUrl = URL.createObjectURL(blob);
-        img.src = curUrl;          // onload resets the selection to the whole photo
-      }, "image/jpeg", 0.92);
-    }
-
-    var drag = null;
-    sel.addEventListener("pointerdown", function (e) {
-      e.preventDefault();
-      drag = { mode: e.target.getAttribute("data-h") || "move", sx: e.clientX, sy: e.clientY, r: { x: r.x, y: r.y, w: r.w, h: r.h } };
-      sel.setPointerCapture(e.pointerId);
-    });
-    sel.addEventListener("pointermove", function (e) {
-      if (!drag) return;
-      var dx = e.clientX - drag.sx, dy = e.clientY - drag.sy, o = drag.r;
-      var W = img.clientWidth, H = img.clientHeight;
-      var x1 = o.x, y1 = o.y, x2 = o.x + o.w, y2 = o.y + o.h;
-      if (drag.mode === "move") {
-        var nx = Math.max(0, Math.min(W - o.w, o.x + dx)), ny = Math.max(0, Math.min(H - o.h, o.y + dy));
-        x1 = nx; y1 = ny; x2 = nx + o.w; y2 = ny + o.h;
-      } else {
-        if (drag.mode.indexOf("w") >= 0) x1 = Math.max(0, Math.min(x2 - MIN, o.x + dx));
-        if (drag.mode.indexOf("e") >= 0) x2 = Math.min(W, Math.max(x1 + MIN, o.x + o.w + dx));
-        if (drag.mode.indexOf("n") >= 0) y1 = Math.max(0, Math.min(y2 - MIN, o.y + dy));
-        if (drag.mode.indexOf("s") >= 0) y2 = Math.min(H, Math.max(y1 + MIN, o.y + o.h + dy));
-      }
-      r = { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
-      paint();
-    });
-    ["pointerup", "pointercancel"].forEach(function (ev) { sel.addEventListener(ev, function () { drag = null; }); });
-
-    box.addEventListener("click", function (e) {
-      var a = e.target.getAttribute && e.target.getAttribute("data-a");
-      if (a === "left") return rotate(-1);
-      if (a === "right") return rotate(1);
-      if (a === "skip") {
-        if (!rotated) return finish(file);
-        return finish(new File([rotated], file.name.replace(/\.[^.]*$/, "") + "-rotated.jpg", { type: "image/jpeg", lastModified: Date.now() }));
-      }
-      if (a !== "ok") return;
-      var k = img.naturalWidth / img.clientWidth;
-      var sx = Math.round(r.x * k), sy = Math.round(r.y * k);
-      var sw = Math.min(img.naturalWidth - sx, Math.round(r.w * k)), sh = Math.min(img.naturalHeight - sy, Math.round(r.h * k));
-      if (sw < 20 || sh < 20) return finish(file);
-      var canvas = document.createElement("canvas");
-      canvas.width = sw; canvas.height = sh;
-      canvas.getContext("2d").drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
-      canvas.toBlob(function (blob) {
-        if (!blob) return finish(file);
-        var name = file.name.replace(/\.[^.]*$/, "") + "-cropped.jpg";
-        finish(new File([blob], name, { type: "image/jpeg", lastModified: Date.now() }));
-      }, "image/jpeg", 0.92);
-    });
-  }
-
-  function nextCrop() {
-    if (cropping) return;
-    var f = cropQueue.shift();
-    if (!f) { if (cropDone) { var cb = cropDone; cropDone = null; cb(); } return; }
-    cropping = true;
-    openCropper(f.file, function (result) {
-      cropping = false;
-      f.out(result);
-      nextCrop();
-    });
-  }
-
-  // Shrink big photos in the browser (same size the server keeps), so they upload fast on mobile data.
-  var SHRINK_EDGE = 1700, SHRINK_OVER = 300 * 1024;
-  function shrink(file) {
-    return new Promise(function (resolve) {
-      if (!file || !CROPPABLE.test(file.type) || file.size <= SHRINK_OVER || !window.HTMLCanvasElement) return resolve(file);
+  function loadImage(file) {
+    return new Promise(function (resolve, reject) {
       var url = URL.createObjectURL(file), im = new Image();
-      im.onload = function () {
-        try {
-          var w = im.naturalWidth, h = im.naturalHeight, k = Math.min(1, SHRINK_EDGE / Math.max(w, h));
-          var c = document.createElement("canvas");
-          c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
-          var ctx = c.getContext("2d");
-          ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
-          ctx.drawImage(im, 0, 0, c.width, c.height);
-          c.toBlob(function (blob) {
-            URL.revokeObjectURL(url);
-            if (!blob || blob.size >= file.size) return resolve(file);
-            resolve(new File([blob], file.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg", lastModified: file.lastModified }));
-          }, "image/jpeg", 0.8);
-        } catch (e) { URL.revokeObjectURL(url); resolve(file); }
-      };
-      im.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+      im.onload = function () { URL.revokeObjectURL(url); resolve(im); };
+      im.onerror = function () { URL.revokeObjectURL(url); reject(new Error("load")); };
       im.src = url;
     });
   }
 
-  function addPicked(picked) {
-    var ready = [];
-    picked.forEach(function (f, i) {
-      if (CROPPABLE.test(f.type) && typeof File !== "undefined" && window.HTMLCanvasElement) {
-        cropQueue.push({ file: f, out: function (res) { ready[i] = res; } });
-      } else {
-        ready[i] = f;
-      }
-    });
-    cropDone = function () {
-      Promise.all(ready.map(shrink)).then(function (done) {
-        done.forEach(function (f) { if (f && !held.some(function (h) { return sameFile(h, f); })) held.push(f); });
-        syncInput(); render();
-      });
-    };
-    nextCrop();
-    if (!cropQueue.length && !cropping && cropDone) { var cb = cropDone; cropDone = null; cb(); }
+  // Returns {x, y, w, h} in the image's own pixels, or null when no clear sheet is found.
+  function findPaper(im) {
+    var W = im.naturalWidth, H = im.naturalHeight, k = 240 / Math.max(W, H);
+    var w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k));
+    var c = document.createElement("canvas"); c.width = w; c.height = h;
+    var ctx = c.getContext("2d"); ctx.drawImage(im, 0, 0, w, h);
+    var data = ctx.getImageData(0, 0, w, h).data, gray = new Uint8Array(w * h), hist = new Array(256).fill(0), n = w * h, i;
+    for (i = 0; i < n; i++) { var g = (data[i * 4] * 0.299 + data[i * 4 + 1] * 0.587 + data[i * 4 + 2] * 0.114) | 0; gray[i] = g; hist[g]++; }
+    // Otsu threshold: separates the bright paper from the darker surroundings
+    var sum = 0, t; for (t = 0; t < 256; t++) sum += t * hist[t];
+    var sumB = 0, wB = 0, best = -1, thr = 128;
+    for (t = 0; t < 256; t++) {
+      wB += hist[t]; if (!wB) continue; var wF = n - wB; if (!wF) break;
+      sumB += t * hist[t]; var mB = sumB / wB, mF = (sum - sumB) / wF, between = wB * wF * (mB - mF) * (mB - mF);
+      if (between > best) { best = between; thr = t; }
+    }
+    var rows = new Array(h).fill(0), cols = new Array(w).fill(0), x, y;
+    for (y = 0; y < h; y++) for (x = 0; x < w; x++) if (gray[y * w + x] > thr) { rows[y]++; cols[x]++; }
+    function span(arr, len, total) {
+      var cut = total * 0.35, a = -1, b = -1, j;
+      for (j = 0; j < len; j++) if (arr[j] >= cut) { a = j; break; }
+      for (j = len - 1; j >= 0; j--) if (arr[j] >= cut) { b = j; break; }
+      return a >= 0 && b > a ? [a, b + 1] : null;
+    }
+    var sy = span(rows, h, w * 0.5), sx = span(cols, w, h * 0.5);
+    if (!sx || !sy) return null;
+    var areaShare = ((sx[1] - sx[0]) * (sy[1] - sy[0])) / (w * h);
+    if (areaShare < 0.3 || areaShare > 0.93) return null;     // unclear, or nothing to cut away
+    var mx = (sx[1] - sx[0]) * 0.02, my = (sy[1] - sy[0]) * 0.02;
+    var x0 = Math.max(0, sx[0] - mx), y0 = Math.max(0, sy[0] - my), x1 = Math.min(w, sx[1] + mx), y1 = Math.min(h, sy[1] + my);
+    return { x: Math.round(x0 / k), y: Math.round(y0 / k), w: Math.round((x1 - x0) / k), h: Math.round((y1 - y0) / k) };
   }
+
+  function prepare(file) {
+    if (!file || !IMG_TYPE.test(file.type) || !window.HTMLCanvasElement) return Promise.resolve(file);
+    return loadImage(file).then(function (im) {
+      var box = null;
+      try { box = findPaper(im); } catch (e) { box = null; }
+      var sx = box ? box.x : 0, sy = box ? box.y : 0, sw = box ? box.w : im.naturalWidth, sh = box ? box.h : im.naturalHeight;
+      if (!box && file.size <= SHRINK_OVER) return file;       // already small and nothing to cut
+      var s = Math.min(1, EDGE / Math.max(sw, sh));
+      var c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(sw * s)); c.height = Math.max(1, Math.round(sh * s));
+      var ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(im, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      return new Promise(function (resolve) {
+        c.toBlob(function (blob) {
+          if (!blob || (!box && blob.size >= file.size)) return resolve(file);
+          resolve(new File([blob], file.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg", lastModified: file.lastModified }));
+        }, "image/jpeg", 0.8);
+      });
+    }).catch(function () { return file; });
+  }
+
+  function addPicked(picked) {
+    var shown = title0();
+    Promise.all(picked.map(prepare)).then(function (done) {
+      done.forEach(function (f) { if (f && !held.some(function (h) { return sameFile(h, f); })) held.push(f); });
+      syncInput(); render();
+      restoreTitle(shown);
+    });
+  }
+  function title0() { var t = zone && zone.querySelector(".dz-title"); var old = t ? t.textContent : ""; if (t) t.textContent = "Preparing your photo…"; return old; }
+  function restoreTitle() { render(); }
 
   input.addEventListener("change", function () {
     var picked = Array.prototype.slice.call(input.files || []);
     if (canSet) {
       addPicked(picked);
-      syncInput();   // keeps previously added files while the crop screen is open
+      syncInput();   // keep the files already added while the new ones are prepared
     } else {
       held = picked;
       render();
