@@ -4,7 +4,8 @@ Order of checks (cheapest first):
   1. abuse limits            -> too many uploads from one place
   2. file is a real PDF/photo -> becomes ONE small PDF
   3. same file already here? -> reject
-  4. AI reads the header     -> not a paper / wrong exam / wrong department -> reject
+  4. AI reads the header     -> not a paper / not this college -> reject. The exam, department
+                                and semester are read from the paper, nobody chooses them.
   5. same paper already here (same course code + exam + season + year)? -> reject
   6. anything unclear or suspicious -> review queue (never a guess)
   7. otherwise publish
@@ -17,6 +18,7 @@ import json
 from dataclasses import dataclass
 
 import ai
+import catalog as catalog_module
 import pdfutil
 import rules
 import store
@@ -46,14 +48,10 @@ def _fields(a: rules.Analysis, pages: int) -> dict:
             "exam_year": a.exam_year, "pages": pages}
 
 
-def process_upload(db, cfg, files, branch: str, exam: str, ip_hash: str, ai_extract=None) -> Outcome:
-    """files = [(filename, bytes)]. `ai_extract` can be replaced in tests."""
+def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None) -> Outcome:
+    """files = [(filename, bytes)]. `ai_extract` and `catalog` can be replaced in tests."""
     ai_extract = ai_extract or (lambda jpegs: ai.extract(jpegs, cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS))
-
-    if branch not in rules.BRANCH_NAMES:
-        return Outcome("rejected", "Choose a department", "Please choose the department this paper belongs to.")
-    if exam not in rules.EXAM_LABEL:
-        return Outcome("rejected", "Choose the exam", "Please choose whether this is MSE 1, MSE 2 or ESE.")
+    catalog = catalog if catalog is not None else catalog_module.load()
 
     # ---- 1. abuse limits (a short database visit)
     with db.session() as c:
@@ -96,7 +94,7 @@ def process_upload(db, cfg, files, branch: str, exam: str, ip_hash: str, ai_extr
     else:
         ai_note = "AI reader is off or today's AI limit was reached."
 
-    a = rules.analyze(meta, branch, exam)
+    a = rules.analyze(meta, catalog)
     if a.reject:
         return Outcome("rejected", "Paper not accepted", a.reject)
     issues = list(a.issues)
@@ -123,7 +121,7 @@ def process_upload(db, cfg, files, branch: str, exam: str, ip_hash: str, ai_extr
                 raise
             label = f"{a.subject_name} - {rules.EXAM_LABEL[a.exam_type]} - {rules.SEASON_LABEL[a.season]} {a.exam_year}"
             return Outcome("published", "Paper added - thank you!",
-                           f"{label} is now available to every student.",
+                           f"{label} is now available under {rules.BRANCH_NAMES[a.branch]}.",
                            f"/subject/{a.subject_code}", "See it in the app")
         meta_json = json.dumps({
             "fields": {k: v for k, v in _fields(a, norm.pages).items()},
@@ -131,7 +129,9 @@ def process_upload(db, cfg, files, branch: str, exam: str, ip_hash: str, ai_extr
             "ai": meta if isinstance(meta, dict) else None,
         })
         try:
-            store.insert_pending(c, branch, exam, meta_json, " | ".join(issues)[:900], norm.pages, norm.sha256, norm.pdf)
+            # pending.branch / pending.exam_type are NOT NULL in the existing database, so unread
+            # values get a placeholder. The admin page ignores them and shows what was read.
+            store.insert_pending(c, a.branch or "ASH", a.exam_type or "ESE", meta_json, " | ".join(issues)[:900], norm.pages, norm.sha256, norm.pdf)
         except IntegrityViolation:
             c.rollback()
             return Outcome("pending", "Already received",

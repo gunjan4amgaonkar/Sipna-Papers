@@ -155,13 +155,9 @@ def create_app(overrides: dict | None = None) -> Flask:
     @app.route("/upload", methods=["GET", "POST"])
     def upload():
         if request.method == "GET":
-            branch = (request.args.get("branch") or "").upper()
-            exam = (request.args.get("exam") or "").upper()
-            return render_template("upload.html", sel_branch=branch if branch in rules.BRANCH_NAMES else "",
-                                   sel_exam=exam if exam in rules.EXAM_LABEL else "")
+            return render_template("upload.html")
         files = [(f.filename or "", f.read()) for f in request.files.getlist("files")]
-        outcome = service.process_upload(db, cfg, files, (request.form.get("branch") or "").upper(),
-                                         (request.form.get("exam") or "").upper(), ip_hash())
+        outcome = service.process_upload(db, cfg, files, ip_hash())
         return render_template("result.html", o=outcome)
 
     @app.get("/healthz")

@@ -3,7 +3,10 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import catalog  # noqa: E402
 import rules  # noqa: E402
+
+CAT = catalog.load()
 
 
 def meta(**kw):
@@ -80,41 +83,55 @@ class Parsing(unittest.TestCase):
 
 class Analyze(unittest.TestCase):
     def test_good_paper_is_complete(self):
-        a = rules.analyze(meta(), "IT", "MSE2")
+        a = rules.analyze(meta())
         self.assertIsNone(a.reject)
         self.assertEqual(a.issues, [])
         self.assertTrue(a.complete)
         self.assertEqual((a.exam_type, a.season, a.exam_year, a.semester), ("MSE2", "WINTER", 2026, 3))
 
-    def test_wrong_exam_is_rejected_both_ways(self):
-        a = rules.analyze(meta(exam_text="MSE-I", term_text="MSE-I W-26 WINTER - 2026"), "IT", "MSE2")
-        self.assertIn("MSE 1", a.reject)
-        self.assertIn("MSE 2", a.reject)
-        a = rules.analyze(meta(exam_text="MSE-II"), "IT", "MSE1")
-        self.assertIsNotNone(a.reject)
-        a = rules.analyze(meta(exam_text="ESE (W-2026)", term_text="ESE (W-2026)"), "IT", "MSE1")
-        self.assertIsNotNone(a.reject)
-        a = rules.analyze(meta(exam_text="MSE-I", term_text="MSE-I W-26 WINTER - 2026"), "IT", "ESE")
-        self.assertIsNotNone(a.reject)
+    def test_exam_is_read_from_the_paper(self):
+        for exam_text, term_text, want in [
+                ("MSE-I", "MSE-I W-26 WINTER - 2026", "MSE1"),
+                ("MSE-II", "MSE-II W-26 WINTER - 2026", "MSE2"),
+                ("ESE (W-2026)", "ESE (W-2026)", "ESE")]:
+            a = rules.analyze(meta(exam_text=exam_text, term_text=term_text), CAT)
+            self.assertEqual(a.exam_type, want)
 
-    def test_wrong_department_is_rejected(self):
-        a = rules.analyze(meta(), "CSE", "MSE2")
-        self.assertIn("Information Technology", a.reject)
-        a = rules.analyze(meta(course_code="BTALMD11AD3T"), "IT", "MSE2")
-        self.assertIn("Artificial Intelligence", a.reject)
-        a = rules.analyze(meta(course_code="BTALMD11AD3T", course_name="Fundamentals of AI"), "AIDS", "MSE2")
-        self.assertIsNone(a.reject)
+    def test_department_comes_from_the_subject_list_then_the_code_letters(self):
+        self.assertEqual(rules.analyze(meta(), CAT).branch, "IT")
+        # shared elective: the offering department's letters decide
+        self.assertEqual(rules.analyze(meta(course_code="BTALMD11AD3T", course_name="Fundamentals of AI"), CAT).branch, "AIDS")
+        self.assertEqual(rules.analyze(meta(course_code="BTALOE03IT3T", course_name="Soft Skills"), CAT).branch, "IT")
+        self.assertEqual(rules.analyze(meta(course_code="BTALOE11SH3T", course_name="Quantitative Aptitude"), CAT).branch, "ASH")
+        # Engineering Maths III is offered by S&H but taken (and filed) by one department
+        self.assertEqual(rules.analyze(meta(course_code="BTADBS07SH3T", course_name="Engineering Mathematics-III"), CAT).branch, "AIDS")
+        self.assertEqual(rules.analyze(meta(course_code="BTMEBS07SH3T", course_name="Applied Mathematics"), CAT).branch, "MECH")
+
+    def test_first_year_goes_to_ash(self):
+        a = rules.analyze(meta(course_code="BTSHBS01SH1T", course_name="Engineering Physics", semester_text="SEM-I",
+                               term_text="FY-BTECH(SEM-I) MSE-II W-26 WINTER - 2026"), CAT)
+        self.assertEqual((a.branch, a.semester), ("ASH", 1))
+
+    def test_semester_that_disagrees_with_the_subject_list_goes_to_review(self):
+        a = rules.analyze(meta(semester_text="SEM-V", term_text="SY-BTECH(SEM-V) MSE-II W-26 WINTER - 2026"), CAT)
+        self.assertTrue(any("semester" in i.lower() for i in a.issues))
+
+    def test_department_bracket_is_cross_checked(self):
+        self.assertEqual(rules.analyze(meta(branch_text="IT"), CAT).issues, [])
+        self.assertTrue(rules.analyze(meta(branch_text="CE"), CAT).issues)
+        self.assertEqual(rules.parse_branch_text("S.Y. B. Tech. (AD)"), "AIDS")
+        self.assertIsNone(rules.parse_branch_text("Engineering"))
 
     def test_not_a_paper(self):
-        self.assertIsNotNone(rules.analyze(meta(is_question_paper=False), "IT", "MSE2").reject)
-        self.assertIsNotNone(rules.analyze(meta(header_visible=False), "IT", "MSE2").reject)
-        self.assertIsNotNone(rules.analyze(meta(is_question_paper="false"), "IT", "MSE2").reject)
+        self.assertIsNotNone(rules.analyze(meta(is_question_paper=False)).reject)
+        self.assertIsNotNone(rules.analyze(meta(header_visible=False)).reject)
+        self.assertIsNotNone(rules.analyze(meta(is_question_paper="false")).reject)
 
     def test_missing_pieces_go_to_review_never_guessed(self):
         for key in ["course_code", "course_name", "term_text", "semester_text"]:
             a = rules.analyze(meta(**{key: None, **({"exam_text": "MSE-II"} if key == "term_text" else {}),
                                       **({"season": None, "year": None} if key == "term_text" else {})}),
-                              "IT", "MSE2")
+                              )
             if key == "semester_text":
                 # the semester is also printed in term_text, so it can still be read
                 continue
@@ -123,31 +140,28 @@ class Analyze(unittest.TestCase):
             self.assertTrue(a.issues, key)
 
     def test_no_ai_means_review(self):
-        a = rules.analyze(None, "IT", "MSE2")
+        a = rules.analyze(None)
         self.assertFalse(a.complete)
         self.assertTrue(a.issues)
         self.assertIsNone(a.reject)
-        self.assertTrue(rules.analyze("garbage", "IT", "MSE2").issues)
+        self.assertTrue(rules.analyze("garbage").issues)
 
     def test_unknown_branch_letters_need_review(self):
-        a = rules.analyze(meta(course_code="BTXXPC07ZZ3T"), "IT", "MSE2")
+        a = rules.analyze(meta(course_code="BTXXPC07ZZ3T"))
         self.assertIsNone(a.reject)
-        self.assertTrue(any("branch letters" in i for i in a.issues))
+        self.assertTrue(any("department letters" in i for i in a.issues))
 
-    def test_likely_letters_accept_but_never_reject(self):
-        a = rules.analyze(meta(course_code="BTCSPC07CS3T", course_name="Operating Systems"), "CSE", "MSE2")
-        self.assertEqual(a.issues, [])
-        a = rules.analyze(meta(course_code="BTCSPC07CS3T", course_name="Operating Systems"), "IT", "MSE2")
-        self.assertIsNone(a.reject)          # guess letters never cause a hard "no"
-        self.assertTrue(a.issues)            # but a human looks
+    def test_code_not_in_the_list_is_filed_by_its_letters(self):
+        a = rules.analyze(meta(course_code="BTCSPC07CS3T", course_name="Operating Systems"), CAT)
+        self.assertEqual((a.branch, a.issues), ("CSE", []))
 
     def test_ocr_style_code_mistakes_are_repaired(self):
-        a = rules.analyze(meta(course_code="BTITPCO7IT3T"), "IT", "MSE2")
+        a = rules.analyze(meta(course_code="BTITPCO7IT3T"))
         self.assertEqual(a.subject_code, "BTITPC07IT3T")
 
     def test_season_year_from_ese_header(self):
         a = rules.analyze(meta(exam_text="ESE (W-2026)", term_text="ESE (W-2026)", season=None, year=None,
-                               semester_text="Semester-III"), "IT", "ESE")
+                               semester_text="Semester-III"))
         self.assertEqual((a.exam_type, a.season, a.exam_year, a.semester), ("ESE", "WINTER", 2026, 3))
         self.assertTrue(a.complete)
 
@@ -157,7 +171,7 @@ class KnownSubjects(unittest.TestCase):
 
     def a(self, **kw):
         return rules.analyze(meta(course_code=kw.get("code", "BTITPC03IT3T"),
-                                  course_name=kw.get("name", "Data Structures & Algorithm")), "IT", "MSE2")
+                                  course_name=kw.get("name", "Data Structures & Algorithm")))
 
     def test_same_subject_is_fine(self):
         self.assertEqual(rules.check_against_known(self.a(), self.known), [])
@@ -176,11 +190,11 @@ class CollegeCheck(unittest.TestCase):
     def test_sipna_is_accepted(self):
         for text in ("Sipna College of Engineering and Technology, Amravati.", "SIPNA COET AMRAVATI",
                      "Sipna's College", "Sipana College of Engineering"):
-            self.assertIsNone(rules.analyze(meta(college_text=text), "IT", "MSE2").reject, text)
+            self.assertIsNone(rules.analyze(meta(college_text=text)).reject, text)
 
     def test_other_college_gets_generic_message(self):
         for text in ("Indian Institute of Technology Bombay", "Prof Ram Meghe Institute, Amravati", "", None):
-            a = rules.analyze(meta(college_text=text), "IT", "MSE2")
+            a = rules.analyze(meta(college_text=text))
             self.assertEqual(a.reject, rules.NOT_VALID, text)
 
     def test_message_does_not_name_the_reason(self):
@@ -188,12 +202,12 @@ class CollegeCheck(unittest.TestCase):
         self.assertNotIn("sipna", rules.NOT_VALID.lower())
 
     def test_blurry_scan_goes_to_review_not_reject(self):
-        a = rules.analyze(meta(college_text=None, legible=False), "IT", "MSE2")
+        a = rules.analyze(meta(college_text=None, legible=False))
         self.assertIsNone(a.reject)
         self.assertTrue(a.issues)
 
     def test_other_college_checked_before_exam_mismatch(self):
-        a = rules.analyze(meta(college_text="IIT Bombay", exam_text="MSE-I"), "IT", "MSE2")
+        a = rules.analyze(meta(college_text="IIT Bombay", exam_text="MSE-I"))
         self.assertEqual(a.reject, rules.NOT_VALID)
 
 

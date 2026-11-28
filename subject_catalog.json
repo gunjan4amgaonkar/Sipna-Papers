@@ -1,0 +1,442 @@
+{
+ "BTADBS07SH3T": {
+  "name": "Engineering Mathematics-III",
+  "semester": 3,
+  "branches": [
+   "AIDS"
+  ]
+ },
+ "BTADHM01AD3T": {
+  "name": "Management Information System",
+  "semester": 3,
+  "branches": [
+   "AIDS"
+  ]
+ },
+ "BTADPC02AD3T": {
+  "name": "Data Structure and Algorithms",
+  "semester": 3,
+  "branches": [
+   "AIDS"
+  ]
+ },
+ "BTADPC04AD3T": {
+  "name": "Object Oriented Programming",
+  "semester": 3,
+  "branches": [
+   "AIDS"
+  ]
+ },
+ "BTADPC06AD3T": {
+  "name": "Introduction to Artificial Intelligence",
+  "semester": 3,
+  "branches": [
+   "AIDS"
+  ]
+ },
+ "BTALMD11AD3T": {
+  "name": "Fundamentals of Artificial Intelligence",
+  "semester": 3,
+  "branches": [
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALMD11CS3T": {
+  "name": "Web Security and Mobile Security",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALMD11ET3T": {
+  "name": "Basic Digital Communication",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALMD11IT3T": {
+  "name": "Cloud Infrastructure and Services",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "MECH"
+  ]
+ },
+ "BTALMD21AD3T": {
+  "name": "Programming with Python",
+  "semester": 3,
+  "branches": [
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALMD21CE3T": {
+  "name": "Water Supply Engineering",
+  "semester": 3,
+  "branches": [
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALMD21CS3T": {
+  "name": "Data Structure",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALMD21ET3T": {
+  "name": "Sensors and Transducers",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALMD21IT3T": {
+  "name": "Data Structure",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "MECH"
+  ]
+ },
+ "BTALOE01CS3T": {
+  "name": "Digital Marketing",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE02CS3T": {
+  "name": "Organizational Behavior and Psychology",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE03IT3T": {
+  "name": "Soft Skills and Presentation Skills",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE04IT3T": {
+  "name": "Industry 4.0",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE05ET3T": {
+  "name": "E-Waste Management",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE06ET3T": {
+  "name": "Aptitude & Reasoning",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE07CE3T": {
+  "name": "Green Building Design",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE09CE3T": {
+  "name": "Introduction to History of Indian Architecture",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE10ME3T": {
+  "name": "Industrial Safety",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE11SH3T": {
+  "name": "Quantitative Aptitude",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE37SH3T": {
+  "name": "German L1",
+  "semester": 3,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTCEBS07SH3T": {
+  "name": "Engineering Mathematics-III",
+  "semester": 3,
+  "branches": [
+   "CIVIL"
+  ]
+ },
+ "BTCEHM01CE3T": {
+  "name": "Principles of Management",
+  "semester": 3,
+  "branches": [
+   "CIVIL"
+  ]
+ },
+ "BTCEPC02CE3T": {
+  "name": "Strength of Materials",
+  "semester": 3,
+  "branches": [
+   "CIVIL"
+  ]
+ },
+ "BTCEPC04CE3T": {
+  "name": "Concrete Technology",
+  "semester": 3,
+  "branches": [
+   "CIVIL"
+  ]
+ },
+ "BTCEPC06CE3T": {
+  "name": "Surveying & Geomatics",
+  "semester": 3,
+  "branches": [
+   "CIVIL"
+  ]
+ },
+ "BTCSHM01CS3T": {
+  "name": "Management Information System",
+  "semester": 3,
+  "branches": [
+   "CSE"
+  ]
+ },
+ "BTCSPC02CS3T": {
+  "name": "Artificial Intelligence & ML",
+  "semester": 3,
+  "branches": [
+   "CSE"
+  ]
+ },
+ "BTCSPC03CS3T": {
+  "name": "Discrete Structure",
+  "semester": 3,
+  "branches": [
+   "CSE"
+  ]
+ },
+ "BTCSPC04CS3T": {
+  "name": "Object Oriented Programming",
+  "semester": 3,
+  "branches": [
+   "CSE"
+  ]
+ },
+ "BTCSPC06CS3T": {
+  "name": "Data Structure and Algorithms",
+  "semester": 3,
+  "branches": [
+   "CSE"
+  ]
+ },
+ "BTETBS07SH3T": {
+  "name": "Engineering Mathematics-III",
+  "semester": 3,
+  "branches": [
+   "ENTC"
+  ]
+ },
+ "BTETEM01ET3T": {
+  "name": "Economics for Engineers",
+  "semester": 3,
+  "branches": [
+   "ENTC"
+  ]
+ },
+ "BTETPC02ET3T": {
+  "name": "Electronic Devices and Circuits",
+  "semester": 3,
+  "branches": [
+   "ENTC"
+  ]
+ },
+ "BTETPC04ET3T": {
+  "name": "Digital System Design",
+  "semester": 3,
+  "branches": [
+   "ENTC"
+  ]
+ },
+ "BTETPC06ET3T": {
+  "name": "Electromagnetic Fields",
+  "semester": 3,
+  "branches": [
+   "ENTC"
+  ]
+ },
+ "BTITHM01IT3T": {
+  "name": "Management Information System",
+  "semester": 3,
+  "branches": [
+   "IT"
+  ]
+ },
+ "BTITPC02IT3T": {
+  "name": "Discrete Structure & Graph Theory",
+  "semester": 3,
+  "branches": [
+   "IT"
+  ]
+ },
+ "BTITPC03IT3T": {
+  "name": "Data Structures & Algorithm",
+  "semester": 3,
+  "branches": [
+   "IT"
+  ]
+ },
+ "BTITPC05IT3T": {
+  "name": "Object Oriented Programming",
+  "semester": 3,
+  "branches": [
+   "IT"
+  ]
+ },
+ "BTITPC07IT3T": {
+  "name": "Computer Architecture & Organization",
+  "semester": 3,
+  "branches": [
+   "IT"
+  ]
+ },
+ "BTMEBS07SH3T": {
+  "name": "Applied Mathematics",
+  "semester": 3,
+  "branches": [
+   "MECH"
+  ]
+ },
+ "BTMEHM01ME3T": {
+  "name": "Industrial Management",
+  "semester": 3,
+  "branches": [
+   "MECH"
+  ]
+ },
+ "BTMEPC02ME3T": {
+  "name": "Mechanics of Materials",
+  "semester": 3,
+  "branches": [
+   "MECH"
+  ]
+ },
+ "BTMEPC04ME3T": {
+  "name": "Mechanical Shaping & Forming Process",
+  "semester": 3,
+  "branches": [
+   "MECH"
+  ]
+ },
+ "BTMEPC06ME3T": {
+  "name": "Engineering Thermodynamics",
+  "semester": 3,
+  "branches": [
+   "MECH"
+  ]
+ }
+}

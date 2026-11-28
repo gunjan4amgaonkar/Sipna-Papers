@@ -2,41 +2,11 @@
 {% block title %}Upload a paper - Sipna Papers{% endblock %}
 {% block content %}
 <h1 class="page-title pop">Upload a paper</h1>
-<p class="lead pop">Three quick taps. We read the paper to make sure it lands under the right exam and department.</p>
+<p class="lead pop">Just add the paper. We read it and file it under the right department and exam for you.</p>
 
 <form id="upload-form" class="form" action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data">
   <section class="step pop">
-    <span class="step-num" aria-hidden="true">1</span>
-    <div class="field">
-      <label for="branch">Department</label>
-      <select id="branch" name="branch" required>
-        <option value="" {{ 'selected' if not sel_branch }} disabled>Choose a department</option>
-        {% for code, name in BRANCHES %}
-          <option value="{{ code }}" {{ 'selected' if code == sel_branch }}>{{ name }}</option>
-        {% endfor %}
-      </select>
-      <p class="help">First year subjects are common to every branch, so pick “Applied Science &amp; Humanities”.</p>
-    </div>
-  </section>
-
-  <section class="step pop">
-    <span class="step-num" aria-hidden="true">2</span>
-    <fieldset class="field">
-      <legend>Which exam is it?</legend>
-      <div class="choices">
-        {% for key, label in EXAMS %}
-          <label class="choice ex-{{ key|lower }}">
-            <input type="radio" name="exam" value="{{ key }}" required {{ 'checked' if key == sel_exam }}>
-            <span>{{ label }}</span>
-          </label>
-        {% endfor %}
-      </div>
-      <p class="help">MSE 1 and MSE 2 are the mid semester exams. ESE is the end semester exam. A wrong choice gets the paper rejected.</p>
-    </fieldset>
-  </section>
-
-  <section class="step pop">
-    <span class="step-num" aria-hidden="true">3</span>
+    <span class="step-num" aria-hidden="true">📄</span>
     <div class="field">
       <label for="files">Paper (PDF or photos)</label>
       <label class="dropzone" for="files" id="dropzone">
@@ -56,7 +26,7 @@
   <details class="tips">
     <summary>Tips for a quick approval</summary>
     <ul>
-      <li>Include the first page. Course code and exam name must be visible.</li>
+      <li>Include the first page. The course code and exam name must be clearly visible.</li>
       <li>Photographing? Lay the paper flat in good light, one photo per page, in order.</li>
       <li>Up to 8 files and 40 MB in total. Photos are shrunk automatically.</li>
     </ul>

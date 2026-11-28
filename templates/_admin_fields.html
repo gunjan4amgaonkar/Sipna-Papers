@@ -4,12 +4,14 @@
     <div class="field">
       <label for="{{ prefix }}branch">Department</label>
       <select id="{{ prefix }}branch" name="branch" required>
+        <option value="" {{ 'selected' if not v.branch }} disabled>Choose…</option>
         {% for code, name in BRANCHES %}<option value="{{ code }}" {{ 'selected' if v.branch == code }}>{{ name }}</option>{% endfor %}
       </select>
     </div>
     <div class="field">
       <label for="{{ prefix }}exam_type">Exam</label>
       <select id="{{ prefix }}exam_type" name="exam_type" required>
+        <option value="" {{ 'selected' if not v.exam_type }} disabled>Choose…</option>
         {% for key, label in EXAMS %}<option value="{{ key }}" {{ 'selected' if v.exam_type == key }}>{{ label }}</option>{% endfor %}
       </select>
     </div>
@@ -28,6 +30,7 @@
     <div class="field">
       <label for="{{ prefix }}season">Season</label>
       <select id="{{ prefix }}season" name="season" required>
+        <option value="" {{ 'selected' if not v.season }} disabled>Choose…</option>
         {% for key, label in SEASONS %}<option value="{{ key }}" {{ 'selected' if v.season == key }}>{{ label }}</option>{% endfor %}
       </select>
     </div>

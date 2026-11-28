@@ -9,9 +9,9 @@ from db import IntegrityViolation
 from helpers import AIUnavailable, Cfg, fake_ai, good_meta, make_photo, temp_db
 
 
-def upload(db, branch, exam, ai_fn, photo=None, cfg=None, ip="ip1"):
-    files = [("p.jpg", photo or make_photo(seed=hash((branch, exam, id(ai_fn))) % 200))]
-    return service.process_upload(db, cfg or Cfg(), files, branch, exam, ip, ai_extract=ai_fn)
+def upload(db, ai_fn, photo=None, cfg=None, ip="ip1"):
+    files = [("p.jpg", photo or make_photo(seed=id(ai_fn) % 200))]
+    return service.process_upload(db, cfg or Cfg(), files, ip, ai_extract=ai_fn)
 
 
 def counts(db):
@@ -36,7 +36,7 @@ class Pipeline(unittest.TestCase):
 
     def test_new_paper_is_published_and_visible(self):
         ai_fn = fake_ai(good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory", exam="ESE (W-2026)", term="ESE (W-2026)"))
-        o = upload(self.db, "IT", "ESE", ai_fn)
+        o = upload(self.db, ai_fn)
         self.assertEqual(o.kind, "published", o.message)
         self.assertEqual(counts(self.db), (19, 0))
         with self.db.session() as c:
@@ -44,18 +44,21 @@ class Pipeline(unittest.TestCase):
             self.assertIsNotNone(p)
             self.assertTrue(store.paper_file(c, p["id"]).startswith(b"%PDF-"))
 
-    def test_mse1_uploaded_as_mse2_is_rejected_and_nothing_is_stored(self):
+    def test_exam_is_read_from_the_paper_and_filed_under_it(self):
         ai_fn = fake_ai(good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory", exam="MSE-I",
                                   term="SY-BTECH(SEM-III) MSE-I W-26 WINTER - 2026"))
-        o = upload(self.db, "IT", "MSE2", ai_fn)
-        self.assertEqual(o.kind, "rejected")
-        self.assertIn("MSE 1", o.message)
-        self.assertEqual(counts(self.db), (18, 0))
+        o = upload(self.db, ai_fn)
+        self.assertEqual(o.kind, "published", o.message)
+        self.assertIn("Information Technology", o.message)
+        with self.db.session() as c:
+            p = store.paper_by_key(c, "BTITPC02IT3T", "MSE1", "WINTER", 2026)
+        self.assertIsNotNone(p)
+        self.assertEqual(counts(self.db), (19, 0))
 
     def test_same_paper_again_is_rejected_with_a_link(self):
         # CAO MSE-II W2026 already exists (seeded). A different photo of it must be caught by the key.
         ai_fn = fake_ai(good_meta())
-        o = upload(self.db, "IT", "MSE2", ai_fn, photo=make_photo("a different photo", seed=77))
+        o = upload(self.db, ai_fn, photo=make_photo("a different photo", seed=77))
         self.assertEqual(o.kind, "rejected")
         self.assertIn("already", o.message.lower())
         self.assertEqual(o.link, "/subject/BTITPC07IT3T")
@@ -63,7 +66,7 @@ class Pipeline(unittest.TestCase):
 
     def test_misread_code_that_is_a_duplicate_with_ocr_noise_is_still_caught(self):
         ai_fn = fake_ai(good_meta(code="BTITPCO7IT3T"))  # letter O instead of zero
-        o = upload(self.db, "IT", "MSE2", ai_fn, photo=make_photo(seed=55))
+        o = upload(self.db, ai_fn, photo=make_photo(seed=55))
         self.assertEqual(o.kind, "rejected")
         self.assertEqual(counts(self.db), (18, 0))
 
@@ -71,24 +74,40 @@ class Pipeline(unittest.TestCase):
         meta = good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory", exam="ESE (W-2026)", term="ESE (W-2026)")
         photo = make_photo(seed=123)
         a1 = fake_ai(meta)
-        self.assertEqual(upload(self.db, "IT", "ESE", a1, photo=photo).kind, "published")
+        self.assertEqual(upload(self.db, a1, photo=photo).kind, "published")
         a2 = fake_ai(meta)
-        o = upload(self.db, "IT", "ESE", a2, photo=photo)
+        o = upload(self.db, a2, photo=photo)
         self.assertEqual(o.kind, "rejected")
         self.assertEqual(a2.calls, [], "the AI must not be called for an exact duplicate")
 
-    def test_wrong_department_is_rejected(self):
-        o = upload(self.db, "CSE", "MSE2", fake_ai(good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory")))
-        self.assertEqual(o.kind, "rejected")
-        self.assertIn("Information Technology", o.message)
+    def test_paper_goes_to_the_department_in_its_course_code(self):
+        ai_fn = fake_ai(good_meta(code="BTCSPC04CS3T", name="Object Oriented Programming", exam="MSE-I",
+                                  term="SY-BTECH(SEM-III) MSE-I W-26 WINTER - 2026"))
+        self.assertEqual(upload(self.db, ai_fn).kind, "published")
+        with self.db.session() as c:
+            self.assertEqual([r["subject_code"] for r in store.branch_papers(c, "CSE")], ["BTCSPC04CS3T"])
+
+    def test_engineering_maths_goes_to_the_department_that_takes_it_not_the_sh_letters(self):
+        ai_fn = fake_ai(good_meta(code="BTADBS07SH3T", name="Engineering Mathematics-III", exam="MSE-I",
+                                  term="SY-BTECH(SEM-III) MSE-I W-26 WINTER - 2026"))
+        self.assertEqual(upload(self.db, ai_fn).kind, "published")
+        with self.db.session() as c:
+            self.assertIn("BTADBS07SH3T", [r["subject_code"] for r in store.branch_papers(c, "AIDS")])
+
+    def test_department_bracket_that_disagrees_with_the_code_goes_to_review(self):
+        ai_fn = fake_ai(good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory", exam="MSE-I",
+                                  term="SY-BTECH(SEM-III) MSE-I W-26 WINTER - 2026", branch_text="CE"))
+        o = upload(self.db, ai_fn)
+        self.assertEqual(o.kind, "pending")
+        self.assertEqual(counts(self.db), (18, 1))
 
     def test_not_a_paper_is_rejected(self):
-        o = upload(self.db, "IT", "MSE2", fake_ai({"is_question_paper": False}))
+        o = upload(self.db, fake_ai({"is_question_paper": False}))
         self.assertEqual(o.kind, "rejected")
         self.assertEqual(counts(self.db), (18, 0))
 
     def test_other_college_is_rejected_with_generic_message_and_not_stored(self):
-        o = upload(self.db, "IT", "MSE2", fake_ai(good_meta(code="BTITPC77IT3T", name="Cloud Computing",
+        o = upload(self.db, fake_ai(good_meta(code="BTITPC77IT3T", name="Cloud Computing",
                                                            college_text="Indian Institute of Technology Bombay")))
         self.assertEqual(o.kind, "rejected")
         self.assertEqual(o.message, "This photograph is not valid.")
@@ -96,80 +115,74 @@ class Pipeline(unittest.TestCase):
 
     def test_junk_file_is_rejected_without_calling_ai(self):
         ai_fn = fake_ai(good_meta())
-        o = service.process_upload(self.db, Cfg(), [("x.pdf", b"not a pdf")], "IT", "MSE2", "ip", ai_extract=ai_fn)
+        o = service.process_upload(self.db, Cfg(), [("x.pdf", b"not a pdf")], "ip", ai_extract=ai_fn)
         self.assertEqual(o.kind, "rejected")
         self.assertEqual(ai_fn.calls, [])
 
     # ---- when the AI cannot help, nothing breaks
     def test_ai_down_goes_to_review_queue(self):
-        o = upload(self.db, "IT", "MSE2", fake_ai(error=AIUnavailable("quota")))
+        o = upload(self.db, fake_ai(error=AIUnavailable("quota")))
         self.assertEqual(o.kind, "pending")
         self.assertEqual(counts(self.db), (18, 1))
 
     def test_unexpected_ai_crash_goes_to_review_queue(self):
-        o = upload(self.db, "IT", "MSE2", fake_ai(error=RuntimeError("boom")))
+        o = upload(self.db, fake_ai(error=RuntimeError("boom")))
         self.assertEqual(o.kind, "pending")
 
     def test_no_api_key_goes_to_review_queue(self):
-        o = upload(self.db, "IT", "MSE2", fake_ai(good_meta()), cfg=Cfg(GEMINI_API_KEY=""))
+        o = upload(self.db, fake_ai(good_meta()), cfg=Cfg(GEMINI_API_KEY=""))
         self.assertEqual(o.kind, "pending")
 
     def test_daily_ai_limit_goes_to_review_queue(self):
-        o = upload(self.db, "IT", "MSE2", fake_ai(good_meta()), cfg=Cfg(AI_CALLS_PER_DAY=0))
+        o = upload(self.db, fake_ai(good_meta()), cfg=Cfg(AI_CALLS_PER_DAY=0))
         self.assertEqual(o.kind, "pending")
 
     def test_ai_returns_garbage(self):
         for bad in ("text", [], 5):
-            o = upload(self.db, "IT", "ESE", fake_ai(bad), photo=make_photo(seed=hash(str(bad)) % 100))
+            o = upload(self.db, fake_ai(bad), photo=make_photo(seed=hash(str(bad)) % 100))
             self.assertEqual(o.kind, "pending", bad)
 
     def test_pending_exact_duplicate_is_not_queued_twice(self):
         photo = make_photo(seed=31)
-        self.assertEqual(upload(self.db, "IT", "MSE2", fake_ai(error=AIUnavailable("x")), photo=photo).kind, "pending")
-        o = upload(self.db, "IT", "MSE2", fake_ai(error=AIUnavailable("x")), photo=photo)
+        self.assertEqual(upload(self.db, fake_ai(error=AIUnavailable("x")), photo=photo).kind, "pending")
+        o = upload(self.db, fake_ai(error=AIUnavailable("x")), photo=photo)
         self.assertEqual(o.title, "Already received")
         self.assertEqual(counts(self.db), (18, 1))
 
     # ---- suspicious readings are reviewed, never guessed
     def test_code_one_character_off_a_known_one_goes_to_review(self):
         ai_fn = fake_ai(good_meta(code="BTITPC08IT3T", name="Something New", exam="ESE", term="ESE (W-2026)"))
-        o = upload(self.db, "IT", "ESE", ai_fn, photo=make_photo(seed=61))
+        o = upload(self.db, ai_fn, photo=make_photo(seed=61))
         self.assertEqual(o.kind, "pending")
 
     def test_known_code_with_a_different_name_goes_to_review(self):
         ai_fn = fake_ai(good_meta(code="BTITPC02IT3T", name="Quantum Basket Weaving", exam="ESE", term="ESE (W-2026)"))
         # BTITPC02IT3T has MSE2 only, so ESE is new; but the name must still match the stored one
-        o = upload(self.db, "IT", "ESE", ai_fn, photo=make_photo(seed=62))
+        o = upload(self.db, ai_fn, photo=make_photo(seed=62))
         self.assertEqual(o.kind, "pending")
 
     def test_completely_new_subject_is_published(self):
         ai_fn = fake_ai(good_meta(code="BTITPC41IT4T", name="Operating Systems", exam="MSE-I",
                                   term="SY-BTECH(SEM-IV) MSE-I W-26 WINTER - 2026", semester_text="SEM-IV"))
-        o = upload(self.db, "IT", "MSE1", ai_fn, photo=make_photo(seed=63))
+        o = upload(self.db, ai_fn, photo=make_photo(seed=63))
         self.assertEqual(o.kind, "published", o.message)
         with self.db.session() as c:
             rows = store.branch_papers(c, "IT")
         self.assertIn(4, {r["semester"] for r in rows})
 
-    def test_bad_form_values(self):
-        for branch, exam in [("NOPE", "MSE1"), ("IT", "NOPE"), ("", ""), ("it'; DROP TABLE papers;--", "MSE1")]:
-            o = upload(self.db, branch, exam, fake_ai(good_meta()))
-            self.assertEqual(o.kind, "rejected")
-        self.assertEqual(counts(self.db), (18, 0))
-
     # ---- abuse limits
     def test_per_ip_limit(self):
         cfg = Cfg(UPLOADS_PER_HOUR_PER_IP=2)
         ai_fn = fake_ai({"is_question_paper": False})
-        kinds = [upload(self.db, "IT", "MSE2", ai_fn, cfg=cfg, ip="same").title for _ in range(3)]
+        kinds = [upload(self.db, ai_fn, cfg=cfg, ip="same").title for _ in range(3)]
         self.assertEqual(kinds[2], "Too many uploads right now")
-        self.assertNotEqual(upload(self.db, "IT", "MSE2", ai_fn, cfg=cfg, ip="other").title, "Too many uploads right now")
+        self.assertNotEqual(upload(self.db, ai_fn, cfg=cfg, ip="other").title, "Too many uploads right now")
 
     def test_global_limit(self):
         cfg = Cfg(UPLOADS_PER_HOUR_TOTAL=1)
         ai_fn = fake_ai({"is_question_paper": False})
-        upload(self.db, "IT", "MSE2", ai_fn, cfg=cfg, ip="a")
-        self.assertEqual(upload(self.db, "IT", "MSE2", ai_fn, cfg=cfg, ip="b").title, "Too many uploads right now")
+        upload(self.db, ai_fn, cfg=cfg, ip="a")
+        self.assertEqual(upload(self.db, ai_fn, cfg=cfg, ip="b").title, "Too many uploads right now")
 
     # ---- the race: two students upload the same new paper at the same instant
     def test_simultaneous_uploads_of_same_paper_publish_exactly_one(self):
@@ -180,7 +193,7 @@ class Pipeline(unittest.TestCase):
         def worker(i):
             barrier.wait()
             ai_fn = fake_ai(meta)
-            o = service.process_upload(self.db, Cfg(), [("p.jpg", make_photo(seed=100 + i))], "IT", "MSE1", f"ip{i}", ai_extract=ai_fn)
+            o = service.process_upload(self.db, Cfg(), [("p.jpg", make_photo(seed=100 + i))], f"ip{i}", ai_extract=ai_fn)
             results.append(o.kind)
 
         threads = [threading.Thread(target=worker, args=(i,)) for i in range(6)]

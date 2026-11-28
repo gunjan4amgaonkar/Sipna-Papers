@@ -61,22 +61,23 @@ def known_subjects(c) -> list[dict]:
                  "MAX(branch) AS branch FROM papers GROUP BY subject_code")
 
 
-def _like(term: str) -> str:
-    term = term.lower().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-    return f"%{term}%"
-
-
 def search_papers(c, query: str, limit: int = 200) -> list[dict]:
-    terms = [t for t in query.lower().split() if t][:6]
-    if not terms:
+    """Free-text search: subject words plus an optional exam, season, year and department."""
+    import rules
+    q = rules.parse_search(query)
+    if not (q["words"] or q["exam"] or q["season"] or q["year"] or q["branch"]):
         return []
-    where = " AND ".join(["(lower(p.subject_name) LIKE ? ESCAPE '\\' OR lower(p.subject_code) LIKE ? ESCAPE '\\')"] * len(terms))
-    params = []
-    for t in terms:
-        params += [_like(t), _like(t)]
-    params.append(limit)
-    return c.run(f"SELECT {PAPER_COLS} FROM papers p WHERE {where} "
-                 "ORDER BY p.branch, p.semester, p.subject_name, p.exam_type, p.exam_year DESC LIMIT ?", params)
+    where, params = [], []
+    for column, key in (("exam_type", "exam"), ("season", "season"), ("exam_year", "year"), ("branch", "branch")):
+        if q[key]:
+            where.append(f"p.{column} = ?")
+            params.append(q[key])
+    sql = f"SELECT {PAPER_COLS} FROM papers p" + (" WHERE " + " AND ".join(where) if where else "")
+    rows = c.run(sql + " ORDER BY p.branch, p.semester, p.subject_name, p.exam_type, p.exam_year DESC LIMIT ?",
+                 params + [2000])
+    if q["words"]:
+        rows = [r for r in rows if rules.name_matches(r["subject_name"], q["words"])]
+    return rows[:limit]
 
 
 # ----------------------------------------------------------------------------- grouping

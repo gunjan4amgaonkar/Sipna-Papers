@@ -62,19 +62,30 @@ Create a free monitor at uptimerobot.com that opens `https://YOUR-APP.onrender.c
 
 ## How uploads are checked
 
+Students only add the photos or PDF. Nobody picks the department or the exam: the app reads them
+from the paper itself.
+
 1. Abuse limits (uploads per hour per place).
 2. The file must really be a PDF or photo; it is rebuilt as one small PDF.
 3. The exact same file already uploaded: rejected.
-4. AI reads the header: not a question paper, wrong exam (MSE 1 uploaded as MSE 2), or a course code
-   from another department: rejected.
-5. Same course code + exam + season + year already in the app: rejected with a link to it. The
+4. AI reads the header (college, exam, season/year, semester, course code). Not a question paper,
+   or a paper that does not carry this college's name: rejected (the second case shows only
+   "This photograph is not valid.").
+5. The department comes from `subject_catalog.json` (the known subjects), then the first-year rule
+   (semester 1 or 2 goes to Applied Science & Humanities), then the course-code letters.
+6. Same course code + exam + season + year already in the app: rejected with a link to it. The
    database itself also enforces this, so two simultaneous uploads can never both be saved.
-6. Anything unclear (AI down, unreadable code, code one character away from a known one, unknown
-   department letters): goes to the team queue. The app never guesses.
+7. Anything unclear (AI down, unreadable code, code one character away from a known one, unknown
+   department letters, a department bracket that disagrees with the code): goes to the team queue.
+   The app never guesses.
 
-## Adding more departments' course-code letters
+## Adding the known subjects of more years
 
-The two letters before the last two characters of a course code name the branch (`BTITPC07`**`IT`**`3T`).
-`IT` and `AD` (AI & Data Science) are confirmed from real papers. Others are guesses in `rules.py`
-(`LIKELY_LETTERS`) and only ever *accept*, never reject. When you have a real paper from another
-department, move its letters into `VERIFIED_LETTERS`.
+`subject_catalog.json` is built from the college's exam time-table PDFs. For the first-year and
+third-year PDFs run (from the project folder):
+
+    python tools/make_catalog.py path/to/timetable.pdf
+
+It adds to the existing file. Read the printed list, then commit the new `subject_catalog.json`.
+The letters before the last two characters of a course code (`BTITPC07`**`IT`**`3T`) name the
+department that offers the subject; `BRANCH_BY_LETTERS` in `rules.py` maps them.

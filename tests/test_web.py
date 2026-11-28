@@ -24,12 +24,11 @@ class WebCase(unittest.TestCase):
             except OSError:
                 pass
 
-    def upload(self, branch, exam, meta=None, error=None, photo=None, client=None):
-        photo = photo or make_photo(seed=hash((branch, exam, str(meta))) % 150)
+    def upload(self, meta=None, error=None, photo=None, client=None):
+        photo = photo or make_photo(seed=hash(str(meta)) % 150)
         fake = mock.patch("ai.extract", side_effect=error) if error else mock.patch("ai.extract", return_value=meta)
         with fake:
-            return (client or self.c).post("/upload", data={"branch": branch, "exam": exam,
-                                                           "files": [(io.BytesIO(photo), "paper.jpg")]},
+            return (client or self.c).post("/upload", data={"files": [(io.BytesIO(photo), "paper.jpg")]},
                                            content_type="multipart/form-data")
 
     def login(self, client=None):
@@ -56,7 +55,7 @@ class Browse(WebCase):
     def test_every_department_page_has_the_empty_message_when_it_has_no_papers(self):
         for code in ["CSE", "ENTC", "CIVIL", "MECH", "AIDS", "IT"]:
             html = self.c.get(f"/dept/{code}").get_data(as_text=True)
-            self.assertIn("No papers here yet", html, code)
+            self.assertIn("Nothing here yet", html, code)
             for sem in ("Semester III", "Semester IV", "Semester VIII"):
                 self.assertIn(sem, html, code)
         html = self.c.get("/dept/ASH").get_data(as_text=True)
@@ -90,7 +89,7 @@ class Browse(WebCase):
 
     def test_too_big_upload_is_a_friendly_error(self):
         self.app.config["MAX_CONTENT_LENGTH"] = 1000
-        r = self.c.post("/upload", data={"branch": "IT", "exam": "MSE1", "files": [(io.BytesIO(b"x" * 5000), "a.jpg")]},
+        r = self.c.post("/upload", data={"files": [(io.BytesIO(b"x" * 5000), "a.jpg")]},
                         content_type="multipart/form-data")
         self.assertEqual(r.status_code, 413)
         self.assertIn("too large", r.get_data(as_text=True))
@@ -108,7 +107,7 @@ class Library(WebCase):
         home = self.c.get("/").get_data(as_text=True)
         self.assertIn("16 papers", home)         # IT
         self.assertIn("2 papers", home)          # AIDS
-        self.assertIn("No papers yet", home)     # CSE etc.
+        self.assertIn("Coming soon", home)       # CSE etc.
         it = self.c.get("/dept/IT").get_data(as_text=True)
         for name in ["Computer Architecture", "Data Structures", "Object Oriented", "Discrete Structures",
                      "Management Information System", "Soft Skills and Presentation Skills"]:
@@ -118,21 +117,33 @@ class Library(WebCase):
         aids = self.c.get("/dept/AIDS").get_data(as_text=True)
         self.assertIn("Fundamentals of Artificial Intelligence", aids)
 
-    def test_search_by_name_partial_and_code(self):
-        self.assertIn("Data Structures", self.c.get("/search?q=data struct").get_data(as_text=True))
-        self.assertIn("Data Structures", self.c.get("/search?q=btitpc03it3t").get_data(as_text=True))
-        self.assertIn("Discrete", self.c.get("/search?q=discrete").get_data(as_text=True))
-        self.assertIn("Nothing found", self.c.get("/search?q=zzzzzz").get_data(as_text=True))
-        self.assertIn("Fundamentals of Artificial", self.c.get("/search?q=artificial").get_data(as_text=True))
+    def test_search_by_name_exam_and_season_but_not_by_code(self):
+        get = lambda q: self.c.get("/search", query_string={"q": q}).get_data(as_text=True)
+        self.assertIn("Data Structures", get("data struct"))
+        self.assertIn("Discrete", get("discrete"))
+        self.assertIn("Fundamentals of Artificial", get("artificial"))
+        self.assertIn("Nothing found", get("zzzzzz"))
+        # exam + season typed together with the name, in any order and spelling
+        self.assertIn("Discrete", get("discrete mse2 winter"))
+        self.assertIn("Discrete", get("mse 2 discrete"))
+        self.assertIn("Discrete", get("discrete mid sem 2"))
+        self.assertIn("Nothing found", get("discrete mse1"))
+        self.assertIn("Nothing found", get("discrete summer"))
+        self.assertIn("Object Oriented", get("oop ese"))          # initials work
+        self.assertIn("Object Oriented", get("oop mse1"))
+        self.assertIn("Nothing found", get("object oriented mse1 summer"))   # only winter papers exist
+        # just an exam lists every paper of that exam
+        self.assertIn("Soft Skills", get("mse1"))
+        # course codes are not searched
+        self.assertIn("Nothing found", get("btitpc03it3t"))
 
     def test_subject_page_lists_each_exam(self):
         html = self.c.get("/subject/BTITPC02IT3T").get_data(as_text=True)   # Discrete Structures: MSE 2 only
-        self.assertIn("MSE 1 paper not uploaded yet", html)
-        self.assertIn("ESE paper not uploaded yet", html)
-        self.assertIn("/upload?branch=IT&amp;exam=MSE1", html)
+        self.assertIn("MSE 1 isn’t here yet", html)
+        self.assertIn("ESE isn’t here yet", html)
         self.assertIn("Winter 2026", html)
         html = self.c.get("/subject/BTITPC03IT3T").get_data(as_text=True)
-        self.assertNotIn("not uploaded yet", html)
+        self.assertNotIn("isn’t here yet", html)
 
     def test_every_paper_opens_as_a_real_pdf(self):
         with self.app.extensions["db"].session() as c:
@@ -147,34 +158,38 @@ class Library(WebCase):
             self.assertIn("attachment", r.headers["Content-Disposition"])
             self.assertRegex(r.headers["Content-Disposition"], r'filename="BT[A-Z0-9]+_(MSE1|MSE2|ESE)_Winter2026\.pdf"')
 
-    def test_upload_page_prefills_from_links(self):
-        html = self.c.get("/upload?branch=IT&exam=MSE2").get_data(as_text=True)
-        self.assertRegex(html, r'<option value="IT"\s+selected')
-        self.assertRegex(html, r'value="MSE2"[^>]*\bchecked')
-        html = self.c.get("/upload?branch=%3Cscript%3E&exam=X").get_data(as_text=True)
-        self.assertNotIn("<script>", html)
+    def test_upload_page_asks_only_for_the_file(self):
+        html = self.c.get("/upload").get_data(as_text=True)
+        self.assertIn('name="files"', html)
+        self.assertNotIn('name="branch"', html)
+        self.assertNotIn('name="exam"', html)
+        self.assertNotIn("college", html.lower().split("<main", 1)[1].split("</main>", 1)[0])
 
     def test_upload_flow_through_the_website(self):
         meta = good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory", exam="ESE (W-2026)", term="ESE (W-2026)")
-        r = self.upload("IT", "ESE", meta)
+        r = self.upload(meta)
         html = r.get_data(as_text=True)
         self.assertEqual(r.status_code, 200)
         self.assertIn("Paper added", html)
         self.assertNotIn("not uploaded yet</strong> Have it? Upload it so the next student finds it here.</p>\n      <a class=\"btn-small\" href=\"/upload?branch=IT&amp;exam=ESE", html)
         self.assertIn("Winter 2026", self.c.get("/subject/BTITPC02IT3T").get_data(as_text=True))
         # same paper again (different photo): rejected and points to it
-        r = self.upload("IT", "ESE", meta, photo=make_photo("again", seed=140))
+        r = self.upload(meta, photo=make_photo("again", seed=140))
         self.assertIn("Already in the app", r.get_data(as_text=True))
-        # wrong exam chosen
-        r = self.upload("IT", "MSE1", good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory", exam="MSE-II"))
-        self.assertIn("Paper not accepted", r.get_data(as_text=True))
-        self.assertIn("MSE 2", r.get_data(as_text=True))
+        # an MSE 1 paper is filed under MSE 1 by itself, nobody picks the exam
+        r = self.upload(good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory", exam="MSE-I",
+                                  term="SY-BTECH(SEM-III) MSE-I W-26 WINTER - 2026"))
+        self.assertIn("Paper added", r.get_data(as_text=True))
+        # another college's paper: a plain message that does not say why
+        r = self.upload(good_meta(code="BTITPC03IT3T", name="Data Structures & Algorithm", college_text="IIT Bombay"),
+                        photo=make_photo("iit", seed=141))
+        self.assertIn("This photograph is not valid.", r.get_data(as_text=True))
 
     def test_upload_with_no_file_or_bad_file(self):
-        r = self.c.post("/upload", data={"branch": "IT", "exam": "MSE1"}, content_type="multipart/form-data")
+        r = self.c.post("/upload", data={}, content_type="multipart/form-data")
         self.assertEqual(r.status_code, 200)
         self.assertIn("choose a file", r.get_data(as_text=True))
-        r = self.c.post("/upload", data={"branch": "IT", "exam": "MSE1", "files": [(io.BytesIO(b"hello"), "a.pdf")]},
+        r = self.c.post("/upload", data={"files": [(io.BytesIO(b"hello"), "a.pdf")]},
                         content_type="multipart/form-data")
         self.assertIn("could not use that file", r.get_data(as_text=True))
 
@@ -213,7 +228,7 @@ class Admin(WebCase):
 
     def test_review_queue_approve_flow(self):
         # the AI is down: the paper goes to the queue
-        r = self.upload("IT", "ESE", error=__import__("ai").AIUnavailable("quota"))
+        r = self.upload(error=__import__("ai").AIUnavailable("quota"))
         self.assertIn("waiting for a quick check", r.get_data(as_text=True))
         self.login()
         admin = self.c.get("/admin").get_data(as_text=True)
@@ -230,7 +245,7 @@ class Admin(WebCase):
         self.assertIn("Winter 2026", self.c.get("/subject/BTITPC02IT3T").get_data(as_text=True))
 
     def test_approving_a_duplicate_is_refused_cleanly(self):
-        self.upload("IT", "MSE2", error=__import__("ai").AIUnavailable("x"))
+        self.upload(error=__import__("ai").AIUnavailable("x"))
         self.login()
         admin = self.c.get("/admin").get_data(as_text=True)
         pid = int(re.search(r"/admin/pending/(\d+)/approve", admin).group(1))
@@ -241,7 +256,7 @@ class Admin(WebCase):
         self.assertIn("Waiting for a check (1)", r.get_data(as_text=True))  # still in the queue
 
     def test_reject_pending(self):
-        self.upload("IT", "MSE2", error=__import__("ai").AIUnavailable("x"))
+        self.upload(error=__import__("ai").AIUnavailable("x"))
         self.login()
         pid = int(re.search(r"/admin/pending/(\d+)/approve", self.c.get("/admin").get_data(as_text=True)).group(1))
         r = self.c.post(f"/admin/pending/{pid}/reject", data={"csrf": self.csrf()}, follow_redirects=True)

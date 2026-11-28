@@ -27,12 +27,16 @@ EXAM_LABEL = dict(EXAMS)
 SEASONS = [("WINTER", "Winter"), ("SUMMER", "Summer")]
 SEASON_LABEL = dict(SEASONS)
 
-# The 3rd and 4th letters from the END of a course code name the branch,
-# e.g. BTITPC07**IT**3T -> IT.   VERIFIED = seen on real papers, so a mismatch is a hard "no".
-# LIKELY = my best guess for other branches: used only to ACCEPT, never to reject.
-# >>> When you see a real code from another branch, move/add its letters to VERIFIED. <<<
-VERIFIED_LETTERS = {"IT": "IT", "AD": "AIDS"}
-LIKELY_LETTERS = {"CS": "CSE", "CE": "CIVIL", "ME": "MECH", "ET": "ENTC", "EN": "ENTC", "EC": "ENTC"}
+# The 3rd and 4th letters from the END of a course code name the department that offers
+# the subject, e.g. BTITPC07**IT**3T -> IT. All of these were checked against the college's
+# Semester-III time-table. (BTAL... = shared elective; the letters still say who offers it.)
+BRANCH_BY_LETTERS = {"IT": "IT", "AD": "AIDS", "CS": "CSE", "CE": "CIVIL", "ME": "MECH",
+                     "ET": "ENTC", "SH": "ASH"}
+
+# What people write in the brackets of "S.Y. B.Tech. (IT)".
+BRACKET_ALIASES = {"IT": "IT", "CSE": "CSE", "CS": "CSE", "ENTC": "ENTC", "ET": "ENTC", "EXTC": "ENTC",
+                   "CIVIL": "CIVIL", "CE": "CIVIL", "MECH": "MECH", "ME": "MECH", "AIDS": "AIDS",
+                   "AD": "AIDS", "ADS": "AIDS"}
 
 YEAR_NAMES = {1: "First Year", 2: "Second Year", 3: "Third Year", 4: "Final Year"}
 
@@ -173,6 +177,57 @@ def within_one_edit(a: str, b: str) -> bool:
     return short[i:] == long_[i + 1:]
 
 
+# --------------------------------------------------------------------------- search
+_EXAM_WORDS = [
+    ("MSE2", re.compile(r"\b(?:mse|mid\s*sem(?:ester)?)\s*[-_]?\s*(?:2|ii)\b")),
+    ("MSE1", re.compile(r"\b(?:mse|mid\s*sem(?:ester)?)\s*[-_]?\s*(?:1|i)\b")),
+    ("ESE", re.compile(r"\b(?:ese|end\s*sem(?:ester)?)\b")),
+]
+_SEARCH_BRANCH = {"cse": "CSE", "entc": "ENTC", "extc": "ENTC", "civil": "CIVIL", "mech": "MECH",
+                  "mechanical": "MECH", "aids": "AIDS", "it": "IT"}
+_FILLER = {"paper", "papers", "question", "questions", "qp", "pyq", "previous", "year", "exam", "of", "the"}
+_SMALL_WORDS = {"and", "of", "the", "to", "for", "in", "a"}
+
+
+def parse_search(query: str) -> dict:
+    """'object oriented mse1 summer' -> {'words': ['object','oriented'], 'exam': 'MSE1', 'season': 'SUMMER', ...}
+
+    The exam, season, year and department can be typed in any order, in any mix with the
+    subject words. Course codes are not searched: students look for subjects, not codes."""
+    text = " " + str(query or "").lower() + " "
+    out = {"exam": None, "season": None, "year": None, "branch": None, "words": []}
+    for key, pattern in _EXAM_WORDS:
+        m = pattern.search(text)
+        if m:
+            out["exam"] = key
+            text = text[:m.start()] + " " + text[m.end():]
+            break
+    for word, key in (("winter", "WINTER"), ("summer", "SUMMER")):
+        if re.search(rf"\b{word}\b", text):
+            out["season"] = key
+            text = re.sub(rf"\b{word}\b", " ", text)
+    m = re.search(r"\b(20\d{2})\b", text)
+    if m:
+        out["year"] = int(m.group(1))
+        text = text[:m.start()] + " " + text[m.end():]
+    words = []
+    for w in re.findall(r"[a-z0-9]+", text):
+        if w in _SEARCH_BRANCH and out["branch"] is None:
+            out["branch"] = _SEARCH_BRANCH[w]
+        elif w not in _FILLER:
+            words.append(w)
+    out["words"] = words[:6]
+    return out
+
+
+def name_matches(name: str, words: list) -> bool:
+    """Every typed word must appear in the subject name, or be its initials (OOP, DSA)."""
+    low = str(name or "").lower()
+    parts = re.findall(r"[a-z0-9]+", low)
+    initials = "".join(p[0] for p in parts if p not in _SMALL_WORDS)
+    return all(w in low or w == initials for w in words)
+
+
 def is_sipna(text) -> bool:
     """True if the college name printed on the paper is Sipna (tolerates one misread letter)."""
     words = re.findall(r"[a-z]+", str(text or "").lower())
@@ -207,9 +262,28 @@ def _truthy(v) -> bool:
     return v is True or (isinstance(v, str) and v.strip().lower() in ("true", "yes", "1"))
 
 
-def analyze(meta, selected_branch: str, selected_exam: str) -> Analysis:
-    """meta = dict from the AI (or None if the AI could not be used)."""
-    a = Analysis(branch=selected_branch)
+def parse_branch_text(text) -> str | None:
+    """'IT' / 'S.Y. B.Tech. (AD)' -> branch code, or None."""
+    for token in re.findall(r"[A-Za-z]+", str(text or "")):
+        if token.upper() in BRACKET_ALIASES:
+            return BRACKET_ALIASES[token.upper()]
+    return None
+
+
+def branch_for_entry(code: str, entry: dict) -> str | None:
+    """Which department section a catalog subject belongs to."""
+    shared = code[2:4] == "AL" or len(entry["branches"]) != 1
+    if shared:
+        return BRANCH_BY_LETTERS.get(branch_letters(code))
+    return entry["branches"][0]
+
+
+def analyze(meta, catalog=None) -> Analysis:
+    """meta = dict from the AI (or None if the AI could not be used).
+
+    Nothing is chosen by the student: the exam, department, semester and subject all come
+    from what is printed on the paper, checked against the known-subject catalog."""
+    a = Analysis()
     if meta is None:
         a.issues.append("The AI reader was not available, so the details were not checked.")
         return a
@@ -244,26 +318,32 @@ def analyze(meta, selected_branch: str, selected_exam: str) -> Analysis:
     a.subject_name = clean_name(meta.get("course_name"))
     a.semester = parse_semester(meta.get("semester_text"), meta.get("term_text"), meta.get("exam_text"))
 
-    # Hard rule 1: the exam printed on the paper must be the exam the student chose.
-    if a.exam_type and a.exam_type != selected_exam:
-        a.reject = (f"This paper is {EXAM_LABEL[a.exam_type]}, but you chose {EXAM_LABEL[selected_exam]}. "
-                    f"Please upload it again under {EXAM_LABEL[a.exam_type]}.")
-        return a
+    # Department: the known-subject list first, then the first-year rule, then the code letters.
+    code = a.subject_code
+    entry = catalog.find(code) if catalog is not None else None
+    allowed = set()
+    if entry:
+        if a.semester and a.semester != entry["semester"]:
+            a.issues.append(f"The semester on the paper (Sem {a.semester}) does not match the "
+                            f"subject list (Sem {entry['semester']}).")
+        a.semester = entry["semester"]
+        a.subject_name = a.subject_name or entry["name"]
+        a.branch = branch_for_entry(code, entry)
+        allowed = set(entry["branches"])
+    if a.semester in (1, 2):
+        a.branch = "ASH"   # first year: the same subjects for every department
+    elif not entry and code:
+        letters = branch_letters(code)
+        a.branch = BRANCH_BY_LETTERS.get(letters)
+        if not a.branch:
+            a.issues.append(f"The department letters '{letters}' in the course code are not known yet.")
+        if len(code) == 12 and code[-2].isdigit() and a.semester and int(code[-2]) != a.semester:
+            a.issues.append("The semester on the paper does not match the one in the course code.")
 
-    # Hard rule 2: the branch letters in the course code must match the department chosen.
-    if a.subject_code:
-        letters = branch_letters(a.subject_code)
-        if letters in VERIFIED_LETTERS:
-            real = VERIFIED_LETTERS[letters]
-            if real != selected_branch:
-                a.reject = (f"The course code {a.subject_code} belongs to {BRANCH_NAMES[real]}, "
-                            f"but you chose {BRANCH_NAMES[selected_branch]}. "
-                            f"Please upload it under {BRANCH_NAMES[real]}.")
-                return a
-        elif LIKELY_LETTERS.get(letters) == selected_branch:
-            pass
-        else:
-            a.issues.append(f"The branch letters '{letters}' in the course code are not known yet.")
+    # Cross-check the "S.Y. B.Tech. (IT)" bracket when the paper has one.
+    bracket = parse_branch_text(meta.get("branch_text"))
+    if bracket and a.branch and a.branch != "ASH" and bracket != a.branch and bracket not in allowed:
+        a.issues.append(f"The department printed on the paper ({bracket}) does not match its course code.")
 
     # Everything else is soft: anything missing means "ask a human", never a guess.
     if not a.exam_type:

@@ -18,7 +18,7 @@
 {% macro subject_cards(subjects, show_branch=false) %}
   <ul class="cards">
     {% for s in subjects %}
-      <li class="subj" data-filter-item data-text="{{ (s.name ~ ' ' ~ s.code)|lower }}">
+      <li class="subj" data-filter-item data-text="{{ s.name|lower }}">
         <div class="subj-main">
           <a class="subj-title" href="{{ url_for('subject', code=s.code) }}">{{ s.name }}</a>
           <span class="subj-sub">

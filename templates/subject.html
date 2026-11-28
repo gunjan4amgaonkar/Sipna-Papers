@@ -50,7 +50,7 @@
   {% else %}
     <div class="empty">
       <p><strong>{{ label }} isn’t here yet.</strong> Have it? Upload it so the next student finds it.</p>
-      <a class="btn-small" href="{{ url_for('upload', branch=s.branch, exam=key) }}">Upload {{ label }}</a>
+      <a class="btn-small" href="{{ url_for('upload') }}">Upload {{ label }}</a>
     </div>
   {% endif %}
 </section>
