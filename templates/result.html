@@ -5,8 +5,20 @@
   <p class="big-emoji" aria-hidden="true">{{ {'published': '🎉', 'rejected': '🙅'}.get(o.kind, 'ℹ️') }}</p>
   <h1>{{ o.title }}</h1>
   <p class="lead">{{ o.message }}</p>
+  {% if o.items %}
+  <ul class="cards result-items">
+    {% for it in o.items %}
+    <li class="subj item-{{ it.status }}">
+      <div class="subj-main">
+        <span class="subj-title">{{ {'added': '✅', 'duplicate': '♻️', 'needs_details': '✍️', 'skipped': '⏭️'}.get(it.status, '•') }} {{ it.text }}</span>
+      </div>
+      {% if it.link %}<a class="btn-small {{ '' if it.status == 'needs_details' else 'btn-quiet' }}" href="{{ it.link }}">{{ it.link_text or 'Open' }}</a>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
   <div class="result-actions">
-    {% if o.link %}<a class="btn" href="{{ o.link }}">{{ o.link_text or 'Continue' }}</a>{% endif %}
+    {% if o.link and not o.items %}<a class="btn" href="{{ o.link }}">{{ o.link_text or 'Continue' }}</a>{% endif %}
     <a class="btn btn-quiet" href="{{ url_for('upload') }}">{{ 'Upload another paper' if o.kind != 'rejected' else 'Try again' }}</a>
     <a class="btn btn-quiet" href="{{ url_for('home') }}">Back to browse</a>
   </div>

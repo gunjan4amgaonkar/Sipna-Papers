@@ -355,3 +355,21 @@ class ManualForm(WebCase):
         self.assertIn('<option value="IT" selected>', html)
         self.assertIn('<option value="MSE2" selected>', html)
         self.assertIn('<option value="2" selected>', html)
+
+
+class BundleWeb(WebCase):
+    def test_long_file_with_papers_shows_each_one_and_a_details_link(self):
+        def paper(start, exam, **kw):
+            return {"start_page": start, **good_meta(exam=exam, term=f"SY-BTECH(SEM-III) {exam} W-26 WINTER - 2026", **kw)}
+        papers = [paper(1, "MSE-I"), paper(3, "MSE-II", course_code=None, course_name=None), paper(5, "ESE")]
+        files = [(io.BytesIO(make_photo(seed=i + 5)), f"p{i}.jpg") for i in range(6)]
+        with mock.patch("ai.extract_many", return_value={"papers": papers}):
+            r = self.c.post("/upload", data={"files": files}, content_type="multipart/form-data")
+        html = r.get_data(as_text=True)
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(html.count("Added:"), 2)
+        link = re.search(r'href="(/upload/details/[^"]+)"', html).group(1)
+        page = self.c.get(link)
+        self.assertEqual(page.status_code, 200)
+        self.assertIn("Tell us about this paper", page.get_data(as_text=True))
+        self.assertEqual(self.c.get("/upload/details/nothing-here").status_code, 410)

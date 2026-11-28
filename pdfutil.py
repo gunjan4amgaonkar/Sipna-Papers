@@ -162,3 +162,15 @@ def normalize_files(files: list[tuple[str, bytes]]) -> Normalized:
         page_jpegs=[p[0] for p in pages],
         sha256=hashlib.sha256(pdf).hexdigest(),
     )
+
+
+def sub_pdf(page_jpegs: list, start: int, end: int) -> tuple[bytes, str, int]:
+    """A new PDF made of pages start..end (1-based, inclusive) of an already normalized file.
+    Returns (pdf bytes, sha256, page count)."""
+    pages = []
+    for jpeg in page_jpegs[start - 1:end]:
+        with Image.open(io.BytesIO(jpeg)) as im:
+            w, h = im.size
+        pages.append((jpeg, w, h))
+    pdf = build_pdf(pages)
+    return pdf, hashlib.sha256(pdf).hexdigest(), len(pages)

@@ -212,6 +212,17 @@ def create_app(overrides: dict | None = None) -> Flask:
                                years=list(range(this_year, this_year - 8, -1)),
                                subject_names=catalog_module.load().names())
 
+    @app.get("/upload/details/<token>")
+    def upload_details_page(token):
+        """A paper cut out of a longer file that could not be read: ask the student for its details."""
+        token = token[:80]
+        with db.session() as c:
+            held = store.hold_get(c, token)
+        if not held:
+            return render_template("result.html", o=service.Outcome(
+                "rejected", "That took too long", "Your upload expired. Please upload the paper again.")), 410
+        return render_manual(token, "We could not read this paper clearly. Please choose the details below and we will add it.", {}, None)
+
     @app.post("/upload/details")
     def upload_details():
         token = (request.form.get("token") or "")[:80]
@@ -233,7 +244,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-11-29-winter-summer"}
+        return {"ok": True, "version": "2026-11-29-bundles"}
 
     @app.get("/sw.js")
     def service_worker():
