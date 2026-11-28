@@ -18,7 +18,7 @@ python app.py
 ```
 
 Open http://127.0.0.1:5000. This uses a local file database, so nothing online is touched.
-Without a Gemini key uploads are refused with "please try again in a little while" (that is expected).
+Without a Gemini key every upload asks the student for the details (year, department, exam...) instead (that is expected).
 
 Run the tests any time: `pip install -r requirements-dev.txt` then `python -m pytest tests -q`.
 
@@ -77,8 +77,10 @@ from the paper itself.
    database itself also enforces this, so two simultaneous uploads can never both be saved.
 7. Anything unclear (AI down or out of free quota, unreadable code, a code that looks like a misread of
    a stored subject, unknown department letters, a department bracket that disagrees with the code):
-   the student is asked to upload a clearer photo or to try again later, and nothing is saved.
-   The app never guesses and never publishes an unchecked paper.
+   the student is asked to choose the year, department, exam, season, exam year and subject name,
+   and the paper is filed with those details (nothing is published before that). A subject the catalog
+   does not know gets a made-up code (MAN + department + semester + name). Papers the AI clearly
+   recognises as not from this college are still refused.
 
 ## Adding the known subjects of more years
 

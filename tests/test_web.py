@@ -158,11 +158,11 @@ class Library(WebCase):
             self.assertIn("attachment", r.headers["Content-Disposition"])
             self.assertRegex(r.headers["Content-Disposition"], r'filename="BT[A-Z0-9]+_(MSE1|MSE2|ESE)_Winter2026\.pdf"')
 
-    def test_upload_page_asks_only_for_the_file(self):
+    def test_upload_page_has_the_file_and_only_optional_details(self):
         html = self.c.get("/upload").get_data(as_text=True)
         self.assertIn('name="files"', html)
-        self.assertNotIn('name="branch"', html)
-        self.assertNotIn('name="exam"', html)
+        self.assertIn('name="branch"', html)
+        self.assertNotRegex(html, r'name="(branch|year|exam_type)"[^>]*required')
         self.assertNotIn("college", html.lower().split("<main", 1)[1].split("</main>", 1)[0])
 
     def test_upload_flow_through_the_website(self):
@@ -227,7 +227,7 @@ class Admin(WebCase):
 
     def test_there_is_no_review_queue_and_no_public_link_to_the_team_area(self):
         r = self.upload(error=__import__("ai").AIUnavailable("quota"))
-        self.assertIn("try again in a little while", r.get_data(as_text=True))
+        self.assertIn("Tell us about this paper", r.get_data(as_text=True))
         self.assertNotIn("Team sign-in", self.c.get("/").get_data(as_text=True))
         self.assertNotIn("/admin", self.c.get("/upload").get_data(as_text=True))
         self.login()
@@ -285,3 +285,36 @@ class Startup(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ManualForm(WebCase):
+    def test_unreadable_paper_shows_the_form_and_the_details_publish_it(self):
+        page = self.upload(error=__import__("ai").AIUnavailable("quota")).get_data(as_text=True)
+        self.assertIn("Which year is the paper for?", page)
+        token = re.search(r'name="token" value="([^"]+)"', page).group(1)
+        r = self.c.post("/upload/details", data={"token": token, "year": "2", "branch": "IT", "exam_type": "MSE1",
+                                                 "season": "WINTER", "exam_year": "2026",
+                                                 "subject_name": "Object Oriented Programming"})
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("is now available", r.get_data(as_text=True))
+        self.assertIn("Object Oriented Programming", self.c.get("/search?q=oop").get_data(as_text=True))
+
+    def test_mistakes_show_the_form_again_with_the_message(self):
+        page = self.upload(error=__import__("ai").AIUnavailable("quota")).get_data(as_text=True)
+        token = re.search(r'name="token" value="([^"]+)"', page).group(1)
+        r = self.c.post("/upload/details", data={"token": token, "year": "1", "branch": "IT", "exam_type": "MSE1",
+                                                 "season": "WINTER", "exam_year": "2026", "subject_name": "Physics"})
+        html = r.get_data(as_text=True)
+        self.assertIn("First year papers belong to", html)
+        self.assertIn("Which year is the paper for?", html)
+
+    def test_choices_made_on_the_upload_page_are_kept_when_the_paper_cannot_be_read(self):
+        self.assertIn("Department (optional)", self.c.get("/upload").get_data(as_text=True))
+        with mock.patch("ai.extract", side_effect=__import__("ai").AIUnavailable("quota")):
+            r = self.c.post("/upload", data={"files": [(io.BytesIO(make_photo(seed=5)), "p.jpg")],
+                                             "year": "2", "branch": "IT", "exam_type": "MSE2"},
+                            content_type="multipart/form-data")
+        html = r.get_data(as_text=True)
+        self.assertIn('<option value="IT" selected>', html)
+        self.assertIn('<option value="MSE2" selected>', html)
+        self.assertIn('<option value="2" selected>', html)

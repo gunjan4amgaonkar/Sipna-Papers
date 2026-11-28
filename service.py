@@ -7,9 +7,8 @@ Order of checks (cheapest first):
   4. AI reads the header     -> not a paper / not this college -> reject. The exam, department
                                 and semester are read from the paper, nobody chooses them.
   5. same paper already here (same course code + exam + season + year)? -> reject
-  6. anything unclear (unreadable, AI unavailable, looks like a misread code) -> reject with a
-     friendly "upload a clearer photo / try again later". Nothing unchecked is ever published
-     and there is no manual review queue.
+  6. anything unclear (unreadable, AI unavailable, looks like a misread code) -> the student is asked
+     to choose year, department, exam, season and subject (finish_manual). There is no review queue.
   7. otherwise publish
 The database's UNIQUE constraints are the final guard, so two uploads at the same moment
 can never create a duplicate.
@@ -18,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import time
+import secrets
 from dataclasses import dataclass
 
 import ai
@@ -30,11 +30,12 @@ from db import IntegrityViolation
 
 @dataclass
 class Outcome:
-    kind: str                 # 'published' | 'rejected'
+    kind: str                 # 'published' | 'rejected' | 'manual' (ask the student for the details)
     title: str
     message: str
     link: str | None = None   # where the student can go next
     link_text: str | None = None
+    token: str | None = None  # kind 'manual': the held file the student is describing
 
 
 def _dup_outcome(existing: dict) -> Outcome:
@@ -109,37 +110,95 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None) 
         return Outcome("rejected", "Paper not accepted", a.reject)
     # ---- 5/6/7. unclear -> reject, duplicates -> reject, otherwise publish
     if ai_note or not a.complete or a.issues:
-        return _unclear_outcome(bool(ai_note))
+        return _ask_student(db, norm, bool(ai_note))
 
+    near_miss = False
     with db.session() as c:
         existing = store.paper_by_key(c, a.subject_code, a.exam_type, a.season, a.exam_year)
         if existing:
             return _dup_outcome(existing)
-        if rules.check_against_known(a, known, in_catalog=catalog.find(a.subject_code) is not None):
-            return _unclear_outcome(False)
-        try:
-            store.insert_paper(c, _fields(a, norm.pages), norm.pdf, norm.sha256)
-        except IntegrityViolation:
-            c.rollback()  # lost a race with another upload: report whoever won
-            winner = store.paper_by_key(c, a.subject_code, a.exam_type, a.season, a.exam_year) \
-                or store.paper_by_hash(c, norm.sha256)
-            if winner:
-                return _dup_outcome(winner)
-            raise
+        near_miss = bool(rules.check_against_known(a, known, in_catalog=catalog.find(a.subject_code) is not None))
+        if not near_miss:
+            try:
+                store.insert_paper(c, _fields(a, norm.pages), norm.pdf, norm.sha256)
+            except IntegrityViolation:
+                c.rollback()  # lost a race with another upload: report whoever won
+                winner = store.paper_by_key(c, a.subject_code, a.exam_type, a.season, a.exam_year) \
+                    or store.paper_by_hash(c, norm.sha256)
+                if winner:
+                    return _dup_outcome(winner)
+                raise
+    if near_miss:
+        return _ask_student(db, norm, False)
     label = f"{a.subject_name} - {rules.EXAM_LABEL[a.exam_type]} - {rules.SEASON_LABEL[a.season]} {a.exam_year}"
     return Outcome("published", "Paper added - thank you!",
                    f"{label} is now available under {rules.BRANCH_NAMES[a.branch]}.",
                    f"/subject/{a.subject_code}", "See it in the app")
 
 
-def _unclear_outcome(ai_was_unavailable: bool) -> Outcome:
-    if ai_was_unavailable:
-        return Outcome("rejected", "Please try again in a little while",
-                       "The paper reader is busy right now, so this paper could not be checked. "
-                       "Nothing was saved. Please upload it again in a few minutes.")
-    return Outcome("rejected", "We could not read this paper clearly",
-                   "To file a paper we need to read its first page. Please upload a sharp photo or scan "
-                   "of the whole first page, with the course code, exam name and session easy to read.")
+def _ask_student(db, norm, ai_was_unavailable: bool) -> Outcome:
+    """The app could not read the paper by itself: keep the file for a while and ask for the details."""
+    token = secrets.token_urlsafe(24)
+    with db.session() as c:
+        store.hold_put(c, token, norm.pdf, norm.sha256, norm.pages)
+    why = ("The paper reader is busy right now." if ai_was_unavailable
+           else "We could not read this paper clearly.")
+    return Outcome("manual", "Tell us about this paper",
+                   f"{why} Please choose the details below and we will add it.", token=token)
+
+
+def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dict]:
+    """The student described a held paper. Returns (outcome, error, cleaned values)."""
+    year_txt, branch = (form.get("year") or "").strip(), (form.get("branch") or "").strip()
+    exam, season = (form.get("exam_type") or "").strip(), (form.get("season") or "").strip()
+    name = rules.clean_name(form.get("subject_name"))
+    values = {"year": year_txt, "branch": branch, "exam_type": exam, "season": season,
+              "exam_year": form.get("exam_year") or "", "subject_name": form.get("subject_name") or ""}
+    try:
+        year = int(year_txt)
+        exam_year = int(form.get("exam_year"))
+    except (TypeError, ValueError):
+        return None, "Please choose the year and the exam year.", values
+    if year not in (1, 2, 3, 4):
+        return None, "Choose which year the paper is for.", values
+    if branch not in rules.BRANCH_NAMES or (year == 1) != (branch == "ASH"):
+        return None, ("First year papers belong to Applied Science & Humanities. Choose your department."
+                      if year == 1 else "Choose your department."), values
+    if exam not in rules.EXAM_LABEL:
+        return None, "Choose MSE 1, MSE 2 or ESE.", values
+    if season not in rules.SEASON_LABEL:
+        return None, "Choose Winter or Summer.", values
+    if not 2000 <= exam_year <= 2100:
+        return None, "Choose the exam year.", values
+    if not name:
+        return None, "Type the subject name.", values
+    semester = 2 * year - 1 if season == "WINTER" else 2 * year   # winter exams are odd semesters
+    code = catalog_module.load().code_for(name, branch, semester) or rules.manual_code(branch, semester, name)
+
+    with db.session() as c:
+        held = store.hold_get(c, token)
+        if not held:
+            return Outcome("rejected", "That took too long",
+                           "Your upload expired. Please upload the paper again."), None, values
+        same = store.paper_by_hash(c, held["sha"]) or store.paper_by_key(c, code, exam, season, exam_year)
+        if same:
+            store.hold_delete(c, token)
+            return _dup_outcome(same), None, values
+        fields = {"branch": branch, "semester": semester, "subject_code": code, "subject_name": name,
+                  "exam_type": exam, "season": season, "exam_year": exam_year, "pages": held["pages"]}
+        try:
+            store.insert_paper(c, fields, held["data"], held["sha"])
+        except IntegrityViolation:
+            c.rollback()
+            winner = store.paper_by_key(c, code, exam, season, exam_year) or store.paper_by_hash(c, held["sha"])
+            if winner:
+                return _dup_outcome(winner), None, values
+            raise
+        store.hold_delete(c, token)
+    label = f"{name} - {rules.EXAM_LABEL[exam]} - {rules.SEASON_LABEL[season]} {exam_year}"
+    return Outcome("published", "Paper added - thank you!",
+                   f"{label} is now available under {rules.BRANCH_NAMES[branch]}.",
+                   f"/subject/{code}", "See it in the app"), None, values
 
 
 # --------------------------------------------------------------------------- admin forms

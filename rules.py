@@ -146,6 +146,12 @@ _PREFIX = re.compile(
 )
 
 
+def manual_code(branch: str, semester: int, name: str) -> str:
+    """A stable code for a subject the catalog does not know, built from what the student typed."""
+    slug = re.sub(r"[^A-Z0-9]", "", str(name).upper())[:24]
+    return f"MAN{branch}{semester}{slug}"
+
+
 def clean_name(raw) -> str | None:
     """Tidy a subject name: 'OE-I Soft Skills ...' -> 'Soft Skills ...'."""
     if not isinstance(raw, str):

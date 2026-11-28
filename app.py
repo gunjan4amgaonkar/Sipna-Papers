@@ -6,12 +6,16 @@ import hmac
 import os
 import re
 import secrets
+import sys
+import time
 from types import SimpleNamespace
 
 from flask import (Flask, Response, abort, flash, g, redirect, render_template, request, session,
                    url_for)
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+import ai
+import catalog as catalog_module
 import rules
 import service
 import store
@@ -30,6 +34,27 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     app = Flask(__name__, static_folder=os.path.join(HERE, "static"), template_folder=os.path.join(HERE, "templates"))
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
+    flask_wsgi = app.wsgi_app
+
+    def safety_net(environ, start_response):
+        """Last line of defence: if anything escapes Flask (even its own error page), log the full cause
+        in the hosting logs and show a friendly page instead of the server's bare 'Internal Server Error'."""
+        try:
+            return flask_wsgi(environ, start_response)
+        except Exception as exc:
+            import traceback
+            traceback.print_exc()
+            app.logger.error("ESCAPED FLASK: %s", exc)
+            detail = f" [{type(exc).__name__}: {str(exc)[:160]}]" if os.environ.get("SHOW_ERRORS") == "1" else ""
+            from markupsafe import escape
+            body = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+                    "<body style='font-family:sans-serif;padding:24px'><h2>Something broke on our side</h2>"
+                    f"<p>Please try again in a minute.{escape(detail)}</p><p><a href='/'>Back to Sipna Papers</a></p></body>").encode()
+            start_response("500 Internal Server Error", [("Content-Type", "text/html; charset=utf-8"),
+                                                          ("Content-Length", str(len(body)))])
+            return [body]
+
+    app.wsgi_app = safety_net
     if not cfg.SECRET_KEY:
         if cfg.DATABASE_URL and not cfg.DEBUG:
             raise RuntimeError("SECRET_KEY is not set. Add it in your hosting settings (any long random text).")
@@ -48,6 +73,8 @@ def create_app(overrides: dict | None = None) -> Flask:
     if cfg.SEED_ON_START:
         seed_if_needed(db)
     app.extensions["db"] = db
+    if cfg.GEMINI_API_KEY and cfg.DATABASE_URL:   # production only
+        ai.warm_up(cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS)
 
     # ------------------------------------------------------------------ helpers
     def ip_hash() -> str:
@@ -84,7 +111,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         resp.headers["X-Frame-Options"] = "DENY"
         if resp.mimetype == "text/html":
             resp.headers["Content-Security-Policy"] = (
-                "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+                "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; "
                 "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
             resp.headers["Cache-Control"] = "no-store" if request.path.startswith("/admin") else "no-cache"
         return resp
@@ -163,7 +190,30 @@ def create_app(overrides: dict | None = None) -> Flask:
             app.logger.exception("UPLOAD FAILED")
             outcome = service.Outcome("rejected", "Please try again in a little while",
                                       "Something went wrong while checking this paper. Nothing was saved. "
-                                      "Please upload it again in a minute.")
+                                      "Please upload it again in a minute." + _detail(sys.exc_info()[1]))
+        if outcome.kind == "manual":
+            prefill = {k: (request.form.get(k) or "").strip() for k in ("year", "branch", "exam_type")}
+            return render_manual(outcome.token, outcome.message, prefill, None)
+        return render_template("result.html", o=outcome)
+
+    def render_manual(token, message, values, error):
+        this_year = time.localtime().tm_year
+        return render_template("manual.html", token=token, message=message, v=values, error=error,
+                               years=list(range(this_year, this_year - 8, -1)),
+                               subject_names=catalog_module.load().names())
+
+    @app.post("/upload/details")
+    def upload_details():
+        token = (request.form.get("token") or "")[:80]
+        try:
+            outcome, error, values = service.finish_manual(db, token, request.form)
+        except Exception:
+            app.logger.exception("MANUAL FILING FAILED")
+            outcome, error, values = service.Outcome(
+                "rejected", "Please try again in a little while",
+                "Something went wrong while adding this paper. Nothing was saved."), None, {}
+        if error:
+            return render_manual(token, "Please fix this and try again.", values, error)
         return render_template("result.html", o=outcome)
 
     @app.get("/healthz")
@@ -171,7 +221,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True}
+        return {"ok": True, "version": "2026-11-28-manual2"}
 
     @app.get("/sw.js")
     def service_worker():
@@ -274,11 +324,25 @@ def create_app(overrides: dict | None = None) -> Flask:
         return render_template("message.html", title="Something went wrong",
                                text="That request could not be processed. Go back, reload the page and try again."), 400
 
+    def _detail(exc) -> str:
+        """Only when SHOW_ERRORS=1 is set in the hosting settings: the cause, to help fix a bug."""
+        if os.environ.get("SHOW_ERRORS") != "1" or exc is None:
+            return ""
+        return f" [{type(exc).__name__}: {str(exc)[:160]}]"
+
     @app.errorhandler(500)
-    def server_error(_e):
-        app.logger.exception("SERVER ERROR")
-        return render_template("message.html", title="Something broke on our side",
-                               text="Please try again in a minute. If it keeps happening, tell a club member."), 500
+    def server_error(e):
+        original = getattr(e, "original_exception", e)
+        app.logger.error("SERVER ERROR", exc_info=original)
+        text = "Please try again in a minute. If it keeps happening, tell a club member." + _detail(original)
+        try:
+            return render_template("message.html", title="Something broke on our side", text=text), 500
+        except Exception:
+            app.logger.exception("The error page itself failed")
+            from markupsafe import escape
+            return ("<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
+                    "<body style='font-family:sans-serif;padding:24px'><h2>Something broke on our side</h2>"
+                    f"<p>{escape(text)}</p><p><a href='/'>Back to Sipna Papers</a></p>"), 500
 
     return app
 

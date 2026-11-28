@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Tell us about this paper - Sipna Papers{% endblock %}
+{% block content %}
+<h1 class="page-title pop">Tell us about this paper</h1>
+<p class="lead pop">{{ message }}</p>
+{% if error %}<p class="help warn" role="alert">{{ error }}</p>{% endif %}
+
+<form id="details-form" class="form" action="{{ url_for('upload_details') }}" method="post">
+  <input type="hidden" name="token" value="{{ token }}">
+  <section class="step pop">
+    <span class="step-num" aria-hidden="true">📝</span>
+    <div class="grid">
+      <div class="field">
+        <label for="m-year">Which year is the paper for?</label>
+        <select id="m-year" name="year" required>
+          <option value="" disabled {{ 'selected' if not v.year }}>Choose…</option>
+          {% for n, label in [(1, '1st year'), (2, '2nd year'), (3, '3rd year'), (4, 'Final year')] %}
+            <option value="{{ n }}" {{ 'selected' if v.year == n|string }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="m-branch">Department</label>
+        <select id="m-branch" name="branch" required>
+          <option value="" disabled {{ 'selected' if not v.branch }}>Choose…</option>
+          {% for code, name in BRANCHES %}<option value="{{ code }}" {{ 'selected' if v.branch == code }}>{{ name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="m-exam">Exam</label>
+        <select id="m-exam" name="exam_type" required>
+          <option value="" disabled {{ 'selected' if not v.exam_type }}>Choose…</option>
+          {% for key, label in EXAMS %}<option value="{{ key }}" {{ 'selected' if v.exam_type == key }}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="m-season">Season</label>
+        <select id="m-season" name="season" required>
+          <option value="" disabled {{ 'selected' if not v.season }}>Choose…</option>
+          {% for key, label in SEASONS %}<option value="{{ key }}" {{ 'selected' if v.season == key }}>{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="m-exam-year">Exam year</label>
+        <select id="m-exam-year" name="exam_year" required>
+          <option value="" disabled {{ 'selected' if not v.exam_year }}>Choose…</option>
+          {% for y in years %}<option value="{{ y }}" {{ 'selected' if v.exam_year == y|string }}>{{ y }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="m-subject">Subject name</label>
+        <input id="m-subject" name="subject_name" list="subject-names" value="{{ v.subject_name or '' }}" required maxlength="120" autocomplete="off" placeholder="e.g. Object Oriented Programming">
+        <datalist id="subject-names">{% for n in subject_names %}<option value="{{ n }}">{% endfor %}</datalist>
+      </div>
+    </div>
+  </section>
+  <button class="btn btn-big" type="submit">Add paper</button>
+</form>
+{% endblock %}

@@ -147,6 +147,13 @@ class Database:
                 kind TEXT NOT NULL,
                 ts BIGINT NOT NULL
             )""",
+            f"""CREATE TABLE IF NOT EXISTS upload_holds (
+                token TEXT PRIMARY KEY,
+                data {blob} NOT NULL,
+                sha TEXT NOT NULL,
+                pages INTEGER NOT NULL,
+                created_at BIGINT NOT NULL
+            )""",
             """CREATE TABLE IF NOT EXISTS app_state (
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL

@@ -206,6 +206,22 @@
     buzz([20, 40, 20]);
   }
 
+  // ---------------------------------------------------------------- details form (when the paper could not be read)
+  var yearSel = document.getElementById("m-year"), branchSel = document.getElementById("m-branch");
+  if (yearSel && branchSel) {
+    var syncBranch = function () {
+      var first = yearSel.value === "1";
+      Array.prototype.forEach.call(branchSel.options, function (o) {
+        if (!o.value) return;
+        var ok = yearSel.value === "" || (first ? o.value === "ASH" : o.value !== "ASH");
+        o.hidden = !ok; o.disabled = !ok;
+      });
+      if (branchSel.selectedOptions[0] && branchSel.selectedOptions[0].disabled) branchSel.value = first ? "ASH" : "";
+    };
+    yearSel.addEventListener("change", syncBranch);
+    syncBranch();
+  }
+
   // ---------------------------------------------------------------- upload form
   var form = document.getElementById("upload-form");
   if (!form) return;

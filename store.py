@@ -140,6 +140,29 @@ def count_events(c, kind: str, since_seconds: int, ip_hash: str | None = None) -
                  (kind, since, ip_hash))["n"]
 
 
+# ----------------------------------------------------------------------------- held uploads
+# When the app cannot read a paper, the file waits here (2 hours) while the student fills in the details.
+HOLD_SECONDS = 2 * 3600
+
+
+def hold_put(c, token: str, pdf: bytes, sha: str, pages: int) -> None:
+    c.run("DELETE FROM upload_holds WHERE created_at < ?", (now() - HOLD_SECONDS,))
+    c.run("INSERT INTO upload_holds (token, data, sha, pages, created_at) VALUES (?, ?, ?, ?, ?)",
+          (token, pdf, sha, pages, now()))
+
+
+def hold_get(c, token: str) -> dict | None:
+    row = c.one("SELECT token, data, sha, pages, created_at FROM upload_holds WHERE token = ?", (token,))
+    if not row or row["created_at"] < now() - HOLD_SECONDS:
+        return None
+    row["data"] = bytes(row["data"])
+    return row
+
+
+def hold_delete(c, token: str) -> None:
+    c.run("DELETE FROM upload_holds WHERE token = ?", (token,))
+
+
 def prune_log(c) -> None:
     c.run("DELETE FROM upload_log WHERE ts < ?", (now() - 3 * 86400,))
 

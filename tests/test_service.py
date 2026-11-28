@@ -111,7 +111,7 @@ class Pipeline(unittest.TestCase):
         ai_fn = fake_ai(good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory", exam="MSE-I",
                                   term="SY-BTECH(SEM-III) MSE-I W-26 WINTER - 2026", branch_text="CE"))
         o = upload(self.db, ai_fn)
-        self.assertEqual(o.kind, "rejected")
+        self.assertEqual(o.kind, "manual")
         self.assertEqual(counts(self.db), 18)
 
     def test_not_a_paper_is_rejected(self):
@@ -134,8 +134,9 @@ class Pipeline(unittest.TestCase):
 
     # ---- when the AI cannot help, nothing is published unchecked and nothing breaks
     def _assert_try_later(self, o):
-        self.assertEqual(o.kind, "rejected")
-        self.assertEqual(o.title, "Please try again in a little while")
+        """The app could not read the paper: it asks the student for the details, nothing is published yet."""
+        self.assertEqual(o.kind, "manual")
+        self.assertTrue(o.token)
         self.assertEqual(counts(self.db), 18)
 
     def test_ai_down_asks_to_try_again_later(self):
@@ -155,13 +156,13 @@ class Pipeline(unittest.TestCase):
     def test_ai_returns_garbage(self):
         for bad in ("text", [], 5):
             o = upload(self.db, fake_ai(bad), photo=make_photo(seed=hash(str(bad)) % 100))
-            self.assertEqual(o.kind, "rejected", bad)
+            self.assertEqual(o.kind, "manual", bad)
             self.assertEqual(counts(self.db), 18)
 
     def test_unreadable_course_code_asks_for_a_clearer_photo(self):
         o = upload(self.db, fake_ai(good_meta(code=None)), photo=make_photo(seed=33))
-        self.assertEqual(o.kind, "rejected")
-        self.assertEqual(o.title, "We could not read this paper clearly")
+        self.assertEqual(o.kind, "manual")
+        self.assertIn("could not read", o.message)
         self.assertEqual(counts(self.db), 18)
 
     # ---- suspicious readings are never guessed
@@ -169,7 +170,7 @@ class Pipeline(unittest.TestCase):
         # not in the catalog, one digit away from the stored Data Structures & Algorithm
         ai_fn = fake_ai(good_meta(code="BTITPC08IT3T", name="Data Structures & Algorithms", exam="ESE", term="ESE (W-2026)"))
         o = upload(self.db, ai_fn, photo=make_photo(seed=61))
-        self.assertEqual(o.kind, "rejected")
+        self.assertEqual(o.kind, "manual")
         self.assertEqual(counts(self.db), 18)
 
     def test_neighbouring_real_subjects_with_different_names_are_fine(self):
@@ -181,7 +182,7 @@ class Pipeline(unittest.TestCase):
         ai_fn = fake_ai(good_meta(code="BTITPC02IT3T", name="Quantum Basket Weaving", exam="ESE", term="ESE (W-2026)"))
         # BTITPC02IT3T has MSE2 only, so ESE is new; but the name must still match the stored one
         o = upload(self.db, ai_fn, photo=make_photo(seed=62))
-        self.assertEqual(o.kind, "rejected")
+        self.assertEqual(o.kind, "manual")
         self.assertEqual(counts(self.db), 18)
 
     def test_catalog_subjects_one_digit_apart_never_block_each_other(self):
@@ -299,3 +300,78 @@ class AdminForm(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ManualDetails(unittest.TestCase):
+    """When the paper cannot be read, the student chooses year, department, exam, season and subject."""
+
+    def setUp(self):
+        self.db, self.path = temp_db()
+        self.held = upload(self.db, fake_ai(error=AIUnavailable("quota")), photo=make_photo(seed=71))
+        self.assertEqual(self.held.kind, "manual")
+
+    def tearDown(self):
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            try:
+                os.unlink(self.path + suffix)
+            except OSError:
+                pass
+
+    def form(self, **over):
+        base = {"year": "2", "branch": "IT", "exam_type": "MSE1", "season": "WINTER", "exam_year": "2024",
+                "subject_name": "Object Oriented Programming"}
+        base.update(over)
+        return base
+
+    def test_known_subject_uses_the_catalog_code(self):
+        o, err, _ = service.finish_manual(self.db, self.held.token, self.form(exam_type="MSE2"))
+        self.assertIsNone(err)
+        self.assertEqual(o.kind, "published", o.message)
+        self.assertIn("Information Technology", o.message)
+        self.assertEqual(counts(self.db), 19)
+        self.assertIn("BTITPC05IT3T", o.link)
+
+    def test_unknown_subject_gets_a_made_up_code_and_is_filed(self):
+        o, err, _ = service.finish_manual(self.db, self.held.token, self.form(subject_name="Quantum Basket Weaving"))
+        self.assertEqual(o.kind, "published", o.message)
+        self.assertIn("/subject/MANIT3QUANTUMBASKETWEAVING", o.link)
+
+    def test_summer_means_an_even_semester(self):
+        o, _err, _ = service.finish_manual(self.db, self.held.token,
+                                           self.form(season="SUMMER", subject_name="Operating Systems"))
+        with self.db.session() as c:
+            row = c.one("SELECT semester FROM papers WHERE subject_name = 'Operating Systems' AND season = 'SUMMER'")
+        self.assertEqual(row["semester"], 4)
+
+    def test_first_year_must_be_applied_science(self):
+        _o, err, _ = service.finish_manual(self.db, self.held.token, self.form(year="1", branch="IT"))
+        self.assertIn("First year", err)
+        o, err, _ = service.finish_manual(self.db, self.held.token,
+                                          self.form(year="1", branch="ASH", subject_name="Engineering Physics"))
+        self.assertEqual(o.kind, "published", err)
+
+    def test_second_year_cannot_pick_first_year_department(self):
+        _o, err, _ = service.finish_manual(self.db, self.held.token, self.form(branch="ASH"))
+        self.assertTrue(err)
+        self.assertEqual(counts(self.db), 18)
+
+    def test_missing_or_bad_fields_are_explained(self):
+        for over in ({"year": ""}, {"exam_type": "X"}, {"season": ""}, {"exam_year": "abc"}, {"subject_name": " "}):
+            _o, err, _ = service.finish_manual(self.db, self.held.token, self.form(**over))
+            self.assertTrue(err, over)
+        self.assertEqual(counts(self.db), 18)
+
+    def test_the_same_paper_cannot_be_filed_twice(self):
+        service.finish_manual(self.db, self.held.token, self.form())
+        again = upload(self.db, fake_ai(error=AIUnavailable("quota")), photo=make_photo(seed=72))
+        o, _err, _ = service.finish_manual(self.db, again.token, self.form())
+        self.assertEqual(o.title, "Already in the app")
+        self.assertEqual(counts(self.db), 19)
+
+    def test_unknown_or_used_token_is_refused(self):
+        o, _err, _ = service.finish_manual(self.db, "nope", self.form())
+        self.assertEqual(o.kind, "rejected")
+        service.finish_manual(self.db, self.held.token, self.form())
+        o, _err, _ = service.finish_manual(self.db, self.held.token, self.form(exam_type="ESE"))
+        self.assertEqual(o.kind, "rejected")
+        self.assertEqual(counts(self.db), 19)

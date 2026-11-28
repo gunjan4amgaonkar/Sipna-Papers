@@ -18,12 +18,29 @@ _LOCK = threading.Lock()
 _CACHE: dict = {}
 
 
+def _norm(text) -> str:
+    return "".join(ch for ch in str(text or "").lower() if ch.isalnum())
+
+
 class Catalog:
     def __init__(self, entries: dict | None = None):
         self.entries = entries or {}
 
     def find(self, code):
         return self.entries.get(code) if code else None
+
+    def code_for(self, name, branch, semester):
+        """The code a paper is filed under when a student types the subject name (same name, same
+        semester, listed for that department). None when the subject is not in the catalog."""
+        want = _norm(name)
+        for code, e in self.entries.items():
+            if e.get("semester") == semester and branch in e.get("branches", []) and _norm(e.get("name")) == want:
+                return e.get("same_as") or code
+        return None
+
+    def names(self):
+        """Subject names for the suggestion list on the manual form."""
+        return sorted({e["name"] for e in self.entries.values() if e.get("name")})
 
     def __len__(self):
         return len(self.entries)

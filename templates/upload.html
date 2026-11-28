@@ -23,6 +23,34 @@
     </div>
   </section>
 
+  <section class="step pop">
+    <span class="step-num" aria-hidden="true">🏷️</span>
+    <div class="grid">
+      <div class="field">
+        <label for="m-year">Year (optional)</label>
+        <select id="m-year" name="year">
+          <option value="">Not sure</option>
+          {% for n, label in [(1, '1st year'), (2, '2nd year'), (3, '3rd year'), (4, 'Final year')] %}<option value="{{ n }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="m-branch">Department (optional)</label>
+        <select id="m-branch" name="branch">
+          <option value="">Not sure</option>
+          {% for code, name in BRANCHES %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="m-exam">Exam (optional)</label>
+        <select id="m-exam" name="exam_type">
+          <option value="">Not sure</option>
+          {% for key, label in EXAMS %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+    </div>
+    <p class="help">We read these from the paper ourselves. Your choices are used only if the paper cannot be read.</p>
+  </section>
+
   <details class="tips">
     <summary>Tips for a quick approval</summary>
     <ul>
