@@ -281,9 +281,13 @@
     box.innerHTML =
       '<p class="crop-hint">Drag the corners to fit the paper.<br><small>Keep the top part (college name, course code, exam) inside the box.</small></p>' +
       '<div class="crop-stage"><img class="crop-img" alt="">' +
-      '<div class="crop-sel"><i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i></div></div>' +
+      '<div class="crop-sel"><b class="g1"></b><b class="g2"></b><b class="g3"></b><b class="g4"></b>' +
+      '<i data-h="nw"></i><i data-h="ne"></i><i data-h="sw"></i><i data-h="se"></i>' +
+      '<i data-h="n"></i><i data-h="s"></i><i data-h="w"></i><i data-h="e"></i></div></div>' +
       '<div class="crop-bar">' +
-      '<button type="button" class="btn btn-quiet" data-a="skip">Use whole photo</button>' +
+      '<button type="button" class="btn btn-quiet" data-a="left" aria-label="Rotate left">⟲</button>' +
+      '<button type="button" class="btn btn-quiet" data-a="right" aria-label="Rotate right">⟳</button>' +
+      '<button type="button" class="btn btn-quiet" data-a="skip">Whole photo</button>' +
       '<button type="button" class="btn" data-a="ok">Crop and add</button></div>';
     var img = box.querySelector(".crop-img"), sel = box.querySelector(".crop-sel");
     document.body.appendChild(box);
@@ -299,6 +303,7 @@
       document.body.classList.remove("crop-open");
       box.remove();
       URL.revokeObjectURL(url);
+      if (curUrl !== url) URL.revokeObjectURL(curUrl);
       done(result);
     }
     img.onload = function () {
@@ -309,6 +314,23 @@
     };
     img.onerror = function () { finish(file); };
     img.src = url;
+    var rotated = null, curUrl = url, turns = 0;   // rotated = Blob of the turned photo
+
+    function rotate(dir) {
+      var c = document.createElement("canvas");
+      c.width = img.naturalHeight; c.height = img.naturalWidth;
+      var ctx = c.getContext("2d");
+      ctx.translate(c.width / 2, c.height / 2);
+      ctx.rotate(dir * Math.PI / 2);
+      ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+      c.toBlob(function (blob) {
+        if (!blob) return;
+        if (curUrl !== url) URL.revokeObjectURL(curUrl);
+        rotated = blob; turns += 1;
+        curUrl = URL.createObjectURL(blob);
+        img.src = curUrl;          // onload resets the selection to the whole photo
+      }, "image/jpeg", 0.92);
+    }
 
     var drag = null;
     sel.addEventListener("pointerdown", function (e) {
@@ -337,7 +359,12 @@
 
     box.addEventListener("click", function (e) {
       var a = e.target.getAttribute && e.target.getAttribute("data-a");
-      if (a === "skip") return finish(file);
+      if (a === "left") return rotate(-1);
+      if (a === "right") return rotate(1);
+      if (a === "skip") {
+        if (!rotated) return finish(file);
+        return finish(new File([rotated], file.name.replace(/\.[^.]*$/, "") + "-rotated.jpg", { type: "image/jpeg", lastModified: Date.now() }));
+      }
       if (a !== "ok") return;
       var k = img.naturalWidth / img.clientWidth;
       var sx = Math.round(r.x * k), sy = Math.round(r.y * k);

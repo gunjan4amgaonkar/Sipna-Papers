@@ -533,3 +533,14 @@ body.crop-open { overflow: hidden; }
 .crop-sel i[data-h="se"] { right: -15px; bottom: -15px; cursor: nwse-resize; } .crop-sel i[data-h="se"]::after { left: 7px; top: 7px; }
 .crop-bar { display: flex; gap: 10px; width: 100%; max-width: 480px; }
 .crop-bar .btn { flex: 1; }
+.crop-sel b { position: absolute; background: rgba(255, 255, 255, 0.45); pointer-events: none; }
+.crop-sel .g1, .crop-sel .g2 { top: 0; bottom: 0; width: 1px; } .crop-sel .g1 { left: 33.33%; } .crop-sel .g2 { left: 66.66%; }
+.crop-sel .g3, .crop-sel .g4 { left: 0; right: 0; height: 1px; } .crop-sel .g3 { top: 33.33%; } .crop-sel .g4 { top: 66.66%; }
+.crop-sel i[data-h="n"], .crop-sel i[data-h="s"] { left: 50%; margin-left: -22px; width: 44px; height: 30px; }
+.crop-sel i[data-h="n"] { top: -15px; cursor: ns-resize; } .crop-sel i[data-h="s"] { bottom: -15px; cursor: ns-resize; }
+.crop-sel i[data-h="w"], .crop-sel i[data-h="e"] { top: 50%; margin-top: -22px; width: 30px; height: 44px; }
+.crop-sel i[data-h="w"] { left: -15px; cursor: ew-resize; } .crop-sel i[data-h="e"] { right: -15px; cursor: ew-resize; }
+.crop-sel i[data-h="n"]::after, .crop-sel i[data-h="s"]::after { left: 14px; top: 7px; width: 16px; height: 16px; }
+.crop-sel i[data-h="w"]::after, .crop-sel i[data-h="e"]::after { left: 7px; top: 14px; width: 16px; height: 16px; }
+.crop-bar .btn { padding-left: 10px; padding-right: 10px; }
+.crop-bar .btn[data-a="left"], .crop-bar .btn[data-a="right"] { flex: 0 0 52px; font-size: 1.4rem; }
