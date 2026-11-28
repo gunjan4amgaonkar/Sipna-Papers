@@ -261,7 +261,8 @@ def _run(parts: list, api_key: str, configured_models, call_timeout: float, budg
             if "gemini-2.5" in model and "pro" not in model:   # reading a header needs no long "thinking"
                 payload = {**body, "generationConfig": {**body["generationConfig"], "thinkingConfig": {"thinkingBudget": 0}}}
             r = requests.post(f"{API}/{model}:generateContent", json=payload,
-                              headers={"x-goog-api-key": api_key}, timeout=call_timeout)
+                              headers={"x-goog-api-key": api_key},
+                              timeout=max(5, min(call_timeout, budget - (time.time() - started))))
         except requests.RequestException as exc:
             last_error = f"network problem ({type(exc).__name__})"
             continue
