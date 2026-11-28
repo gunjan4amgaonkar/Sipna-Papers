@@ -16,8 +16,8 @@ import time
 import requests
 
 API = "https://generativelanguage.googleapis.com/v1beta"
-CALL_TIMEOUT = 25
-TOTAL_BUDGET = 40
+CALL_TIMEOUT = 12         # one model must answer within this many seconds
+TOTAL_BUDGET = 15         # all models together, per reading (an upload can read twice)
 AI_EDGE = 1300            # the AI only needs to read the header, so smaller images are enough
 
 PROMPT = """You are reading a scanned or photographed university exam question paper from an Indian engineering college.
@@ -162,7 +162,8 @@ COOL_SECONDS = 600
 
 
 def diagnose(api_key: str, configured_models: list[str] | None = None) -> dict:
-    """A tiny test call to every candidate model that says WHY reading papers fails. Cached for a minute."""
+    """A tiny test call to every candidate model (in parallel) that says WHY reading papers fails.
+    Cached for a minute."""
     with _LOCK:
         if _DIAG["result"] and time.time() - _DIAG["at"] < 60:
             return _DIAG["result"]
@@ -170,23 +171,28 @@ def diagnose(api_key: str, configured_models: list[str] | None = None) -> dict:
     try:
         if not api_key:
             raise AIUnavailable("GEMINI_API_KEY is not set in the hosting settings.")
-        for model in candidate_models(api_key, configured_models or []):
+        models = candidate_models(api_key, configured_models or [])
+
+        def probe(model):
             try:
                 r = requests.post(f"{API}/{model}:generateContent",
                                   json={"contents": [{"role": "user", "parts": [{"text": "Reply with the word OK."}]}]},
-                                  headers={"x-goog-api-key": api_key}, timeout=20)
+                                  headers={"x-goog-api-key": api_key}, timeout=10)
             except Exception as exc:
-                out["models"][model] = f"network problem ({type(exc).__name__})"
-                continue
+                return model, False, f"network problem ({type(exc).__name__})"
             if r.status_code == 200:
-                out["models"][model] = "works"
-                out["ok"] = True
-            else:
-                try:
-                    msg = r.json().get("error", {}).get("message", "")
-                except Exception:
-                    msg = r.text
-                out["models"][model] = f"{r.status_code}: " + str(msg).replace(api_key, "***")[:140]
+                return model, True, "works"
+            try:
+                msg = r.json().get("error", {}).get("message", "")
+            except Exception:
+                msg = r.text
+            return model, False, f"{r.status_code}: " + str(msg).replace(api_key, "***")[:140]
+
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=max(1, len(models))) as pool:
+            for model, ok, text in pool.map(probe, models):
+                out["models"][model] = text
+                out["ok"] = out["ok"] or ok
     except Exception as exc:
         out["error"] = str(exc).replace(api_key or "\0", "***")[:240]
     with _LOCK:
