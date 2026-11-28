@@ -102,7 +102,7 @@ class Analyze(unittest.TestCase):
         # open electives and MDM subjects have their own sections, whichever department offers them
         self.assertEqual(rules.analyze(meta(course_code="BTALMD11AD3T", course_name="Fundamentals of AI"), CAT).branch, "MDM-AIDS")
         self.assertEqual(rules.analyze(meta(course_code="BTALOE03IT3T", course_name="Soft Skills"), CAT).branch, "OE-IT")
-        self.assertEqual(rules.analyze(meta(course_code="BTALOE11SH3T", course_name="Quantitative Aptitude"), CAT).branch, "OE-ASH")
+        self.assertEqual(rules.analyze(meta(course_code="BTALOE11SH3T", course_name="Quantitative Aptitude"), CAT).branch, None)
         # Engineering Maths III is offered by S&H but taken (and filed) by one department
         self.assertEqual(rules.analyze(meta(course_code="BTADBS07SH3T", course_name="Engineering Mathematics-III"), CAT).branch, "AIDS")
         self.assertEqual(rules.analyze(meta(course_code="BTMEBS07SH3T", course_name="Applied Mathematics"), CAT).branch, "MECH")

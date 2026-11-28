@@ -314,7 +314,7 @@ def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dic
         return None, "Choose Regular subject, Open Elective or MDM.", values
     if kind and year == 1:
         return None, "First year has no open electives or MDM. They start from semester 3 (2nd year).", values
-    if branch not in rules.DEPARTMENT_NAMES or (year == 1) != (branch == "ASH") and not kind:
+    if branch not in rules.DEPARTMENT_NAMES or (year == 1) != (branch == "ASH"):
         return None, ("First year papers belong to Applied Science & Humanities. Choose your department."
                       if year == 1 else "Choose your department."), values
     if exam not in rules.EXAM_LABEL:

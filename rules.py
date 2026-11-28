@@ -28,7 +28,7 @@ DEPARTMENT_NAMES = dict(DEPARTMENTS)
 ELECTIVE_KINDS = [("OE", "Open Electives (OE)"), ("MDM", "Multidisciplinary Minor (MDM)")]
 ELECTIVE_BRANCHES = tuple(k for k, _ in ELECTIVE_KINDS)
 ELECTIVE_TYPE_LETTERS = {"OE": "OE", "MD": "MDM"}    # letters 5-6 of a course code: BTAL**OE**03IT3T
-ELECTIVE_DEPARTMENTS = DEPARTMENTS[:-1] + [("ASH", "Applied Science & Humanities")]   # the S&H also offers electives
+ELECTIVE_DEPARTMENTS = DEPARTMENTS[:-1]   # electives start in semester 3: no first year (ASH)
 
 # What the department pickers, the home page and the department list use (OE and MDM sit before first year).
 BRANCHES = DEPARTMENTS[:-1] + ELECTIVE_KINDS + DEPARTMENTS[-1:]
@@ -140,6 +140,8 @@ def elective_branch(code) -> str | None:
     elective, or if the letters are not a known department."""
     kind = elective_kind(code)
     dept = BRANCH_BY_LETTERS.get(branch_letters(code)) if kind else None
+    if dept not in dict(ELECTIVE_DEPARTMENTS):
+        dept = None
     return elective_section(kind, dept) if kind and dept else None
 
 

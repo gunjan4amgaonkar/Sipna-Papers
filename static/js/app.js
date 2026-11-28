@@ -212,10 +212,9 @@
     var kindField = document.getElementById("m-kind-field"), kindSel = document.getElementById("m-kind");
     var syncBranch = function () {
       var first = yearSel.value === "1";
-      var elective = !!(kindSel && kindSel.value);
       Array.prototype.forEach.call(branchSel.options, function (o) {
         if (!o.value) return;
-        var ok = yearSel.value === "" || (first ? o.value === "ASH" : (elective || o.value !== "ASH"));
+        var ok = yearSel.value === "" || (first ? o.value === "ASH" : o.value !== "ASH");
         o.hidden = !ok; o.disabled = !ok;
       });
       if (branchSel.selectedOptions[0] && branchSel.selectedOptions[0].disabled) branchSel.value = first ? "ASH" : "";
