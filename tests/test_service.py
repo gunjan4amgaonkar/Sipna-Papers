@@ -368,7 +368,7 @@ class ManualDetails(unittest.TestCase):
         self.assertEqual((row["semester"], row["subject_code"]), (1, "BTALBS02SH1T"))
 
     def test_second_year_cannot_pick_first_year_department(self):
-        _o, err, _ = service.finish_manual(self.db, self.held.token, self.form(branch="ASH"))
+        _o, err, _ = service.finish_manual(self.db, self.held.token, self.form(kind="", branch="ASH"))
         self.assertTrue(err)
         self.assertEqual(counts(self.db), 18)
 
@@ -613,21 +613,35 @@ class ElectiveManual(unittest.TestCase):
         return o.token
 
     def form(self, **kw):
-        base = {"year": "2", "branch": "OE", "exam_type": "MSE1", "season": "WINTER", "exam_year": "2026",
+        base = {"year": "2", "branch": "IT", "kind": "OE", "exam_type": "MSE1", "season": "WINTER", "exam_year": "2026",
                 "subject_name": "Soft Skills and Presentation Skills"}
         base.update(kw)
         return base
 
     def test_oe_and_mdm_can_be_chosen_for_years_two_to_four(self):
-        for n, (branch, name) in enumerate([("OE", "Soft Skills and Presentation Skills"),
-                                            ("MDM", "Fundamentals of Artificial Intelligence")]):
-            out, err, _ = service.finish_manual(self.db, self.hold(170 + n), self.form(branch=branch, subject_name=name))
+        for n, (kind, dept, name) in enumerate([("OE", "IT", "Soft Skills and Presentation Skills"),
+                                                ("MDM", "AIDS", "Fundamentals of Artificial Intelligence")]):
+            out, err, _ = service.finish_manual(self.db, self.hold(170 + n), self.form(kind=kind, branch=dept, subject_name=name))
             self.assertIsNone(err)
             self.assertEqual(out.kind, "published", out.message)
         with self.db.session() as c:
             rows = c.run("SELECT branch, semester, subject_code FROM papers ORDER BY id")
-        self.assertEqual([(r["branch"], r["semester"]) for r in rows], [("OE", 3), ("MDM", 3)])
+        self.assertEqual([(r["branch"], r["semester"]) for r in rows], [("OE-IT", 3), ("MDM-AIDS", 3)])
         self.assertTrue(rows[0]["subject_code"].startswith("BTALOE"))      # the catalog code, not a made-up one
+
+    def test_unknown_elective_gets_a_code_without_a_hyphen(self):
+        out, err, _ = service.finish_manual(self.db, self.hold(176), self.form(
+            kind="OE", branch="CIVIL", subject_name="A Very Long Open Elective Subject Name Here"))
+        self.assertIsNone(err)
+        with self.db.session() as c:
+            r = c.run("SELECT branch, subject_code FROM papers")[0]
+        self.assertEqual(r["branch"], "OE-CIVIL")
+        self.assertRegex(r["subject_code"], r"^[A-Z0-9]{6,40}$")
+
+    def test_regular_subject_cannot_use_ash_after_first_year(self):
+        out, err, _ = service.finish_manual(self.db, self.hold(177), self.form(kind="", branch="ASH"))
+        self.assertIsNone(out)
+        self.assertIn("department", err)
 
     def test_first_year_cannot_be_an_elective(self):
         out, err, _ = service.finish_manual(self.db, self.hold(175), self.form(year="1", group="CHEMISTRY"))

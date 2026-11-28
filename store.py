@@ -69,7 +69,10 @@ def search_papers(c, query: str, limit: int = 200) -> list[dict]:
         return []
     where, params = [], []
     for column, key in (("exam_type", "exam"), ("season", "season"), ("exam_year", "year"), ("branch", "branch")):
-        if q[key]:
+        if q[key] and column == "branch" and q[key] in ("OE", "MDM"):
+            where.append("p.branch LIKE ?")
+            params.append(q[key] + "-%")
+        elif q[key]:
             where.append(f"p.{column} = ?")
             params.append(q[key])
     sql = f"SELECT {PAPER_COLS} FROM papers p" + (" WHERE " + " AND ".join(where) if where else "")
@@ -178,16 +181,27 @@ def set_state(c, key: str, value: str) -> None:
 
 
 def regroup_electives(c) -> int:
-    """Move open-elective and MDM papers (course code letters OE / MD, semester 3+) out of the department
-    sections into their own sections. Safe to run on every start: papers already moved are left alone."""
+    """File every open-elective and MDM paper (course code letters OE / MD, semester 3+) in the page of the
+    department that offers it: 'OE-IT', 'MDM-AIDS' ... Papers already in the right place are left alone, so
+    this is safe to run on every start."""
+    import rules
     moved = 0
-    for letters, branch in (("OE", "OE"), ("MD", "MDM")):
-        rows = c.run("SELECT id FROM papers WHERE length(subject_code) = 12 AND subject_code LIKE 'BT%' "
-                     "AND substr(subject_code, 5, 2) = ? AND semester >= 3 AND branch <> ?", (letters, branch))
-        for r in rows:
-            c.run("UPDATE papers SET branch = ? WHERE id = ?", (branch, r["id"]))
+    rows = c.run("SELECT id, subject_code, branch FROM papers WHERE length(subject_code) = 12 "
+                 "AND subject_code LIKE 'BT%' AND semester >= 3 AND substr(subject_code, 5, 2) IN ('OE', 'MD')")
+    for r in rows:
+        target = rules.elective_branch(r["subject_code"])
+        if target and r["branch"] != target:
+            c.run("UPDATE papers SET branch = ? WHERE id = ?", (target, r["id"]))
             moved += 1
     return moved
+
+
+def section_counts(counts: dict) -> dict:
+    """branch_counts plus a total for the OE and MDM pages (the sum of their department pages)."""
+    out = dict(counts)
+    for kind in ("OE", "MDM"):
+        out[kind] = sum(n for code, n in counts.items() if code.startswith(kind + "-"))
+    return out
 
 
 def branch_name(code: str) -> str:

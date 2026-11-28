@@ -5,7 +5,7 @@
       <label for="{{ prefix }}branch">Department</label>
       <select id="{{ prefix }}branch" name="branch" required>
         <option value="" {{ 'selected' if not v.branch }} disabled>Choose…</option>
-        {% for code, name in BRANCHES %}<option value="{{ code }}" {{ 'selected' if v.branch == code }}>{{ name }}</option>{% endfor %}
+        {% for code, name in SECTIONS %}<option value="{{ code }}" {{ 'selected' if v.branch == code }}>{{ name }}</option>{% endfor %}
       </select>
     </div>
     <div class="field">

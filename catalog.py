@@ -31,18 +31,25 @@ class Catalog:
 
     def code_for(self, name, branch, semester):
         """The code a paper is filed under when a student types the subject name (same name, same
-        semester, listed for that department). None when the subject is not in the catalog."""
+        semester, listed for that department). None when the subject is not in the catalog.
+        For an open elective / MDM section ('OE-IT') the code letters must name that elective type and
+        department; any department's code of that name is used when none matches exactly."""
         import rules
         want = _norm(name)
+        kind = rules.elective_kind_of_section(branch)
+        fallback = None
         for code, e in self.entries.items():
             if e.get("semester") != semester or _norm(e.get("name")) != want:
                 continue
-            if branch in rules.ELECTIVE_BRANCHES:       # an open elective / MDM subject, offered by any department
+            if kind:
+                if rules.elective_kind(code) != kind:
+                    continue
                 if rules.elective_branch(code) == branch:
                     return e.get("same_as") or code
+                fallback = fallback or (e.get("same_as") or code)
             elif branch in e.get("branches", []):
                 return e.get("same_as") or code
-        return None
+        return fallback
 
     def names(self):
         """Subject names for the suggestion list on the manual form."""

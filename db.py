@@ -12,7 +12,7 @@ import sqlite3
 import time
 from contextlib import contextmanager
 
-from rules import BRANCHES
+from rules import ALL_SECTIONS
 
 try:  # psycopg is only needed when DATABASE_URL is set
     import psycopg
@@ -169,7 +169,7 @@ class Database:
                 with self.session() as c:
                     for stmt in self._ddl():
                         c.run(stmt)
-                    for i, (code, name) in enumerate(BRANCHES):
+                    for i, (code, name) in enumerate(ALL_SECTIONS):
                         c.run("INSERT INTO branches (code, name, sort_order) VALUES (?, ?, ?) "
                               "ON CONFLICT (code) DO UPDATE SET name = excluded.name, sort_order = excluded.sort_order",
                               (code, name, i))

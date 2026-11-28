@@ -37,7 +37,7 @@
         <label for="m-branch">Department (optional)</label>
         <select id="m-branch" name="branch">
           <option value="">Not sure</option>
-          {% for code, name in BRANCHES %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
+          {% for code, name in DEPARTMENTS %}<option value="{{ code }}">{{ name }}</option>{% endfor %}
         </select>
       </div>
       <div class="field">

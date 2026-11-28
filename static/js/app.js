@@ -209,15 +209,24 @@
   // ---------------------------------------------------------------- details form (when the paper could not be read)
   var yearSel = document.getElementById("m-year"), branchSel = document.getElementById("m-branch");
   if (yearSel && branchSel) {
+    var kindField = document.getElementById("m-kind-field"), kindSel = document.getElementById("m-kind");
     var syncBranch = function () {
       var first = yearSel.value === "1";
+      var elective = !!(kindSel && kindSel.value);
       Array.prototype.forEach.call(branchSel.options, function (o) {
         if (!o.value) return;
-        var ok = yearSel.value === "" || (first ? o.value === "ASH" : o.value !== "ASH");
+        var ok = yearSel.value === "" || (first ? o.value === "ASH" : (elective || o.value !== "ASH"));
         o.hidden = !ok; o.disabled = !ok;
       });
       if (branchSel.selectedOptions[0] && branchSel.selectedOptions[0].disabled) branchSel.value = first ? "ASH" : "";
     };
+    var syncKind = function () {
+      if (!kindField) return;
+      var first = yearSel.value === "1";
+      kindField.hidden = first || yearSel.value === "";
+      if (first && kindSel) kindSel.value = "";
+    };
+    if (kindSel) kindSel.addEventListener("change", syncBranch);
     var groupField = document.getElementById("m-group-field"), groupSel = document.getElementById("m-group");
     var syncGroup = function () {
       if (!groupField) return;
@@ -226,7 +235,8 @@
       if (groupSel) groupSel.required = first;
       if (!first && groupSel) groupSel.value = "";
     };
-    yearSel.addEventListener("change", function () { syncBranch(); syncGroup(); });
+    yearSel.addEventListener("change", function () { syncKind(); syncBranch(); syncGroup(); });
+    syncKind();
     syncBranch();
     syncGroup();
   }

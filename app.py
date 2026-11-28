@@ -27,7 +27,7 @@ from db import Database, IntegrityViolation
 from seed import seed_if_needed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CODE_RE = re.compile(r"^[A-Z0-9]{6,20}$")
+CODE_RE = re.compile(r"^[A-Z0-9]{6,40}$")
 JOB_RE = re.compile(r"^[0-9]{10}[A-Za-z0-9_-]{20,48}$")
 JOB_LOST_AFTER = 240      # seconds: a job that has not finished by then was lost (the server restarted)
 
@@ -120,7 +120,8 @@ def create_app(overrides: dict | None = None) -> Flask:
         return {
             "EXAM_LABEL": rules.EXAM_LABEL, "SEASON_LABEL": rules.SEASON_LABEL, "EXAMS": rules.EXAMS,
             "SEASONS": rules.SEASONS, "BRANCHES": rules.BRANCHES, "BRANCH_NAMES": rules.BRANCH_NAMES,
-            "ELECTIVE_BRANCHES": rules.ELECTIVE_BRANCHES, "offered_by": lambda code: rules.BRANCH_BY_LETTERS.get(rules.branch_letters(code)) if len(code) == 12 else None,
+            "DEPARTMENTS": rules.DEPARTMENTS, "SECTIONS": rules.ALL_SECTIONS, "ELECTIVE_BRANCHES": rules.ELECTIVE_BRANCHES,
+            "ELECTIVE_DEPARTMENTS": rules.ELECTIVE_DEPARTMENTS, "elective_kind_of_section": rules.elective_kind_of_section,
             "semester_label": rules.semester_label, "semester_short": rules.semester_short, "semester_badge": rules.semester_badge, "year_title": store.year_title,
             "csrf_token": csrf_token, "is_admin": bool(session.get("admin")),
         }
@@ -141,7 +142,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     @app.get("/")
     def home():
         with db.session() as c:
-            counts = store.branch_counts(c)
+            counts = store.section_counts(store.branch_counts(c))
             latest = store.latest_papers(c, 6)
             total = store.total_papers(c)
         return render_template("home.html", counts=counts, latest=latest, total=total)
@@ -156,8 +157,14 @@ def create_app(overrides: dict | None = None) -> Flask:
     @app.get("/dept/<code>")
     def dept(code):
         code = code.upper()
+        code = rules.elective_section(*code.split("-", 1)) if "-" in code else code
         if code not in rules.BRANCH_NAMES:
             abort(404)
+        if code in rules.ELECTIVE_BRANCHES:
+            # the OE / MDM page: one tile per department that offers electives
+            with db.session() as c:
+                counts = store.section_counts(store.branch_counts(c))
+            return render_template("electives.html", code=code, counts=counts, total=counts[code])
         with db.session() as c:
             rows = store.branch_papers(c, code)
         if code == "ASH":
@@ -325,7 +332,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-11-29-electives"}
+        return {"ok": True, "version": "2026-11-29-elective-depts"}
 
     @app.get("/sw.js")
     def service_worker():

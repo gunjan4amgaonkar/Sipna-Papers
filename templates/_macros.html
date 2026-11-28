@@ -15,15 +15,14 @@
 {% endmacro %}
 
 {# Subject cards used on department and search pages. data-text powers the live filter. #}
-{% macro subject_cards(subjects, show_branch=false, offered=false) %}
+{% macro subject_cards(subjects, show_branch=false) %}
   <ul class="cards">
     {% for s in subjects %}
-      <li class="subj" data-filter-item data-text="{{ s.name|lower }}{% if offered and offered_by(s.code) %} {{ offered_by(s.code)|lower }}{% endif %}">
+      <li class="subj" data-filter-item data-text="{{ s.name|lower }}">
         <div class="subj-main">
           <a class="subj-title" href="{{ url_for('subject', code=s.code) }}">{{ s.name }}</a>
           <span class="subj-sub">
             <button class="code-chip" type="button" data-copy="{{ s.code }}" aria-label="Copy course code {{ s.code }}">{{ s.code }}</button>
-            {% if offered and offered_by(s.code) %}<span class="dot">Offered by {{ offered_by(s.code) }}</span>{% endif %}
             {% if show_branch %}<span class="dot">{{ BRANCH_NAMES[s.branch] }} · {{ semester_label(s.semester) }}</span>{% endif %}
           </span>
         </div>

@@ -299,8 +299,9 @@ def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dic
     year_txt, branch = (form.get("year") or "").strip(), (form.get("branch") or "").strip()
     exam, season = (form.get("exam_type") or "").strip(), (form.get("season") or "").strip()
     group = (form.get("group") or "").strip().upper()
+    kind = (form.get("kind") or "").strip().upper()
     name = rules.clean_name(form.get("subject_name"))
-    values = {"year": year_txt, "branch": branch, "exam_type": exam, "season": season, "group": group,
+    values = {"year": year_txt, "branch": branch, "exam_type": exam, "season": season, "group": group, "kind": kind,
               "exam_year": form.get("exam_year") or "", "subject_name": form.get("subject_name") or ""}
     try:
         year = int(year_txt)
@@ -309,7 +310,11 @@ def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dic
         return None, "Please choose the year and the exam year.", values
     if year not in (1, 2, 3, 4):
         return None, "Choose which year the paper is for.", values
-    if branch not in rules.BRANCH_NAMES or (year == 1) != (branch == "ASH"):
+    if kind not in ("", "OE", "MDM"):
+        return None, "Choose Regular subject, Open Elective or MDM.", values
+    if kind and year == 1:
+        return None, "First year has no open electives or MDM. They start from semester 3 (2nd year).", values
+    if branch not in rules.DEPARTMENT_NAMES or (year == 1) != (branch == "ASH") and not kind:
         return None, ("First year papers belong to Applied Science & Humanities. Choose your department."
                       if year == 1 else "Choose your department."), values
     if exam not in rules.EXAM_LABEL:
@@ -326,6 +331,8 @@ def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dic
         semester = 1 if group == "CHEMISTRY" else 2     # first year: the group decides, not the season
     else:
         semester = 2 * year - 1 if season == "WINTER" else 2 * year   # winter exams are odd semesters
+    if kind:
+        branch = rules.elective_section(kind, branch)   # electives are filed by the department that offers them
     code = catalog_module.load().code_for(name, branch, semester) or rules.manual_code(branch, semester, name)
 
     with db.session() as c:

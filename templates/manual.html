@@ -31,8 +31,17 @@
         <label for="m-branch">Department</label>
         <select id="m-branch" name="branch" required>
           <option value="" disabled {{ 'selected' if not v.branch }}>Choose…</option>
-          {% for code, name in BRANCHES %}<option value="{{ code }}" {{ 'selected' if v.branch == code }}>{{ name }}</option>{% endfor %}
+          {% for code, name in DEPARTMENTS %}<option value="{{ code }}" {{ 'selected' if v.branch == code }}>{{ name }}</option>{% endfor %}
         </select>
+      </div>
+      <div class="field" id="m-kind-field" hidden>
+        <label for="m-kind">Subject type</label>
+        <select id="m-kind" name="kind">
+          <option value="" {{ 'selected' if not v.kind }}>Regular subject</option>
+          <option value="OE" {{ 'selected' if v.kind == 'OE' }}>Open Elective (OE)</option>
+          <option value="MDM" {{ 'selected' if v.kind == 'MDM' }}>Multidisciplinary Minor (MDM)</option>
+        </select>
+        <small class="muted">For an elective, choose the department that offers it.</small>
       </div>
       <div class="field">
         <label for="m-exam">Exam</label>

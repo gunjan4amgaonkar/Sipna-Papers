@@ -3,7 +3,7 @@
 Vocabulary used everywhere in the app
   exam_type : 'MSE1' | 'MSE2' | 'ESE'
   season    : 'WINTER' | 'SUMMER'
-  branch    : one of the codes in BRANCHES
+  branch    : one of the codes in ALL_SECTIONS
 """
 from __future__ import annotations
 
@@ -11,22 +11,42 @@ import difflib
 import re
 from dataclasses import dataclass, field
 
-BRANCHES = [
+DEPARTMENTS = [
     ("CSE", "Computer Science & Engineering"),
     ("ENTC", "Electronics & Telecommunication"),
     ("IT", "Information Technology"),
     ("CIVIL", "Civil Engineering"),
     ("MECH", "Mechanical Engineering"),
     ("AIDS", "Artificial Intelligence & Data Science"),
-    ("OE", "Open Electives (OE)"),
-    ("MDM", "Multidisciplinary Minor (MDM)"),
     ("ASH", "Applied Science & Humanities (First Year)"),
 ]
+DEPARTMENT_NAMES = dict(DEPARTMENTS)
 # Open electives and MDM subjects are offered by every department and differ a lot, so they have their own
-# sections (not under a department). They exist from semester 3 onwards, never in first year.
-ELECTIVE_BRANCHES = ("OE", "MDM")
+# sections, and inside each one a page per department: "OE-IT" = open electives offered by IT. They exist
+# from semester 3 onwards, never in first year. "OE" and "MDM" themselves are only the pages that list
+# the departments; no paper is filed directly under them.
+ELECTIVE_KINDS = [("OE", "Open Electives (OE)"), ("MDM", "Multidisciplinary Minor (MDM)")]
+ELECTIVE_BRANCHES = tuple(k for k, _ in ELECTIVE_KINDS)
 ELECTIVE_TYPE_LETTERS = {"OE": "OE", "MD": "MDM"}    # letters 5-6 of a course code: BTAL**OE**03IT3T
-BRANCH_NAMES = dict(BRANCHES)
+ELECTIVE_DEPARTMENTS = DEPARTMENTS[:-1] + [("ASH", "Applied Science & Humanities")]   # the S&H also offers electives
+
+# What the department pickers, the home page and the department list use (OE and MDM sit before first year).
+BRANCHES = DEPARTMENTS[:-1] + ELECTIVE_KINDS + DEPARTMENTS[-1:]
+# Every place a paper can be filed: the sections above plus one page per department inside OE and MDM.
+SUB_SECTIONS = [(f"{kind}-{dept}", f"{kname} - {dname}")
+                for kind, kname in ELECTIVE_KINDS for dept, dname in ELECTIVE_DEPARTMENTS]
+ALL_SECTIONS = BRANCHES + SUB_SECTIONS
+BRANCH_NAMES = dict(ALL_SECTIONS)
+
+
+def elective_kind_of_section(code) -> str | None:
+    """'OE' for 'OE-IT' (and for the OE page itself), 'MDM' for 'MDM-CSE', else None."""
+    head = str(code or "").split("-")[0]
+    return head if head in ELECTIVE_BRANCHES else None
+
+
+def elective_section(kind: str, dept: str) -> str:
+    return f"{kind}-{dept}"
 
 EXAMS = [("MSE1", "MSE 1"), ("MSE2", "MSE 2"), ("ESE", "ESE")]
 EXAM_LABEL = dict(EXAMS)
@@ -106,12 +126,21 @@ def branch_letters(code: str) -> str:
     return code[-4:-2]
 
 
-def elective_branch(code) -> str | None:
+def elective_kind(code) -> str | None:
     """'OE' or 'MDM' when the course code is an open elective / MDM subject of semester 3 or later."""
     if isinstance(code, str) and len(code) == 12 and code.startswith("BT") and code[-2].isdigit() \
             and int(code[-2]) >= 3:
         return ELECTIVE_TYPE_LETTERS.get(code[4:6])
     return None
+
+
+def elective_branch(code) -> str | None:
+    """The section a course code belongs to when it is an open elective / MDM subject: 'OE-IT', 'MDM-AIDS' ...
+    The offering department is read from the department letters of the code. None if it is not an
+    elective, or if the letters are not a known department."""
+    kind = elective_kind(code)
+    dept = BRANCH_BY_LETTERS.get(branch_letters(code)) if kind else None
+    return elective_section(kind, dept) if kind and dept else None
 
 
 def parse_exam(text) -> str | None:
@@ -183,7 +212,7 @@ _PREFIX = re.compile(
 def manual_code(branch: str, semester: int, name: str) -> str:
     """A stable code for a subject the catalog does not know, built from what the student typed."""
     slug = re.sub(r"[^A-Z0-9]", "", str(name).upper())[:24]
-    return f"MAN{branch}{semester}{slug}"
+    return f"MAN{re.sub('[^A-Z0-9]', '', branch)}{semester}{slug}"
 
 
 def clean_name(raw) -> str | None:
@@ -360,7 +389,7 @@ def analyze(meta, catalog=None) -> Analysis:
     # Department: the known-subject list first, then the first-year rule, then the code letters.
     code = a.subject_code
     entry = catalog.find(code) if catalog is not None else None
-    elective = elective_branch(code)
+    kind = elective_kind(code)
     allowed = set()
     if entry:
         if a.semester and a.semester != entry["semester"] and entry["semester"] not in (1, 2):
@@ -374,12 +403,15 @@ def analyze(meta, catalog=None) -> Analysis:
         allowed = set(entry["branches"])
     if code and not entry and len(code) == 12 and code[-2] in "12" and a.semester in (1, 2):
         a.semester = int(code[-2])   # first year: the code says which group; the printed semester may be the other one
-    if elective and not a.semester:
+    if kind and not a.semester:
         a.semester = int(code[-2])
     if a.semester in (1, 2):
         a.branch = "ASH"   # first year: the same subjects for every department
-    elif elective:
-        a.branch = elective   # open electives and MDM have their own sections, whichever department offers them
+    elif kind:
+        # open electives and MDM have their own sections, with a page per offering department
+        a.branch = elective_branch(code)
+        if not a.branch:
+            a.issues.append(f"The department letters '{branch_letters(code)}' in the course code are not known yet.")
     elif not entry and code:
         letters = branch_letters(code)
         a.branch = BRANCH_BY_LETTERS.get(letters)
@@ -390,7 +422,7 @@ def analyze(meta, catalog=None) -> Analysis:
 
     # Cross-check the "S.Y. B.Tech. (IT)" bracket when the paper has one.
     bracket = parse_branch_text(meta.get("branch_text"))
-    if bracket and a.branch and a.branch != "ASH" and a.branch not in ELECTIVE_BRANCHES \
+    if bracket and a.branch and a.branch != "ASH" and not elective_kind_of_section(a.branch) \
             and bracket != a.branch and bracket not in allowed:
         a.issues.append(f"The department printed on the paper ({bracket}) does not match its course code.")
 

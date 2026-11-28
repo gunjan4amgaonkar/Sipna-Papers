@@ -107,8 +107,9 @@ On the real site (when `DATABASE_URL` is set) an upload returns at once and the 
 real papers inside it replace the long entry.
 
 ## Open Electives (OE) and MDM sections
-Open-elective and MDM subjects are offered by every department and differ a lot, so they are not filed under a
-department. They have their own sections (`/dept/OE` and `/dept/MDM`), from semester 3 onwards. A paper goes there
-when its course code has the letters `OE` or `MD` in the 5th-6th place (for example `BTALOE03IT3T`), or when the
-student picks "Open Electives (OE)" / "Multidisciplinary Minor (MDM)" in the manual form (2nd to final year only).
-On every start, papers already stored under a department with such a code are moved into their section.
+Open-elective and MDM subjects differ a lot between departments, so they have their own sections. `/dept/OE` and
+`/dept/MDM` list the departments; each department page (`/dept/OE-IT`, `/dept/MDM-AIDS`, ...) shows semester 3 to 8
+with MSE 1 / MSE 2 / ESE papers. A paper goes there when its course code has `OE` or `MD` in the 5th-6th place (for
+example `BTALOE03IT3T`; the department comes from the letters before the semester digit), or when the student picks a
+"Subject type" in the manual form (2nd to final year only) together with the department that offers it. Papers
+filed earlier are moved into the right department section automatically at start-up; nothing is deleted.
