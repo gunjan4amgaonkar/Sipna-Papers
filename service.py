@@ -16,6 +16,8 @@ can never create a duplicate.
 """
 from __future__ import annotations
 
+import logging
+import time
 from dataclasses import dataclass
 
 import ai
@@ -82,9 +84,18 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None) 
 
     # ---- 4. AI reads the header (no database connection is held while waiting)
     meta, ai_note = None, None
+    a = None
+    t0 = time.time()
     if use_ai:
+        pages = norm.page_jpegs[:pdfutil.AI_MAX_PAGES]
         try:
-            meta = ai_extract(norm.page_jpegs[:pdfutil.AI_MAX_PAGES])
+            # Fast path: the header is on the first page, so send only that (one small image = quick answer).
+            meta = ai_extract(pages[:1])
+            a = rules.analyze(meta, catalog)
+            if len(pages) > 1 and (a.reject or not a.complete or a.issues):
+                # The header was not on page 1 (pages out of order?). Look at the other pages too.
+                meta = ai_extract(pages)
+                a = None
         except ai.AIUnavailable as exc:
             ai_note = f"AI reader unavailable: {exc}"
         except Exception as exc:  # never let an AI problem break an upload
@@ -92,7 +103,8 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None) 
     else:
         ai_note = "AI reader is off or today's AI limit was reached."
 
-    a = rules.analyze(meta, catalog)
+    a = a or rules.analyze(meta, catalog)
+    logging.getLogger("sipna").info("AI read took %.1fs (%s)", time.time() - t0, ai_note or "ok")
     if a.reject:
         return Outcome("rejected", "Paper not accepted", a.reject)
     # ---- 5/6/7. unclear -> reject, duplicates -> reject, otherwise publish
