@@ -365,6 +365,32 @@
     });
   }
 
+  // Shrink big photos in the browser (same size the server keeps), so they upload fast on mobile data.
+  var SHRINK_EDGE = 1700, SHRINK_OVER = 300 * 1024;
+  function shrink(file) {
+    return new Promise(function (resolve) {
+      if (!file || !CROPPABLE.test(file.type) || file.size <= SHRINK_OVER || !window.HTMLCanvasElement) return resolve(file);
+      var url = URL.createObjectURL(file), im = new Image();
+      im.onload = function () {
+        try {
+          var w = im.naturalWidth, h = im.naturalHeight, k = Math.min(1, SHRINK_EDGE / Math.max(w, h));
+          var c = document.createElement("canvas");
+          c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+          var ctx = c.getContext("2d");
+          ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(im, 0, 0, c.width, c.height);
+          c.toBlob(function (blob) {
+            URL.revokeObjectURL(url);
+            if (!blob || blob.size >= file.size) return resolve(file);
+            resolve(new File([blob], file.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg", lastModified: file.lastModified }));
+          }, "image/jpeg", 0.8);
+        } catch (e) { URL.revokeObjectURL(url); resolve(file); }
+      };
+      im.onerror = function () { URL.revokeObjectURL(url); resolve(file); };
+      im.src = url;
+    });
+  }
+
   function addPicked(picked) {
     var ready = [];
     picked.forEach(function (f, i) {
@@ -375,8 +401,10 @@
       }
     });
     cropDone = function () {
-      ready.forEach(function (f) { if (f && !held.some(function (h) { return sameFile(h, f); })) held.push(f); });
-      syncInput(); render();
+      Promise.all(ready.map(shrink)).then(function (done) {
+        done.forEach(function (f) { if (f && !held.some(function (h) { return sameFile(h, f); })) held.push(f); });
+        syncInput(); render();
+      });
     };
     nextCrop();
     if (!cropQueue.length && !cropping && cropDone) { var cb = cropDone; cropDone = null; cb(); }
