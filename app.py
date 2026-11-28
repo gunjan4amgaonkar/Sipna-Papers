@@ -156,7 +156,14 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.method == "GET":
             return render_template("upload.html")
         files = [(f.filename or "", f.read()) for f in request.files.getlist("files")]
-        outcome = service.process_upload(db, cfg, files, ip_hash())
+        try:
+            outcome = service.process_upload(db, cfg, files, ip_hash())
+        except Exception:
+            # Show the cause in the hosting logs (Render -> Logs) and give the student a calm message.
+            app.logger.exception("UPLOAD FAILED")
+            outcome = service.Outcome("rejected", "Please try again in a little while",
+                                      "Something went wrong while checking this paper. Nothing was saved. "
+                                      "Please upload it again in a minute.")
         return render_template("result.html", o=outcome)
 
     @app.get("/healthz")
@@ -269,6 +276,7 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     @app.errorhandler(500)
     def server_error(_e):
+        app.logger.exception("SERVER ERROR")
         return render_template("message.html", title="Something broke on our side",
                                text="Please try again in a minute. If it keeps happening, tell a club member."), 500
 
