@@ -173,6 +173,16 @@ def within_one_edit(a: str, b: str) -> bool:
     return short[i:] == long_[i + 1:]
 
 
+def is_sipna(text) -> bool:
+    """True if the college name printed on the paper is Sipna (tolerates one misread letter)."""
+    words = re.findall(r"[a-z]+", str(text or "").lower())
+    return any(w == "sipna" or within_one_edit(w, "sipna") for w in words)
+
+
+# Shown for ANY paper from another college. It deliberately does not say why.
+NOT_VALID = "This photograph is not valid."
+
+
 # --------------------------------------------------------------------------- analysis
 @dataclass
 class Analysis:
@@ -209,9 +219,16 @@ def analyze(meta, selected_branch: str, selected_exam: str) -> Analysis:
 
     if not _truthy(meta.get("is_question_paper")) or not _truthy(meta.get("header_visible", True)):
         a.reject = ("This does not look like a question paper, or its first page (with the "
-                    "college name, course code and exam name) is missing. Please upload the "
+                    "course code and exam name) is missing. Please upload the "
                     "full paper with a clear first page.")
         return a
+
+    # Hidden rule: the paper must carry this college's name. The reason is never shown.
+    if not is_sipna(meta.get("college_text")):
+        if _truthy(meta.get("legible", True)):
+            a.reject = NOT_VALID
+            return a
+        a.issues.append("The scan is too unclear to confirm the college.")
 
     header = " ".join(str(meta.get(k) or "") for k in ("exam_text", "term_text"))
     a.exam_type = parse_exam(meta.get("exam_text")) or parse_exam(header)

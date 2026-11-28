@@ -8,6 +8,7 @@ import rules  # noqa: E402
 
 def meta(**kw):
     base = dict(is_question_paper=True, header_visible=True, legible=True,
+                college_text="Sipna College of Engineering and Technology, Amravati.",
                 exam_text="MSE-II", term_text="SY-BTECH(SEM-III) MSE-II W-26 WINTER - 2026",
                 season="WINTER", year=2026, semester_text="SEM-III",
                 course_code="BTITPC07IT3T", course_name="Computer Architecture & Organization")
@@ -169,6 +170,31 @@ class KnownSubjects(unittest.TestCase):
 
     def test_new_far_away_code_is_fine(self):
         self.assertEqual(rules.check_against_known(self.a(code="BTITPC77IT3T", name="Cloud Computing"), self.known), [])
+
+
+class CollegeCheck(unittest.TestCase):
+    def test_sipna_is_accepted(self):
+        for text in ("Sipna College of Engineering and Technology, Amravati.", "SIPNA COET AMRAVATI",
+                     "Sipna's College", "Sipana College of Engineering"):
+            self.assertIsNone(rules.analyze(meta(college_text=text), "IT", "MSE2").reject, text)
+
+    def test_other_college_gets_generic_message(self):
+        for text in ("Indian Institute of Technology Bombay", "Prof Ram Meghe Institute, Amravati", "", None):
+            a = rules.analyze(meta(college_text=text), "IT", "MSE2")
+            self.assertEqual(a.reject, rules.NOT_VALID, text)
+
+    def test_message_does_not_name_the_reason(self):
+        self.assertNotIn("college", rules.NOT_VALID.lower())
+        self.assertNotIn("sipna", rules.NOT_VALID.lower())
+
+    def test_blurry_scan_goes_to_review_not_reject(self):
+        a = rules.analyze(meta(college_text=None, legible=False), "IT", "MSE2")
+        self.assertIsNone(a.reject)
+        self.assertTrue(a.issues)
+
+    def test_other_college_checked_before_exam_mismatch(self):
+        a = rules.analyze(meta(college_text="IIT Bombay", exam_text="MSE-I"), "IT", "MSE2")
+        self.assertEqual(a.reject, rules.NOT_VALID)
 
 
 if __name__ == "__main__":

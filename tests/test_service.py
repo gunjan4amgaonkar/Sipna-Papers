@@ -87,6 +87,13 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(o.kind, "rejected")
         self.assertEqual(counts(self.db), (18, 0))
 
+    def test_other_college_is_rejected_with_generic_message_and_not_stored(self):
+        o = upload(self.db, "IT", "MSE2", fake_ai(good_meta(code="BTITPC77IT3T", name="Cloud Computing",
+                                                           college_text="Indian Institute of Technology Bombay")))
+        self.assertEqual(o.kind, "rejected")
+        self.assertEqual(o.message, "This photograph is not valid.")
+        self.assertEqual(counts(self.db), (18, 0))
+
     def test_junk_file_is_rejected_without_calling_ai(self):
         ai_fn = fake_ai(good_meta())
         o = service.process_upload(self.db, Cfg(), [("x.pdf", b"not a pdf")], "IT", "MSE2", "ip", ai_extract=ai_fn)

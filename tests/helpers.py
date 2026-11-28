@@ -33,7 +33,8 @@ def make_pdf_bytes(pages=2):
 
 def good_meta(code="BTITPC07IT3T", name="Computer Architecture & Organization", exam="MSE-II",
               term="SY-BTECH(SEM-III) MSE-II W-26 WINTER - 2026", **kw):
-    m = dict(is_question_paper=True, header_visible=True, legible=True, exam_text=exam, term_text=term,
+    m = dict(is_question_paper=True, header_visible=True, legible=True,
+             college_text="Sipna College of Engineering and Technology, Amravati.", exam_text=exam, term_text=term,
              season="WINTER", year=2026, semester_text="SEM-III", course_code=code, course_name=name)
     m.update(kw)
     return m

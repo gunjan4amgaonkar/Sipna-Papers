@@ -27,6 +27,7 @@ Reply with ONLY a JSON object with exactly these keys:
   "is_question_paper": true or false,   // is this an exam question paper?
   "header_visible": true or false,      // is the header block (college name / course code / exam name) visible on at least one page?
   "legible": true or false,             // can you read the header clearly?
+  "college_text": string or null,       // the institute/college name printed at the very top, EXACTLY as printed, e.g. "Sipna College of Engineering and Technology, Amravati"
   "exam_text": string or null,          // the exam name EXACTLY as printed, e.g. "MSE-I", "MSE-II", "ESE", "End Semester Examination"
   "term_text": string or null,          // the line with the session EXACTLY as printed, e.g. "W-26 WINTER - 2026" or "ESE (W-2026)"
   "season": "WINTER" or "SUMMER" or null,
