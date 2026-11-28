@@ -16,8 +16,9 @@ import time
 import requests
 
 API = "https://generativelanguage.googleapis.com/v1beta"
-CALL_TIMEOUT = 45
-TOTAL_BUDGET = 80
+CALL_TIMEOUT = 25
+TOTAL_BUDGET = 40
+AI_EDGE = 1300            # the AI only needs to read the header, so smaller images are enough
 
 PROMPT = """You are reading a scanned or photographed university exam question paper from an Indian engineering college.
 The pages are given in the order uploaded; they may be out of order. The college name, course code and exam name are normally printed in the header of the first page.
@@ -130,13 +131,41 @@ def parse_reply(payload: dict) -> dict:
     return data
 
 
+def _small(jpeg: bytes) -> bytes:
+    """Shrink a page for the AI (faster upload to Google, faster answer). Falls back to the original."""
+    try:
+        import io
+        from PIL import Image
+        img = Image.open(io.BytesIO(jpeg))
+        if max(img.size) <= AI_EDGE:
+            return jpeg
+        k = AI_EDGE / max(img.size)
+        img = img.convert("RGB").resize((round(img.size[0] * k), round(img.size[1] * k)), Image.LANCZOS)
+        out = io.BytesIO()
+        img.save(out, "JPEG", quality=75)
+        return out.getvalue()
+    except Exception:
+        return jpeg
+
+
+def warm_up(api_key: str, configured_models: list[str] | None = None) -> None:
+    """Look up the model list once in the background so the first upload does not wait for it."""
+    def run():
+        try:
+            if api_key:
+                candidate_models(api_key, configured_models or [])
+        except Exception:
+            pass
+    threading.Thread(target=run, daemon=True).start()
+
+
 def extract(page_jpegs: list[bytes], api_key: str, configured_models: list[str] | None = None) -> dict:
     """Send the page images to Gemini and return the parsed JSON. Raises AIUnavailable."""
     if not api_key:
         raise AIUnavailable("GEMINI_API_KEY is not set.")
     parts = [{"text": PROMPT}]
     for jpeg in page_jpegs:
-        parts.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(jpeg).decode()}})
+        parts.append({"inline_data": {"mime_type": "image/jpeg", "data": base64.b64encode(_small(jpeg)).decode()}})
     body = {
         "contents": [{"role": "user", "parts": parts}],
         "generationConfig": {"temperature": 0, "responseMimeType": "application/json", "maxOutputTokens": 1024},
@@ -147,7 +176,10 @@ def extract(page_jpegs: list[bytes], api_key: str, configured_models: list[str] 
         if time.time() - started > TOTAL_BUDGET:
             break
         try:
-            r = requests.post(f"{API}/{model}:generateContent", json=body,
+            payload = body
+            if "gemini-2.5" in model and "pro" not in model:   # reading a header needs no long "thinking"
+                payload = {**body, "generationConfig": {**body["generationConfig"], "thinkingConfig": {"thinkingBudget": 0}}}
+            r = requests.post(f"{API}/{model}:generateContent", json=payload,
                               headers={"x-goog-api-key": api_key}, timeout=CALL_TIMEOUT)
         except requests.RequestException as exc:
             last_error = f"network problem ({type(exc).__name__})"

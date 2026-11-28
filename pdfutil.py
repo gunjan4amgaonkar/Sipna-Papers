@@ -18,7 +18,7 @@ MAX_PAGES = 12
 LONG_EDGE = 1700          # pixels of the longest side of every stored page
 JPEG_QUALITY = 72
 MAX_PIXELS = 80_000_000   # refuse absurdly large images (decompression bombs)
-AI_MAX_PAGES = 6          # pages shown to the AI reader
+AI_MAX_PAGES = 3          # pages shown to the AI reader
 
 Image.MAX_IMAGE_PIXELS = MAX_PIXELS
 
