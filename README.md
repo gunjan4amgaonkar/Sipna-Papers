@@ -92,3 +92,9 @@ third-year PDFs run (from the project folder):
 It adds to the existing file. Read the printed list, then commit the new `subject_catalog.json`.
 The letters before the last two characters of a course code (`BTITPC07`**`IT`**`3T`) name the
 department that offers the subject; `BRANCH_BY_LETTERS` in `rules.py` maps them.
+
+## One file with several papers
+A file of 2 or more pages may hold several papers (for example MSE 1, MSE 2 and ESE). The AI reads every
+page once and marks where each paper starts. The file is cut there and each paper is checked and filed on
+its own. A paper that is already in the app is skipped and the next one is checked. A paper that cannot be
+read is kept for a short time and the student gets an "Add details" button for it.

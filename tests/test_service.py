@@ -460,3 +460,88 @@ class FirstYearGroups(unittest.TestCase):
         self.assertEqual(rules.semester_label(2), "Physics Group")
         self.assertEqual(rules.semester_label(3), "Semester III")
         self.assertEqual((rules.semester_short(1), rules.semester_short(4)), ("Chemistry", "Sem 4"))
+
+
+class BundleUpload(unittest.TestCase):
+    """One PDF holding several papers: skip the ones already in the app, file the rest."""
+
+    def setUp(self):
+        self.db, self.path = temp_db(seed=False)
+        self.files = [("p%d.jpg" % i, make_photo(seed=i + 40)) for i in range(7)]   # 7 pages
+
+    def tearDown(self):
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            try:
+                os.unlink(self.path + suffix)
+            except OSError:
+                pass
+
+    def run_bundle(self, papers, files=None):
+        split = lambda jpegs: {"papers": papers}
+        return service.process_upload(self.db, Cfg(), files or self.files, "ipx",
+                                      ai_extract=fake_ai(good_meta()), ai_split=split)
+
+    def paper(self, start, exam, code="BTITPC07IT3T", name="Computer Architecture & Organization", **kw):
+        return {"start_page": start, **good_meta(code=code, name=name, exam=exam,
+                term=f"SY-BTECH(SEM-III) {exam} W-26 WINTER - 2026", **kw)}
+
+    def test_three_papers_in_one_file_are_filed_separately(self):
+        o = self.run_bundle([self.paper(1, "MSE-I"), self.paper(3, "MSE-II"), self.paper(5, "ESE")])
+        self.assertEqual(o.kind, "published", o.message)
+        with self.db.session() as c:
+            rows = c.run("SELECT exam_type, pages FROM papers WHERE subject_code = 'BTITPC07IT3T' ORDER BY exam_type")
+        self.assertEqual([(r["exam_type"], r["pages"]) for r in rows], [("ESE", 3), ("MSE1", 2), ("MSE2", 2)])
+        self.assertEqual([i["status"] for i in o.items], ["added"] * 3)
+
+    def test_a_paper_already_present_is_skipped_and_the_others_continue(self):
+        separate = [("s%d.jpg" % i, make_photo(seed=i + 120)) for i in range(2)]      # a different scan of MSE 2
+        first = self.run_bundle([self.paper(1, "MSE-II")], files=separate)           # filed on its own earlier
+        self.assertEqual(first.kind, "published", first.message)
+        before = counts(self.db)
+        o = self.run_bundle([self.paper(1, "MSE-I"), self.paper(3, "MSE-II"), self.paper(5, "ESE")])
+        self.assertEqual(counts(self.db), before + 2)        # MSE1 and ESE added, MSE2 skipped
+        self.assertEqual([i["status"] for i in o.items], ["added", "duplicate", "added"])
+
+    def test_a_paper_that_cannot_be_read_is_held_for_details_and_the_rest_still_file(self):
+        bad = self.paper(3, "MSE-II", code=None, name=None)
+        o = self.run_bundle([self.paper(1, "MSE-I"), bad, self.paper(5, "ESE")])
+        self.assertEqual([i["status"] for i in o.items], ["added", "needs_details", "added"])
+        link = o.items[1]["link"]
+        self.assertTrue(link.startswith("/upload/details/"))
+        with self.db.session() as c:
+            held = store.hold_get(c, link.rsplit("/", 1)[1])
+        self.assertEqual(held["pages"], 2)
+
+    def test_everything_already_present_says_so(self):
+        papers = [self.paper(1, "MSE-I"), self.paper(4, "ESE")]
+        self.run_bundle(papers)
+        o = self.run_bundle(papers, files=[("q%d.jpg" % i, make_photo(seed=i + 90)) for i in range(7)])
+        self.assertEqual(o.kind, "rejected")
+        self.assertEqual({i["status"] for i in o.items}, {"duplicate"})
+
+    def test_pages_before_the_first_header_and_other_colleges_are_skipped(self):
+        other = self.paper(5, "ESE", college_text="Some Other College")
+        o = self.run_bundle([self.paper(3, "MSE-I"), other])
+        self.assertEqual([i["status"] for i in o.items], ["skipped", "added", "skipped"])
+        with self.db.session() as c:
+            self.assertEqual(c.one("SELECT COUNT(*) AS n FROM papers")["n"], 1)
+            self.assertEqual(c.one("SELECT exam_type FROM papers")["exam_type"], "MSE1")
+
+    def test_one_paper_in_a_long_file_is_filed_whole(self):
+        o = self.run_bundle([self.paper(1, "MSE-II")])
+        self.assertEqual(o.kind, "published", o.message)
+        with self.db.session() as c:
+            self.assertEqual(c.one("SELECT pages FROM papers WHERE exam_type = 'MSE2'")["pages"], 7)
+
+    def test_ai_down_on_a_long_file_asks_the_student(self):
+        def down(_):
+            raise AIUnavailable("quota")
+        o = service.process_upload(self.db, Cfg(), self.files, "ipy", ai_extract=fake_ai(good_meta()), ai_split=down)
+        self.assertEqual(o.kind, "manual")
+
+    def test_even_a_two_page_file_is_split_when_it_holds_two_papers(self):
+        o = self.run_bundle([self.paper(1, "MSE-I"), self.paper(2, "MSE-II")], files=self.files[:2])
+        self.assertEqual([i["status"] for i in o.items], ["added", "added"])
+        with self.db.session() as c:
+            rows = c.run("SELECT exam_type, pages FROM papers ORDER BY exam_type")
+        self.assertEqual([(r["exam_type"], r["pages"]) for r in rows], [("MSE1", 1), ("MSE2", 1)])

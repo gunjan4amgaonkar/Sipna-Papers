@@ -4,6 +4,9 @@ Order of checks (cheapest first):
   1. abuse limits            -> too many uploads from one place
   2. file is a real PDF/photo -> becomes ONE small PDF
   3. same file already here? -> reject
+  3b. a file with several pages may hold several papers (MSE 1 + MSE 2 + ESE ...): the AI finds where
+                                each paper starts, the file is cut, and every paper goes through the
+                                same checks below on its own. Papers already in the app are skipped.
   4. AI reads the header     -> not a paper / not this college -> reject. The exam, department
                                 and semester are read from the paper, nobody chooses them.
   5. same paper already here (same course code + exam + season + year)? -> reject
@@ -36,6 +39,10 @@ class Outcome:
     link: str | None = None   # where the student can go next
     link_text: str | None = None
     token: str | None = None  # kind 'manual': the held file the student is describing
+    items: list | None = None  # a file with several papers: one line per paper {status, text, link, link_text}
+
+
+MULTI_MIN_PAGES = 2           # a one-page file is always one paper; any longer file may hold several
 
 
 def _dup_outcome(existing: dict) -> Outcome:
@@ -52,9 +59,101 @@ def _fields(a: rules.Analysis, pages: int) -> dict:
             "exam_year": a.exam_year, "pages": pages}
 
 
-def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None) -> Outcome:
-    """files = [(filename, bytes)]. `ai_extract` and `catalog` can be replaced in tests."""
+def _segments(found, n_pages: int):
+    """The AI's list of papers -> [(start, end, meta)] with 1-based inclusive pages, plus the leading
+    pages that belong to no paper. Only pages the AI marked as a paper start begin a segment."""
+    papers = found.get("papers") if isinstance(found, dict) else None
+    starts = {}
+    for p in papers if isinstance(papers, list) else []:
+        if not isinstance(p, dict):
+            continue
+        sp = p.get("start_page")
+        if isinstance(sp, str) and sp.strip().isdigit():
+            sp = int(sp.strip())
+        if isinstance(sp, int) and 1 <= sp <= n_pages and sp not in starts:
+            starts[sp] = p
+    order = sorted(starts)
+    out = []
+    for i, sp in enumerate(order):
+        end = (order[i + 1] - 1) if i + 1 < len(order) else n_pages
+        out.append((sp, end, starts[sp]))
+    return out, (order[0] - 1 if order else 0)
+
+
+def _pages_text(start: int, end: int) -> str:
+    return f"page {start}" if start == end else f"pages {start}-{end}"
+
+
+def process_bundle(db, norm, segments, leading: int, catalog, known) -> Outcome:
+    """One file, several papers. Each paper is checked and filed on its own; one that is already in
+    the app (or cannot be read) never stops the ones after it."""
+    items, added = [], 0
+    if leading:
+        items.append({"status": "skipped", "text": f"{_pages_text(1, leading).capitalize()} had no paper header and were skipped.",
+                      "link": None, "link_text": None})
+    for start, end, meta in segments:
+        where = _pages_text(start, end).capitalize()
+        a = rules.analyze(meta, catalog)
+        if a.reject:
+            items.append({"status": "skipped", "text": f"{where} were skipped: " + (a.reject if a.reject == rules.NOT_VALID
+                          else "this is not a question paper."), "link": None, "link_text": None})
+            continue
+        pdf, sha, count = pdfutil.sub_pdf(norm.page_jpegs, start, end)
+        if not a.complete or a.issues:
+            items.append(_hold_item(db, pdf, sha, count, where))
+            continue
+        label = f"{a.subject_name} - {rules.EXAM_LABEL[a.exam_type]} - {rules.SEASON_LABEL[a.season]} {a.exam_year}"
+        near_miss = False
+        existing = None
+        with db.session() as c:
+            existing = store.paper_by_hash(c, sha) or store.paper_by_key(c, a.subject_code, a.exam_type, a.season, a.exam_year)
+            if not existing:
+                near_miss = bool(rules.check_against_known(a, known, in_catalog=catalog.find(a.subject_code) is not None))
+        if existing:
+            items.append({"status": "duplicate", "text": f"Already in the app, skipped: {label}",
+                          "link": f"/subject/{existing['subject_code']}", "link_text": "Open"})
+            continue
+        if near_miss:
+            items.append(_hold_item(db, pdf, sha, count, where))
+            continue
+        try:
+            with db.session() as c:
+                store.insert_paper(c, _fields(a, count), pdf, sha)
+        except IntegrityViolation:     # someone uploaded the same paper at the same moment
+            items.append({"status": "duplicate", "text": f"Already in the app, skipped: {label}",
+                          "link": f"/subject/{a.subject_code}", "link_text": "Open"})
+            continue
+        added += 1
+        items.append({"status": "added", "text": f"Added: {label} ({where.lower()})",
+                      "link": f"/subject/{a.subject_code}", "link_text": "Open"})
+    waiting = sum(1 for i in items if i["status"] == "needs_details")
+    n = len(segments)
+    if added:
+        title = "Papers added - thank you!"
+        message = f"Found {n} paper{'s' if n != 1 else ''} in your file. {added} added"
+        message += f"; {waiting} need{'s' if waiting == 1 else ''} your help." if waiting else "."
+        kind = "published"
+    elif waiting:
+        title, kind = "Almost there", "published"
+        message = f"Found {n} paper{'s' if n != 1 else ''} in your file, but some could not be read clearly. Please describe them below."
+    else:
+        title, kind = "Already in the app", "rejected"
+        message = "Nothing new here: every paper in this file is already available (or was skipped)."
+    return Outcome(kind, title, message, "/", "Back to browse", items=items)
+
+
+def _hold_item(db, pdf: bytes, sha: str, pages: int, where: str) -> dict:
+    token = secrets.token_urlsafe(24)
+    with db.session() as c:
+        store.hold_put(c, token, pdf, sha, pages)
+    return {"status": "needs_details", "text": f"{where} could not be read clearly.",
+            "link": f"/upload/details/{token}", "link_text": "Add details"}
+
+
+def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, ai_split=None) -> Outcome:
+    """files = [(filename, bytes)]. `ai_extract`, `ai_split` and `catalog` can be replaced in tests."""
     ai_extract = ai_extract or (lambda jpegs: ai.extract(jpegs, cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS))
+    ai_split = ai_split or (lambda jpegs: ai.extract_many(jpegs, cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS))
     catalog = catalog if catalog is not None else catalog_module.load()
 
     # ---- 1. abuse limits (a short database visit)
@@ -87,7 +186,22 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None) 
     meta, ai_note = None, None
     a = None
     t0 = time.time()
-    if use_ai:
+    if use_ai and norm.pages >= MULTI_MIN_PAGES:
+        # A long file may hold several papers. One look at every page finds where each one starts.
+        try:
+            segments, leading = _segments(ai_split(norm.page_jpegs), norm.pages)
+            logging.getLogger("sipna").info("AI split %d pages into %d paper(s) in %.1fs",
+                                            norm.pages, len(segments), time.time() - t0)
+            if len(segments) > 1:
+                return process_bundle(db, norm, segments, leading, catalog, known)
+            if segments:
+                meta = segments[0][2]
+                a = rules.analyze(meta, catalog)
+        except ai.AIUnavailable as exc:
+            ai_note = f"AI reader unavailable: {exc}"
+        except Exception as exc:  # never let an AI problem break an upload
+            ai_note = f"AI reader failed: {type(exc).__name__}"
+    elif use_ai:
         pages = norm.page_jpegs[:pdfutil.AI_MAX_PAGES]
         try:
             # Fast path: the header is on the first page, so send only that (one small image = quick answer).
