@@ -12,7 +12,6 @@ from flask import (Flask, Response, abort, flash, g, redirect, render_template, 
                    url_for)
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-import ai
 import rules
 import service
 import store
@@ -49,8 +48,6 @@ def create_app(overrides: dict | None = None) -> Flask:
     if cfg.SEED_ON_START:
         seed_if_needed(db)
     app.extensions["db"] = db
-    if cfg.GEMINI_API_KEY and cfg.DATABASE_URL:   # production only
-        ai.warm_up(cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS)
 
     # ------------------------------------------------------------------ helpers
     def ip_hash() -> str:
@@ -87,7 +84,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         resp.headers["X-Frame-Options"] = "DENY"
         if resp.mimetype == "text/html":
             resp.headers["Content-Security-Policy"] = (
-                "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; "
+                "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
                 "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
             resp.headers["Cache-Control"] = "no-store" if request.path.startswith("/admin") else "no-cache"
         return resp
