@@ -60,24 +60,41 @@ def _fields(a: rules.Analysis, pages: int) -> dict:
 
 
 def _segments(found, n_pages: int):
-    """The AI's list of papers -> [(start, end, meta)] with 1-based inclusive pages, plus the leading
-    pages that belong to no paper. Only pages the AI marked as a paper start begin a segment."""
-    papers = found.get("papers") if isinstance(found, dict) else None
+    """The AI's answer -> ([(start, end, meta)], leading) with 1-based inclusive pages. `leading` is how
+    many pages come before the first paper. A segment begins only on a page the AI marked as a paper start.
+    Accepts {"pages": [{page, starts_paper, ...}]} (one entry per page) or {"papers": [{start_page, ...}]}."""
     starts = {}
-    for p in papers if isinstance(papers, list) else []:
-        if not isinstance(p, dict):
-            continue
-        sp = p.get("start_page")
-        if isinstance(sp, str) and sp.strip().isdigit():
-            sp = int(sp.strip())
-        if isinstance(sp, int) and 1 <= sp <= n_pages and sp not in starts:
-            starts[sp] = p
+    if isinstance(found, dict):
+        for p in found.get("pages") if isinstance(found.get("pages"), list) else []:
+            if isinstance(p, dict) and _truthy(p.get("starts_paper")):
+                n = _as_int(p.get("page"))
+                if n and 1 <= n <= n_pages and n not in starts:
+                    starts[n] = p
+        for p in found.get("papers") if isinstance(found.get("papers"), list) else []:
+            if isinstance(p, dict):
+                n = _as_int(p.get("start_page"))
+                if n and 1 <= n <= n_pages and n not in starts:
+                    starts[n] = p
     order = sorted(starts)
     out = []
     for i, sp in enumerate(order):
         end = (order[i + 1] - 1) if i + 1 < len(order) else n_pages
         out.append((sp, end, starts[sp]))
     return out, (order[0] - 1 if order else 0)
+
+
+def _as_int(v):
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, int):
+        return v
+    if isinstance(v, str) and v.strip().isdigit():
+        return int(v.strip())
+    return None
+
+
+def _truthy(v) -> bool:
+    return v is True or (isinstance(v, str) and v.strip().lower() in ("true", "yes", "1"))
 
 
 def _pages_text(start: int, end: int) -> str:
@@ -190,8 +207,9 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, 
         # A long file may hold several papers. One look at every page finds where each one starts.
         try:
             segments, leading = _segments(ai_split(norm.page_jpegs), norm.pages)
-            logging.getLogger("sipna").info("AI split %d pages into %d paper(s) in %.1fs",
-                                            norm.pages, len(segments), time.time() - t0)
+            logging.getLogger("sipna").info(
+                "AI split %d pages into %d paper(s) starting at pages %s in %.1fs", norm.pages, len(segments),
+                [sg[0] for sg in segments], time.time() - t0)
             if len(segments) > 1:
                 return process_bundle(db, norm, segments, leading, catalog, known)
             if segments:
