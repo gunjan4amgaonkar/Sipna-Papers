@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import os
 import re
 import secrets
@@ -68,6 +69,14 @@ def create_app(overrides: dict | None = None) -> Flask:
         TEMPLATES_AUTO_RELOAD=cfg.DEBUG,
     )
     app.extensions["cfg"] = cfg
+    # Our own messages (how the AI read a paper, how many papers it found) must show up in Render -> Logs.
+    log = logging.getLogger("sipna")
+    if not log.handlers:
+        handler = logging.StreamHandler(sys.stdout)
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+        log.addHandler(handler)
+        log.setLevel(logging.INFO)
+        log.propagate = False
     db = Database(cfg.DATABASE_URL, cfg.SQLITE_PATH)
     db.init_schema()
     if cfg.SEED_ON_START:
@@ -244,7 +253,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-11-29-final"}
+        return {"ok": True, "version": "2026-11-29-final2"}
 
     @app.get("/sw.js")
     def service_worker():
