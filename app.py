@@ -84,7 +84,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         resp.headers["X-Frame-Options"] = "DENY"
         if resp.mimetype == "text/html":
             resp.headers["Content-Security-Policy"] = (
-                "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+                "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; "
                 "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
             resp.headers["Cache-Control"] = "no-store" if request.path.startswith("/admin") else "no-cache"
         return resp
