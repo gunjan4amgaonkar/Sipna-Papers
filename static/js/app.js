@@ -257,14 +257,14 @@
     if (total > MAX_TOTAL) problems.push("These files total " + mb(total) + ". The limit is 40 MB, so remove some or choose smaller photos.");
     warning.hidden = problems.length === 0;
     warning.textContent = problems.join(" ");
-    button.disabled = problems.length > 0;
+    button.disabled = problems.length > 0 || preparing > 0;
+    button.textContent = preparing > 0 ? "Preparing your photo…" : "Upload paper";
     meter.hidden = held.length === 0;
     meter.classList.toggle("over", total > MAX_TOTAL);
     meterFill.style.width = Math.min(100, Math.round((total / MAX_TOTAL) * 100)) + "%";
     var title = zone && zone.querySelector(".dz-title");
-    if (title) title.textContent = held.length ? "Add more pages" : "Tap to add the paper";
-    var needFiles = held.length === 0;
-    input.required = needFiles;
+    if (title) title.textContent = preparing > 0 ? "Preparing your photo…" : (held.length ? "Add more pages" : "Tap to add the paper");
+    input.required = held.length === 0 && preparing === 0;
   }
 
   // ---------------------------------------------------------------- auto-crop and shrink each photo
@@ -336,22 +336,23 @@
     }).catch(function () { return file; });
   }
 
+  var preparing = 0;
   function addPicked(picked) {
-    var shown = title0();
-    Promise.all(picked.map(prepare)).then(function (done) {
-      done.forEach(function (f) { if (f && !held.some(function (h) { return sameFile(h, f); })) held.push(f); });
+    preparing += 1;
+    render();
+    var done = function (files) {
+      files.forEach(function (f) { if (f && !held.some(function (h) { return sameFile(h, f); })) held.push(f); });
+      preparing -= 1;
       syncInput(); render();
-      restoreTitle(shown);
-    });
+    };
+    // Whatever goes wrong while preparing, the original photos are still added.
+    Promise.all(picked.map(prepare)).then(done, function () { done(picked); });
   }
-  function title0() { var t = zone && zone.querySelector(".dz-title"); var old = t ? t.textContent : ""; if (t) t.textContent = "Preparing your photo…"; return old; }
-  function restoreTitle() { render(); }
 
   input.addEventListener("change", function () {
     var picked = Array.prototype.slice.call(input.files || []);
     if (canSet) {
       addPicked(picked);
-      syncInput();   // keep the files already added while the new ones are prepared
     } else {
       held = picked;
       render();
