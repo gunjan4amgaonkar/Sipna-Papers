@@ -194,8 +194,13 @@ class KnownSubjects(unittest.TestCase):
     def test_known_code_with_other_name_is_flagged(self):
         self.assertTrue(rules.check_against_known(self.a(name="Thermodynamics"), self.known))
 
-    def test_code_one_character_off_is_flagged(self):
-        self.assertTrue(rules.check_against_known(self.a(code="BTITPC08IT3T", name="Whatever"), self.known))
+    def test_code_one_character_off_with_a_similar_name_is_flagged(self):
+        a = self.a(code="BTITPC08IT3T", name="Data Structures & Algorithms")
+        self.assertTrue(rules.check_against_known(a, self.known))
+        self.assertEqual(rules.check_against_known(a, self.known, in_catalog=True), [])   # catalog codes are exact
+
+    def test_code_one_character_off_with_a_different_name_is_a_different_subject(self):
+        self.assertEqual(rules.check_against_known(self.a(code="BTITPC08IT3T", name="Whatever"), self.known), [])
 
     def test_new_far_away_code_is_fine(self):
         self.assertEqual(rules.check_against_known(self.a(code="BTITPC77IT3T", name="Cloud Computing"), self.known), [])
@@ -216,7 +221,7 @@ class CollegeCheck(unittest.TestCase):
         self.assertNotIn("college", rules.NOT_VALID.lower())
         self.assertNotIn("sipna", rules.NOT_VALID.lower())
 
-    def test_blurry_scan_goes_to_review_not_reject(self):
+    def test_blurry_scan_is_not_rejected_as_a_wrong_college(self):
         a = rules.analyze(meta(college_text=None, legible=False))
         self.assertIsNone(a.reject)
         self.assertTrue(a.issues)

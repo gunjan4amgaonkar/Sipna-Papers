@@ -16,7 +16,7 @@ def upload(db, ai_fn, photo=None, cfg=None, ip="ip1"):
 
 def counts(db):
     with db.session() as c:
-        return store.total_papers(c), store.pending_count(c)
+        return store.total_papers(c)
 
 
 class Pipeline(unittest.TestCase):
@@ -32,13 +32,13 @@ class Pipeline(unittest.TestCase):
 
     # ---- the scenarios from the brief
     def test_seed_loaded_18_papers(self):
-        self.assertEqual(counts(self.db), (18, 0))
+        self.assertEqual(counts(self.db), 18)
 
     def test_new_paper_is_published_and_visible(self):
         ai_fn = fake_ai(good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory", exam="ESE (W-2026)", term="ESE (W-2026)"))
         o = upload(self.db, ai_fn)
         self.assertEqual(o.kind, "published", o.message)
-        self.assertEqual(counts(self.db), (19, 0))
+        self.assertEqual(counts(self.db), 19)
         with self.db.session() as c:
             p = store.paper_by_key(c, "BTITPC02IT3T", "ESE", "WINTER", 2026)
             self.assertIsNotNone(p)
@@ -53,7 +53,7 @@ class Pipeline(unittest.TestCase):
         with self.db.session() as c:
             p = store.paper_by_key(c, "BTITPC02IT3T", "MSE1", "WINTER", 2026)
         self.assertIsNotNone(p)
-        self.assertEqual(counts(self.db), (19, 0))
+        self.assertEqual(counts(self.db), 19)
 
     def test_same_paper_again_is_rejected_with_a_link(self):
         # CAO MSE-II W2026 already exists (seeded). A different photo of it must be caught by the key.
@@ -62,13 +62,13 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(o.kind, "rejected")
         self.assertIn("already", o.message.lower())
         self.assertEqual(o.link, "/subject/BTITPC07IT3T")
-        self.assertEqual(counts(self.db), (18, 0))
+        self.assertEqual(counts(self.db), 18)
 
     def test_misread_code_that_is_a_duplicate_with_ocr_noise_is_still_caught(self):
         ai_fn = fake_ai(good_meta(code="BTITPCO7IT3T"))  # letter O instead of zero
         o = upload(self.db, ai_fn, photo=make_photo(seed=55))
         self.assertEqual(o.kind, "rejected")
-        self.assertEqual(counts(self.db), (18, 0))
+        self.assertEqual(counts(self.db), 18)
 
     def test_identical_file_twice_second_is_rejected_before_ai(self):
         meta = good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory", exam="ESE (W-2026)", term="ESE (W-2026)")
@@ -103,28 +103,28 @@ class Pipeline(unittest.TestCase):
         # the same paper, photographed by an IT student whose header carries the IT code
         again = upload(self.db, fake_ai(good_meta(code="BTITES03IT1T", **base)), photo=make_photo(seed=72))
         self.assertEqual(again.kind, "rejected")
-        self.assertEqual(counts(self.db), (19, 0))
+        self.assertEqual(counts(self.db), 19)
         with self.db.session() as c:
             self.assertEqual([r["subject_code"] for r in store.branch_papers(c, "ASH")], ["BTCSES03CS1T"])
 
-    def test_department_bracket_that_disagrees_with_the_code_goes_to_review(self):
+    def test_department_bracket_that_disagrees_with_the_code_is_not_filed(self):
         ai_fn = fake_ai(good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory", exam="MSE-I",
                                   term="SY-BTECH(SEM-III) MSE-I W-26 WINTER - 2026", branch_text="CE"))
         o = upload(self.db, ai_fn)
-        self.assertEqual(o.kind, "pending")
-        self.assertEqual(counts(self.db), (18, 1))
+        self.assertEqual(o.kind, "rejected")
+        self.assertEqual(counts(self.db), 18)
 
     def test_not_a_paper_is_rejected(self):
         o = upload(self.db, fake_ai({"is_question_paper": False}))
         self.assertEqual(o.kind, "rejected")
-        self.assertEqual(counts(self.db), (18, 0))
+        self.assertEqual(counts(self.db), 18)
 
     def test_other_college_is_rejected_with_generic_message_and_not_stored(self):
         o = upload(self.db, fake_ai(good_meta(code="BTITPC77IT3T", name="Cloud Computing",
                                                            college_text="Indian Institute of Technology Bombay")))
         self.assertEqual(o.kind, "rejected")
         self.assertEqual(o.message, "This photograph is not valid.")
-        self.assertEqual(counts(self.db), (18, 0))
+        self.assertEqual(counts(self.db), 18)
 
     def test_junk_file_is_rejected_without_calling_ai(self):
         ai_fn = fake_ai(good_meta())
@@ -132,47 +132,65 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(o.kind, "rejected")
         self.assertEqual(ai_fn.calls, [])
 
-    # ---- when the AI cannot help, nothing breaks
-    def test_ai_down_goes_to_review_queue(self):
-        o = upload(self.db, fake_ai(error=AIUnavailable("quota")))
-        self.assertEqual(o.kind, "pending")
-        self.assertEqual(counts(self.db), (18, 1))
+    # ---- when the AI cannot help, nothing is published unchecked and nothing breaks
+    def _assert_try_later(self, o):
+        self.assertEqual(o.kind, "rejected")
+        self.assertEqual(o.title, "Please try again in a little while")
+        self.assertEqual(counts(self.db), 18)
 
-    def test_unexpected_ai_crash_goes_to_review_queue(self):
-        o = upload(self.db, fake_ai(error=RuntimeError("boom")))
-        self.assertEqual(o.kind, "pending")
+    def test_ai_down_asks_to_try_again_later(self):
+        self._assert_try_later(upload(self.db, fake_ai(error=AIUnavailable("quota"))))
 
-    def test_no_api_key_goes_to_review_queue(self):
-        o = upload(self.db, fake_ai(good_meta()), cfg=Cfg(GEMINI_API_KEY=""))
-        self.assertEqual(o.kind, "pending")
+    def test_unexpected_ai_crash_asks_to_try_again_later(self):
+        self._assert_try_later(upload(self.db, fake_ai(error=RuntimeError("boom"))))
 
-    def test_daily_ai_limit_goes_to_review_queue(self):
-        o = upload(self.db, fake_ai(good_meta()), cfg=Cfg(AI_CALLS_PER_DAY=0))
-        self.assertEqual(o.kind, "pending")
+    def test_no_api_key_asks_to_try_again_later(self):
+        self._assert_try_later(upload(self.db, fake_ai(good_meta(code="BTITPC41IT4T", name="Operating Systems")),
+                                      cfg=Cfg(GEMINI_API_KEY="")))
+
+    def test_daily_ai_limit_asks_to_try_again_later(self):
+        self._assert_try_later(upload(self.db, fake_ai(good_meta(code="BTITPC41IT4T", name="Operating Systems")),
+                                      cfg=Cfg(AI_CALLS_PER_DAY=0)))
 
     def test_ai_returns_garbage(self):
         for bad in ("text", [], 5):
             o = upload(self.db, fake_ai(bad), photo=make_photo(seed=hash(str(bad)) % 100))
-            self.assertEqual(o.kind, "pending", bad)
+            self.assertEqual(o.kind, "rejected", bad)
+            self.assertEqual(counts(self.db), 18)
 
-    def test_pending_exact_duplicate_is_not_queued_twice(self):
-        photo = make_photo(seed=31)
-        self.assertEqual(upload(self.db, fake_ai(error=AIUnavailable("x")), photo=photo).kind, "pending")
-        o = upload(self.db, fake_ai(error=AIUnavailable("x")), photo=photo)
-        self.assertEqual(o.title, "Already received")
-        self.assertEqual(counts(self.db), (18, 1))
+    def test_unreadable_course_code_asks_for_a_clearer_photo(self):
+        o = upload(self.db, fake_ai(good_meta(code=None)), photo=make_photo(seed=33))
+        self.assertEqual(o.kind, "rejected")
+        self.assertEqual(o.title, "We could not read this paper clearly")
+        self.assertEqual(counts(self.db), 18)
 
-    # ---- suspicious readings are reviewed, never guessed
-    def test_code_one_character_off_a_known_one_goes_to_review(self):
-        ai_fn = fake_ai(good_meta(code="BTITPC08IT3T", name="Something New", exam="ESE", term="ESE (W-2026)"))
+    # ---- suspicious readings are never guessed
+    def test_code_one_character_off_with_a_similar_name_is_treated_as_a_misread(self):
+        # not in the catalog, one digit away from the stored Data Structures & Algorithm
+        ai_fn = fake_ai(good_meta(code="BTITPC08IT3T", name="Data Structures & Algorithms", exam="ESE", term="ESE (W-2026)"))
         o = upload(self.db, ai_fn, photo=make_photo(seed=61))
-        self.assertEqual(o.kind, "pending")
+        self.assertEqual(o.kind, "rejected")
+        self.assertEqual(counts(self.db), 18)
 
-    def test_known_code_with_a_different_name_goes_to_review(self):
+    def test_neighbouring_real_subjects_with_different_names_are_fine(self):
+        ai_fn = fake_ai(good_meta(code="BTITPC08IT3T", name="Something Quite Different", exam="ESE", term="ESE (W-2026)"))
+        o = upload(self.db, ai_fn, photo=make_photo(seed=61))
+        self.assertEqual(o.kind, "published", o.message)
+
+    def test_known_code_with_a_different_name_is_not_filed(self):
         ai_fn = fake_ai(good_meta(code="BTITPC02IT3T", name="Quantum Basket Weaving", exam="ESE", term="ESE (W-2026)"))
         # BTITPC02IT3T has MSE2 only, so ESE is new; but the name must still match the stored one
         o = upload(self.db, ai_fn, photo=make_photo(seed=62))
-        self.assertEqual(o.kind, "pending")
+        self.assertEqual(o.kind, "rejected")
+        self.assertEqual(counts(self.db), 18)
+
+    def test_catalog_subjects_one_digit_apart_never_block_each_other(self):
+        # Programming with Python (21) is one digit away from Fundamentals of AI (11), already stored
+        ai_fn = fake_ai(good_meta(code="BTALMD21AD3T", name="Programming with Python", exam="ESE (W-2026)",
+                                  term="ESE (W-2026)", branch_text="AD"))
+        o = upload(self.db, ai_fn, photo=make_photo(seed=64))
+        self.assertEqual(o.kind, "published", o.message)
+        self.assertIn("Artificial Intelligence & Data Science", o.message)
 
     def test_completely_new_subject_is_published(self):
         ai_fn = fake_ai(good_meta(code="BTITPC41IT4T", name="Operating Systems", exam="MSE-I",
@@ -236,7 +254,7 @@ class Pipeline(unittest.TestCase):
             with self.assertRaises(IntegrityViolation):
                 with self.db.session() as c:
                     store.insert_paper(c, bad, b"%PDF-x", "h-" + str(bad["exam_year"]))
-        self.assertEqual(counts(self.db), (18, 0))
+        self.assertEqual(counts(self.db), 18)
 
     def test_failed_transaction_leaves_no_half_written_paper(self):
         with self.db.session() as c:
@@ -262,7 +280,7 @@ class Pipeline(unittest.TestCase):
         with self.db.session() as c:
             store.delete_paper(c, store.latest_papers(c, 1)[0]["id"])
         self.assertEqual(seed_if_needed(self.db, log=lambda *_: None), 0)  # does not resurrect deleted papers
-        self.assertEqual(counts(self.db), (17, 0))
+        self.assertEqual(counts(self.db), 17)
 
 
 class AdminForm(unittest.TestCase):

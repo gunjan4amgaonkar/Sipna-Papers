@@ -18,7 +18,7 @@ python app.py
 ```
 
 Open http://127.0.0.1:5000. This uses a local file database, so nothing online is touched.
-Without a Gemini key every upload goes to the team check queue (that is expected).
+Without a Gemini key uploads are refused with "please try again in a little while" (that is expected).
 
 Run the tests any time: `pip install -r requirements-dev.txt` then `python -m pytest tests -q`.
 
@@ -56,8 +56,8 @@ Create a free monitor at uptimerobot.com that opens `https://YOUR-APP.onrender.c
 
 ## 5. Running it day to day
 
-* Team area: `/admin`. Uploads the app is not sure about wait there: **Approve** (fix the details if
-  needed) or **Reject**. You can also edit or delete any published paper.
+* Team area: `/admin` (there is no link to it in the app; type the address). There is no review queue:
+  every upload is either filed automatically or refused. Use it only to edit or delete a published paper.
 * Share the link in the college groups. Install it on a phone: browser menu > "Add to Home screen".
 
 ## How uploads are checked
@@ -75,9 +75,10 @@ from the paper itself.
    (semester 1 or 2 goes to Applied Science & Humanities), then the course-code letters.
 6. Same course code + exam + season + year already in the app: rejected with a link to it. The
    database itself also enforces this, so two simultaneous uploads can never both be saved.
-7. Anything unclear (AI down, unreadable code, code one character away from a known one, unknown
-   department letters, a department bracket that disagrees with the code): goes to the team queue.
-   The app never guesses.
+7. Anything unclear (AI down or out of free quota, unreadable code, a code that looks like a misread of
+   a stored subject, unknown department letters, a department bracket that disagrees with the code):
+   the student is asked to upload a clearer photo or to try again later, and nothing is saved.
+   The app never guesses and never publishes an unchecked paper.
 
 ## Adding the known subjects of more years
 

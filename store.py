@@ -127,44 +127,6 @@ def delete_paper(c, paper_id: int) -> None:
     c.run("DELETE FROM papers WHERE id = ?", (paper_id,))
 
 
-# ----------------------------------------------------------------------------- review queue
-def insert_pending(c, branch: str, exam: str, meta_json: str, reason: str, pages: int, file_hash: str, pdf: bytes) -> int:
-    row = c.one("INSERT INTO pending (branch, exam_type, meta_json, reason, pages, file_hash, data, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
-                (branch, exam, meta_json, reason, pages, file_hash, pdf, now()))
-    return row["id"]
-
-
-def pending_by_hash(c, file_hash: str) -> dict | None:
-    return c.one("SELECT id FROM pending WHERE file_hash = ?", (file_hash,))
-
-
-def list_pending(c) -> list[dict]:
-    return c.run("SELECT id, branch, exam_type, meta_json, reason, pages, created_at FROM pending ORDER BY id")
-
-
-def get_pending(c, pending_id: int) -> dict | None:
-    return c.one("SELECT id, branch, exam_type, meta_json, reason, pages, file_hash, created_at FROM pending WHERE id = ?",
-                 (pending_id,))
-
-
-def pending_file(c, pending_id: int) -> bytes | None:
-    row = c.one("SELECT data FROM pending WHERE id = ?", (pending_id,))
-    return bytes(row["data"]) if row else None
-
-
-def pending_data_and_hash(c, pending_id: int) -> dict | None:
-    return c.one("SELECT data, file_hash, pages FROM pending WHERE id = ?", (pending_id,))
-
-
-def delete_pending(c, pending_id: int) -> None:
-    c.run("DELETE FROM pending WHERE id = ?", (pending_id,))
-
-
-def pending_count(c) -> int:
-    return c.one("SELECT COUNT(*) AS n FROM pending")["n"]
-
-
 # ----------------------------------------------------------------------------- abuse limits
 def log_event(c, ip_hash: str, kind: str) -> None:
     c.run("INSERT INTO upload_log (ip_hash, kind, ts) VALUES (?, ?, ?)", (ip_hash, kind, now()))

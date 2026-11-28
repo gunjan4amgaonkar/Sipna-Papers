@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-import json
 import os
 import re
 import secrets
@@ -216,57 +215,8 @@ def create_app(overrides: dict | None = None) -> Flask:
         admin_required()
         q = (request.args.get("q") or "").strip()[:80]
         with db.session() as c:
-            pending = store.list_pending(c)
             rows = store.search_papers(c, q, 300) if q else store.latest_papers(c, 60)
-        for p in pending:
-            try:
-                p["meta"] = json.loads(p["meta_json"] or "{}")
-            except ValueError:
-                p["meta"] = {}
-            p["fields"] = (p["meta"].get("fields") or {})
-        return render_template("admin.html", pending=pending, papers=rows, q=q)
-
-    @app.get("/admin/pending/<int:pid>/file")
-    def admin_pending_file(pid):
-        admin_required()
-        with db.session() as c:
-            data = store.pending_file(c, pid)
-        if data is None:
-            abort(404)
-        return Response(data, mimetype="application/pdf", headers={"Content-Disposition": "inline"})
-
-    @app.post("/admin/pending/<int:pid>/approve")
-    def admin_approve(pid):
-        admin_required()
-        check_csrf()
-        fields, error = service.validate_fields(request.form)
-        if error:
-            flash(error, "error")
-            return redirect(url_for("admin"))
-        try:
-            with db.session() as c:
-                row = store.pending_data_and_hash(c, pid)
-                if not row:
-                    flash("That upload was already handled.", "error")
-                    return redirect(url_for("admin"))
-                f = dict(fields, pages=row["pages"])
-                store.insert_paper(c, f, bytes(row["data"]), row["file_hash"])
-                store.delete_pending(c, pid)
-        except IntegrityViolation:
-            flash("A paper with the same course code, exam, season and year (or the same file) already exists. "
-                  "Reject this upload instead.", "error")
-            return redirect(url_for("admin"))
-        flash(f"Approved: {fields['subject_name']} ({rules.EXAM_LABEL[fields['exam_type']]}).", "ok")
-        return redirect(url_for("admin"))
-
-    @app.post("/admin/pending/<int:pid>/reject")
-    def admin_reject(pid):
-        admin_required()
-        check_csrf()
-        with db.session() as c:
-            store.delete_pending(c, pid)
-        flash("Upload rejected and removed.", "ok")
-        return redirect(url_for("admin"))
+        return render_template("admin.html", papers=rows, q=q)
 
     @app.route("/admin/paper/<int:pid>/edit", methods=["GET", "POST"])
     def admin_edit(pid):

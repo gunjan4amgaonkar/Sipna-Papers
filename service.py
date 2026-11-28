@@ -7,14 +7,15 @@ Order of checks (cheapest first):
   4. AI reads the header     -> not a paper / not this college -> reject. The exam, department
                                 and semester are read from the paper, nobody chooses them.
   5. same paper already here (same course code + exam + season + year)? -> reject
-  6. anything unclear or suspicious -> review queue (never a guess)
+  6. anything unclear (unreadable, AI unavailable, looks like a misread code) -> reject with a
+     friendly "upload a clearer photo / try again later". Nothing unchecked is ever published
+     and there is no manual review queue.
   7. otherwise publish
 The database's UNIQUE constraints are the final guard, so two uploads at the same moment
 can never create a duplicate.
 """
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 
 import ai
@@ -27,7 +28,7 @@ from db import IntegrityViolation
 
 @dataclass
 class Outcome:
-    kind: str                 # 'published' | 'pending' | 'rejected'
+    kind: str                 # 'published' | 'rejected'
     title: str
     message: str
     link: str | None = None   # where the student can go next
@@ -73,9 +74,6 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None) 
         same = store.paper_by_hash(c, norm.sha256)
         if same:
             return _dup_outcome(same)
-        if store.pending_by_hash(c, norm.sha256):
-            return Outcome("pending", "Already received",
-                           "This exact file was already uploaded and is waiting for a quick check. Thank you!")
         known = store.known_subjects(c)
         ai_today = store.count_events(c, "ai", 86400)
         use_ai = bool(cfg.GEMINI_API_KEY) and ai_today < cfg.AI_CALLS_PER_DAY
@@ -97,48 +95,39 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None) 
     a = rules.analyze(meta, catalog)
     if a.reject:
         return Outcome("rejected", "Paper not accepted", a.reject)
-    issues = list(a.issues)
-    if ai_note:
-        # the specific reason replaces rules.py's generic "AI not available" line
-        issues = [ai_note] + [i for i in issues if not i.startswith("The AI reader was not available")]
+    # ---- 5/6/7. unclear -> reject, duplicates -> reject, otherwise publish
+    if ai_note or not a.complete or a.issues:
+        return _unclear_outcome(bool(ai_note))
 
-    # ---- 5/6/7. duplicates, consistency, then publish or queue
     with db.session() as c:
-        if a.complete:
-            existing = store.paper_by_key(c, a.subject_code, a.exam_type, a.season, a.exam_year)
-            if existing:
-                return _dup_outcome(existing)
-            issues += rules.check_against_known(a, known)
-        if a.complete and not issues:
-            try:
-                paper_id = store.insert_paper(c, _fields(a, norm.pages), norm.pdf, norm.sha256)
-            except IntegrityViolation:
-                c.rollback()  # lost a race with another upload: report whoever won
-                winner = store.paper_by_key(c, a.subject_code, a.exam_type, a.season, a.exam_year) \
-                    or store.paper_by_hash(c, norm.sha256)
-                if winner:
-                    return _dup_outcome(winner)
-                raise
-            label = f"{a.subject_name} - {rules.EXAM_LABEL[a.exam_type]} - {rules.SEASON_LABEL[a.season]} {a.exam_year}"
-            return Outcome("published", "Paper added - thank you!",
-                           f"{label} is now available under {rules.BRANCH_NAMES[a.branch]}.",
-                           f"/subject/{a.subject_code}", "See it in the app")
-        meta_json = json.dumps({
-            "fields": {k: v for k, v in _fields(a, norm.pages).items()},
-            "issues": issues,
-            "ai": meta if isinstance(meta, dict) else None,
-        })
+        existing = store.paper_by_key(c, a.subject_code, a.exam_type, a.season, a.exam_year)
+        if existing:
+            return _dup_outcome(existing)
+        if rules.check_against_known(a, known, in_catalog=catalog.find(a.subject_code) is not None):
+            return _unclear_outcome(False)
         try:
-            # pending.branch / pending.exam_type are NOT NULL in the existing database, so unread
-            # values get a placeholder. The admin page ignores them and shows what was read.
-            store.insert_pending(c, a.branch or "ASH", a.exam_type or "ESE", meta_json, " | ".join(issues)[:900], norm.pages, norm.sha256, norm.pdf)
+            store.insert_paper(c, _fields(a, norm.pages), norm.pdf, norm.sha256)
         except IntegrityViolation:
-            c.rollback()
-            return Outcome("pending", "Already received",
-                           "This exact file was already uploaded and is waiting for a quick check. Thank you!")
-    return Outcome("pending", "Received - waiting for a quick check",
-                   "Thank you! We could not confirm every detail automatically, so a team member will "
-                   "check it. It will appear in the app after that.")
+            c.rollback()  # lost a race with another upload: report whoever won
+            winner = store.paper_by_key(c, a.subject_code, a.exam_type, a.season, a.exam_year) \
+                or store.paper_by_hash(c, norm.sha256)
+            if winner:
+                return _dup_outcome(winner)
+            raise
+    label = f"{a.subject_name} - {rules.EXAM_LABEL[a.exam_type]} - {rules.SEASON_LABEL[a.season]} {a.exam_year}"
+    return Outcome("published", "Paper added - thank you!",
+                   f"{label} is now available under {rules.BRANCH_NAMES[a.branch]}.",
+                   f"/subject/{a.subject_code}", "See it in the app")
+
+
+def _unclear_outcome(ai_was_unavailable: bool) -> Outcome:
+    if ai_was_unavailable:
+        return Outcome("rejected", "Please try again in a little while",
+                       "The paper reader is busy right now, so this paper could not be checked. "
+                       "Nothing was saved. Please upload it again in a few minutes.")
+    return Outcome("rejected", "We could not read this paper clearly",
+                   "To file a paper we need to read its first page. Please upload a sharp photo or scan "
+                   "of the whole first page, with the course code, exam name and session easy to read.")
 
 
 # --------------------------------------------------------------------------- admin forms

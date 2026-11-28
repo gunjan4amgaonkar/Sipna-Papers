@@ -201,8 +201,7 @@ class Admin(WebCase):
         seed_if_needed(self.app.extensions["db"], log=lambda *_: None)
 
     def test_admin_requires_login_for_everything(self):
-        for method, path in [("get", "/admin"), ("get", "/admin/pending/1/file"), ("post", "/admin/pending/1/approve"),
-                             ("post", "/admin/pending/1/reject"), ("get", "/admin/paper/1/edit"), ("post", "/admin/paper/1/edit"),
+        for method, path in [("get", "/admin"), ("get", "/admin/paper/1/edit"), ("post", "/admin/paper/1/edit"),
                              ("post", "/admin/paper/1/delete")]:
             r = getattr(self.c, method)(path)
             self.assertEqual(r.status_code, 302, path)
@@ -226,41 +225,15 @@ class Admin(WebCase):
         self.assertEqual(self.c.post("/admin/paper/1/delete", data={"csrf": "wrong"}).status_code, 400)
         self.assertEqual(self.c.post("/admin/logout").status_code, 400)
 
-    def test_review_queue_approve_flow(self):
-        # the AI is down: the paper goes to the queue
+    def test_there_is_no_review_queue_and_no_public_link_to_the_team_area(self):
         r = self.upload(error=__import__("ai").AIUnavailable("quota"))
-        self.assertIn("waiting for a quick check", r.get_data(as_text=True))
+        self.assertIn("try again in a little while", r.get_data(as_text=True))
+        self.assertNotIn("Team sign-in", self.c.get("/").get_data(as_text=True))
+        self.assertNotIn("/admin", self.c.get("/upload").get_data(as_text=True))
         self.login()
-        admin = self.c.get("/admin").get_data(as_text=True)
-        self.assertIn("Waiting for a check (1)", admin)
-        pid = int(re.search(r"/admin/pending/(\d+)/approve", admin).group(1))
-        pdf = self.c.get(f"/admin/pending/{pid}/file")
-        self.assertEqual(pdf.mimetype, "application/pdf")
-        token = self.csrf()
-        form = {"csrf": token, "branch": "IT", "exam_type": "ESE", "season": "WINTER", "exam_year": "2026",
-                "subject_code": "BTITPC02IT3T", "subject_name": "Discrete Structures & Graph Theory", "semester": "3"}
-        r = self.c.post(f"/admin/pending/{pid}/approve", data=form, follow_redirects=True)
-        self.assertIn("Approved", r.get_data(as_text=True))
-        self.assertIn("Waiting for a check (0)", r.get_data(as_text=True))
-        self.assertIn("Winter 2026", self.c.get("/subject/BTITPC02IT3T").get_data(as_text=True))
-
-    def test_approving_a_duplicate_is_refused_cleanly(self):
-        self.upload(error=__import__("ai").AIUnavailable("x"))
-        self.login()
-        admin = self.c.get("/admin").get_data(as_text=True)
-        pid = int(re.search(r"/admin/pending/(\d+)/approve", admin).group(1))
-        form = {"csrf": self.csrf(), "branch": "IT", "exam_type": "MSE2", "season": "WINTER", "exam_year": "2026",
-                "subject_code": "BTITPC07IT3T", "subject_name": "Computer Architecture & Organization", "semester": "3"}
-        r = self.c.post(f"/admin/pending/{pid}/approve", data=form, follow_redirects=True)
-        self.assertIn("already exists", r.get_data(as_text=True))
-        self.assertIn("Waiting for a check (1)", r.get_data(as_text=True))  # still in the queue
-
-    def test_reject_pending(self):
-        self.upload(error=__import__("ai").AIUnavailable("x"))
-        self.login()
-        pid = int(re.search(r"/admin/pending/(\d+)/approve", self.c.get("/admin").get_data(as_text=True)).group(1))
-        r = self.c.post(f"/admin/pending/{pid}/reject", data={"csrf": self.csrf()}, follow_redirects=True)
-        self.assertIn("Waiting for a check (0)", r.get_data(as_text=True))
+        self.assertNotIn("Waiting for a check", self.c.get("/admin").get_data(as_text=True))
+        for path in ("/admin/pending/1/file", "/admin/pending/1/approve", "/admin/pending/1/reject"):
+            self.assertEqual(self.c.post(path, data={"csrf": self.csrf()}).status_code, 404, path)
 
     def test_edit_and_delete_a_published_paper(self):
         self.login()

@@ -11,34 +11,6 @@
 </div>
 
 <section class="block">
-  <h2>Waiting for a check ({{ pending|length }})</h2>
-  {% if not pending %}
-    <div class="empty"><p><strong>Nothing is waiting.</strong> Uploads the app could not confirm by itself appear here.</p></div>
-  {% endif %}
-  {% for p in pending %}
-    {% set f = p.fields %}
-    {% set vals = {'branch': f.get('branch'), 'exam_type': f.get('exam_type'),
-                   'subject_code': f.get('subject_code'), 'subject_name': f.get('subject_name'),
-                   'semester': f.get('semester'), 'season': f.get('season'), 'exam_year': f.get('exam_year')} %}
-    <article class="review">
-      <header>
-        <p><strong>Upload #{{ p.id }}</strong>, {{ p.pages }} page{{ 's' if p.pages != 1 }}. Read from the paper: {{ BRANCH_NAMES.get(f.get('branch')) or 'department unknown' }}, {{ EXAM_LABEL.get(f.get('exam_type')) or 'exam unknown' }}.</p>
-        <p class="why">Why it is here: {{ p.reason }}</p>
-        <a class="btn-small" href="{{ url_for('admin_pending_file', pid=p.id) }}" target="_blank" rel="noopener">View the paper</a>
-      </header>
-      <form method="post" action="{{ url_for('admin_approve', pid=p.id) }}">
-        <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-        {{ fields(vals, 'p' ~ p.id ~ '-') }}
-        <div class="actions">
-          <button class="btn-small" type="submit">Approve and publish</button>
-          <button class="btn-small btn-danger" type="submit" formaction="{{ url_for('admin_reject', pid=p.id) }}" data-confirm="Reject and delete this upload?" formnovalidate>Reject</button>
-        </div>
-      </form>
-    </article>
-  {% endfor %}
-</section>
-
-<section class="block">
   <h2>Published papers</h2>
   <form class="search" action="{{ url_for('admin') }}" method="get" role="search">
     <label class="sr" for="aq">Find a paper</label>

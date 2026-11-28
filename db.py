@@ -141,17 +141,6 @@ class Database:
                 paper_id INTEGER PRIMARY KEY REFERENCES papers(id) ON DELETE CASCADE,
                 data {blob} NOT NULL
             )""",
-            f"""CREATE TABLE IF NOT EXISTS pending (
-                id {pk},
-                branch TEXT NOT NULL REFERENCES branches(code),
-                exam_type TEXT NOT NULL CHECK (exam_type IN ('MSE1','MSE2','ESE')),
-                meta_json TEXT,
-                reason TEXT NOT NULL,
-                pages INTEGER NOT NULL,
-                file_hash TEXT NOT NULL UNIQUE,
-                data {blob} NOT NULL,
-                created_at BIGINT NOT NULL
-            )""",
             f"""CREATE TABLE IF NOT EXISTS upload_log (
                 id {pk},
                 ip_hash TEXT NOT NULL,

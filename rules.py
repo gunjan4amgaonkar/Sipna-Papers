@@ -364,11 +364,14 @@ def analyze(meta, catalog=None) -> Analysis:
     return a
 
 
-def check_against_known(a: Analysis, known: list[dict]) -> list[str]:
+def check_against_known(a: Analysis, known: list[dict], in_catalog: bool = False) -> list[str]:
     """known = [{'subject_code','subject_name','semester','branch'}] already in the library.
 
     Catches AI misreads (a code that is one character away from a known one, or a known
     code with a different subject name) so they never silently create a wrong subject.
+    A code that is in the subject catalog is exact, so it skips the "one character away" test.
+    Neighbouring real subjects (BTITPC05IT3T / BTITPC07IT3T) have different names, so a close
+    code only counts as a misread when the subject name is similar too.
     """
     issues = []
     if not a.subject_code:
@@ -385,7 +388,9 @@ def check_against_known(a: Analysis, known: list[dict]) -> list[str]:
         if k["branch"] != a.branch:
             issues.append(f"Course code {a.subject_code} is stored under {k['branch']}, not {a.branch}.")
     else:
-        near = sorted({k["subject_code"] for k in known if within_one_edit(k["subject_code"], a.subject_code)})
+        near = sorted({k["subject_code"] for k in known
+                       if not in_catalog and within_one_edit(k["subject_code"], a.subject_code)
+                       and a.subject_name and name_similarity(a.subject_name, k["subject_name"]) >= 0.6})
         if near:
             issues.append(f"Course code {a.subject_code} is one character away from existing code "
                           f"{', '.join(near)} - possibly misread.")
