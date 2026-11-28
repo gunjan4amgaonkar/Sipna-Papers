@@ -427,6 +427,33 @@ class FirstYearGroups(unittest.TestCase):
             row = c.one("SELECT semester FROM papers WHERE subject_code = 'BTALBS04SH2T'")
         self.assertEqual(row["semester"], 2)
 
+    def test_same_subject_winter_and_summer_are_two_different_papers(self):
+        w = fake_ai(good_meta(code="BTALBS02SH1T", name="Engineering Chemistry", exam="MSE-I",
+                              term="MSE-I W-25 WINTER - 2025", branch_text="FY"))
+        sm = fake_ai(good_meta(code="BTALBS02SH1T", name="Engineering Chemistry", exam="MSE-I",
+                               term="MSE-I S-26 SUMMER - 2026", branch_text="FY"))
+        self.assertEqual(upload(self.db, w, photo=make_photo(seed=83)).kind, "published")
+        self.assertEqual(upload(self.db, sm, photo=make_photo(seed=84)).kind, "published")
+        with self.db.session() as c:
+            rows = c.run("SELECT semester, season, exam_year FROM papers WHERE subject_code = 'BTALBS02SH1T' "
+                         "ORDER BY exam_year")
+        self.assertEqual([(r["semester"], r["season"], r["exam_year"]) for r in rows],
+                         [(1, "WINTER", 2025), (1, "SUMMER", 2026)])
+
+    def test_manual_first_year_keeps_season_and_group_apart(self):
+        import service
+        from helpers import make_photo as mp
+        o = upload(self.db, None, photo=mp(seed=85))
+        self.assertEqual(o.kind, "manual")
+        form = {"year": "1", "branch": "ASH", "group": "PHYSICS", "exam_type": "ESE", "season": "SUMMER",
+                "exam_year": "2026", "subject_name": "Engineering Physics"}
+        out, err, _ = service.finish_manual(self.db, o.token, form)
+        self.assertIsNone(err)
+        self.assertEqual(out.kind, "published", out.message)
+        with self.db.session() as c:
+            row = c.one("SELECT semester, season FROM papers WHERE subject_name = 'Engineering Physics'")
+        self.assertEqual((row["semester"], row["season"]), (2, "SUMMER"))
+
     def test_labels(self):
         import rules
         self.assertEqual(rules.semester_label(1), "Chemistry Group")

@@ -42,7 +42,7 @@
         </select>
       </div>
       <div class="field">
-        <label for="m-season">Season</label>
+        <label for="m-season">Season (Winter or Summer exam)</label>
         <select id="m-season" name="season" required>
           <option value="" disabled {{ 'selected' if not v.season }}>Choose…</option>
           {% for key, label in SEASONS %}<option value="{{ key }}" {{ 'selected' if v.season == key }}>{{ label }}</option>{% endfor %}

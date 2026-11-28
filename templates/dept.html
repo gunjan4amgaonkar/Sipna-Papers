@@ -29,11 +29,43 @@
     <input id="filter" type="search" placeholder="Filter subjects…" autocomplete="off" data-filter>
   </div>
   <div class="semrail" role="navigation" aria-label="Jump to semester">
+    {% if code == 'ASH' %}
+      {% for season, season_name, groups, n in terms %}
+        <a class="semchip" href="#term-{{ season|lower }}">{{ season_name }}{% if n %} <b>{{ n }}</b>{% endif %}</a>
+      {% endfor %}
+    {% endif %}
     {% for sem, subjects in by_sem %}
       <a class="semchip" href="#sem{{ sem }}">{{ semester_short(sem) }}{% if subjects %} <b>{{ subjects|length }}</b>{% endif %}</a>
     {% endfor %}
   </div>
 </div>
+
+{% if code == 'ASH' %}
+{% for season, season_name, groups, n in terms %}
+<section class="block sem" id="term-{{ season|lower }}" data-filter-group>
+  <div class="sem-head">
+    <span class="sem-num" aria-hidden="true">{{ 'W' if season == 'WINTER' else 'S' }}</span>
+    <div>
+      <h2>{{ season_name }}</h2>
+      <span class="muted">First Year · {{ season_name }} exams</span>
+    </div>
+  </div>
+  {% for group, subjects in groups %}
+  <div class="grp" data-filter-group>
+    <h3 class="grp-head"><span class="grp-badge" aria-hidden="true">{{ semester_badge(group) }}</span>{{ semester_label(group) }}</h3>
+    {% if subjects %}
+      {{ subject_cards(subjects) }}
+    {% else %}
+      <div class="empty" data-filter-empty-keep>
+        <p><strong>Nothing here yet 👀</strong> {{ semester_label(group) }} {{ season_name }} papers are not uploaded yet.</p>
+        <a class="btn-small" href="{{ url_for('upload') }}">Upload</a>
+      </div>
+    {% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endfor %}
+{% endif %}
 
 {% for sem, subjects in by_sem %}
 <section class="block sem" id="sem{{ sem }}" data-filter-group>

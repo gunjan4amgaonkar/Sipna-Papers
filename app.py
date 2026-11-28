@@ -139,6 +139,16 @@ def create_app(overrides: dict | None = None) -> Flask:
             abort(404)
         with db.session() as c:
             rows = store.branch_papers(c, code)
+        if code == "ASH":
+            # First year: Winter and Summer, each with the Chemistry group and the Physics group.
+            terms = []
+            for season, season_name in rules.SEASONS:
+                groups = []
+                for group in (1, 2):
+                    mine = [r for r in rows if r["season"] == season and r["semester"] == group]
+                    groups.append((group, store.group_subjects(mine)))
+                terms.append((season, season_name, groups, sum(len(g[1]) for g in groups)))
+            return render_template("dept.html", code=code, by_sem=[], terms=terms, total=len(rows))
         subjects = store.group_subjects(rows)
         shown = list(store.semesters_for_branch(code))
         for s in subjects:
@@ -223,7 +233,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-11-28-groups"}
+        return {"ok": True, "version": "2026-11-29-winter-summer"}
 
     @app.get("/sw.js")
     def service_worker():

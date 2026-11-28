@@ -64,6 +64,41 @@ class Browse(WebCase):
         self.assertNotIn("Semester I<", html)
         self.assertNotIn("Semester II<", html)
         self.assertNotIn("Semester III<", html)
+        self.assertIn("Winter", html)
+        self.assertIn("Summer", html)
+
+    def test_first_year_page_is_winter_and_summer_each_with_both_groups(self):
+        from db import Database
+        import store
+        db = self.app.extensions["db"]
+        rows = [
+            ("BTALBS02SH1T", "Engineering Chemistry", 1, "WINTER", 2025),
+            ("BTALBS02SH1T", "Engineering Chemistry", 1, "SUMMER", 2026),
+            ("BTALBS04SH2T", "Engineering Physics", 2, "WINTER", 2025),
+        ]
+        with db.session() as c:
+            for i, (code, name, grp, season, year) in enumerate(rows):
+                store.insert_paper(c, {"branch": "ASH", "semester": grp, "subject_code": code, "subject_name": name,
+                                       "exam_type": "MSE1", "season": season, "exam_year": year, "pages": 1},
+                                   b"%PDF-1.4 x", f"hash{i}")
+        html = self.c.get("/dept/ASH").get_data(as_text=True)
+        w, s_ = html.index('id="term-winter"'), html.index('id="term-summer"')
+        self.assertLess(w, s_)
+        winter, summer = html[w:s_], html[s_:]
+        # Winter has the chemistry paper and the physics paper; Summer only the chemistry one.
+        self.assertIn("Engineering Chemistry", winter)
+        self.assertIn("Engineering Physics", winter)
+        self.assertIn("Engineering Chemistry", summer)
+        self.assertNotIn("Engineering Physics", summer)
+        self.assertIn("Chemistry Group", summer)
+        self.assertIn("Physics Group", summer)
+        self.assertIn("Physics Group Summer papers are not uploaded yet", summer)
+        self.assertNotIn("Semester I<", html)
+
+    def test_upper_year_pages_are_unchanged(self):
+        html = self.c.get("/dept/IT").get_data(as_text=True)
+        self.assertNotIn('id="term-winter"', html)
+        self.assertIn("Semester III", html)
 
     def test_unknown_things_are_404_not_500(self):
         for path in ["/dept/NOPE", "/subject/ZZZZZZZZ", "/subject/a", "/paper/999/view", "/paper/999/download", "/nope",

@@ -339,6 +339,10 @@ h2 { font-size: 1.3rem; font-weight: 800; }
 .sem-head { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
 .sem-num { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 16px; background: var(--grad-cool); color: #fff; font-size: 1.5rem; font-weight: 900; box-shadow: var(--glow); }
 
+.grp { margin-top: 18px; }
+.grp-head { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font-size: 1.05rem; font-weight: 800; letter-spacing: -0.01em; }
+.grp-badge { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 10px; background: var(--glass-2); border: 1px solid var(--line); color: var(--ink); font-size: 0.85rem; font-weight: 900; }
+
 /* subject cards */
 .cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 @media (min-width: 700px) { .cards { grid-template-columns: 1fr 1fr; } .tiles { grid-template-columns: repeat(3, 1fr); } .tile-wide { grid-column: 1 / -1; } }
@@ -516,31 +520,3 @@ h2 { font-size: 1.3rem; font-weight: 800; }
   .aurora, .fab, .dz-ico, .banner-emoji, .live, .scan i { animation: none; }
 }
 @media print { .top, .foot, .tabbar, .aurora, .callout, .nav { display: none; } body { background: #fff; color: #000; } }
-
-/* ---- photo crop screen ---- */
-body.crop-open { overflow: hidden; }
-.crop { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); background: #080618; color: #fff; }
-.crop-hint small { font-weight: 500; opacity: 0.8; }
-.crop-hint { margin: 0; font-weight: 650; text-align: center; }
-.crop-stage { position: relative; flex: 1; min-height: 0; max-width: 100%; display: grid; place-items: center; }
-.crop-stage > .crop-img { display: block; max-width: 100%; max-height: calc(100dvh - 160px); user-select: none; -webkit-user-drag: none; }
-.crop-sel { position: absolute; left: 0; top: 0; border: 2px solid #fff; box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55); touch-action: none; cursor: move; box-sizing: border-box; }
-.crop-sel i { position: absolute; width: 30px; height: 30px; background: transparent; touch-action: none; }
-.crop-sel i::after { content: ""; position: absolute; width: 16px; height: 16px; border-radius: 50%; background: var(--violet, #7c5cff); border: 2px solid #fff; }
-.crop-sel i[data-h="nw"] { left: -15px; top: -15px; cursor: nwse-resize; } .crop-sel i[data-h="nw"]::after { left: 7px; top: 7px; }
-.crop-sel i[data-h="ne"] { right: -15px; top: -15px; cursor: nesw-resize; } .crop-sel i[data-h="ne"]::after { left: 7px; top: 7px; }
-.crop-sel i[data-h="sw"] { left: -15px; bottom: -15px; cursor: nesw-resize; } .crop-sel i[data-h="sw"]::after { left: 7px; top: 7px; }
-.crop-sel i[data-h="se"] { right: -15px; bottom: -15px; cursor: nwse-resize; } .crop-sel i[data-h="se"]::after { left: 7px; top: 7px; }
-.crop-bar { display: flex; gap: 10px; width: 100%; max-width: 480px; }
-.crop-bar .btn { flex: 1; }
-.crop-sel b { position: absolute; background: rgba(255, 255, 255, 0.45); pointer-events: none; }
-.crop-sel .g1, .crop-sel .g2 { top: 0; bottom: 0; width: 1px; } .crop-sel .g1 { left: 33.33%; } .crop-sel .g2 { left: 66.66%; }
-.crop-sel .g3, .crop-sel .g4 { left: 0; right: 0; height: 1px; } .crop-sel .g3 { top: 33.33%; } .crop-sel .g4 { top: 66.66%; }
-.crop-sel i[data-h="n"], .crop-sel i[data-h="s"] { left: 50%; margin-left: -22px; width: 44px; height: 30px; }
-.crop-sel i[data-h="n"] { top: -15px; cursor: ns-resize; } .crop-sel i[data-h="s"] { bottom: -15px; cursor: ns-resize; }
-.crop-sel i[data-h="w"], .crop-sel i[data-h="e"] { top: 50%; margin-top: -22px; width: 30px; height: 44px; }
-.crop-sel i[data-h="w"] { left: -15px; cursor: ew-resize; } .crop-sel i[data-h="e"] { right: -15px; cursor: ew-resize; }
-.crop-sel i[data-h="n"]::after, .crop-sel i[data-h="s"]::after { left: 14px; top: 7px; width: 16px; height: 16px; }
-.crop-sel i[data-h="w"]::after, .crop-sel i[data-h="e"]::after { left: 7px; top: 14px; width: 16px; height: 16px; }
-.crop-bar .btn { padding-left: 10px; padding-right: 10px; }
-.crop-bar .btn[data-a="left"], .crop-bar .btn[data-a="right"] { flex: 0 0 52px; font-size: 1.4rem; }
