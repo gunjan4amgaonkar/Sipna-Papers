@@ -153,3 +153,27 @@ class Extract(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReadInGroups(unittest.TestCase):
+    """A long file is read in small groups of pages and the answers are joined in page order."""
+
+    def test_fifteen_pages_become_three_requests_with_real_page_numbers(self):
+        seen = []
+
+        def fake_run(parts, api_key, models, call_timeout, budget, max_tokens):
+            labels = [p.get("text") for p in parts if str(p.get("text", "")).startswith("Page ")]
+            seen.append(labels)
+            return {"pages": [{"page": int(t.split()[1].rstrip(":")), "starts_paper": False} for t in labels]}
+
+        with mock.patch.object(ai, "_run", side_effect=fake_run), mock.patch.object(ai, "_image_part", return_value={"inline_data": {}}):
+            out = ai.extract_many([b"x"] * 15, "key", [])
+        self.assertEqual(sorted(len(s) for s in seen), [5, 5, 5])
+        self.assertEqual([e["page"] for e in out["pages"]], list(range(1, 16)))
+        self.assertIn("Page 6:", [l for s in seen for l in s])
+
+    def test_an_unusable_answer_for_any_group_means_the_reader_is_unavailable(self):
+        with mock.patch.object(ai, "_run", return_value={"something": "else"}), \
+                mock.patch.object(ai, "_image_part", return_value={"inline_data": {}}):
+            with self.assertRaises(ai.AIUnavailable):
+                ai.extract_many([b"x"] * 7, "key", [])

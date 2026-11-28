@@ -19,8 +19,10 @@ API = "https://generativelanguage.googleapis.com/v1beta"
 CALL_TIMEOUT = 12         # one model must answer within this many seconds
 TOTAL_BUDGET = 15         # all models together, per reading (an upload can read twice)
 AI_EDGE = 1300            # the AI only needs to read the header, so smaller images are enough
-CALL_TIMEOUT_MANY = 40    # a file with several papers sends more pages, so one model gets longer
-TOTAL_BUDGET_MANY = 55
+CALL_TIMEOUT_MANY = 25    # a file with several papers is read in small groups of pages, side by side
+TOTAL_BUDGET_MANY = 40
+WINDOW_PAGES = 5          # pages per request: few pages at a time are read far more reliably than fifteen
+WINDOW_THREADS = 3
 
 PROMPT = """You are reading a scanned or photographed university exam question paper from an Indian engineering college.
 The pages are given in the order uploaded; they may be out of order. The college name, course code and exam name are normally printed in the header of the first page.
@@ -296,12 +298,27 @@ def extract(page_jpegs: list[bytes], api_key: str, configured_models: list[str] 
     return _run(parts, api_key, configured_models, CALL_TIMEOUT, TOTAL_BUDGET, 1024)
 
 
+def _read_window(page_jpegs: list[bytes], first: int, last: int, api_key: str, configured_models) -> list:
+    """Ask about pages first..last (0-based, last exclusive); page labels keep the real page numbers."""
+    parts = [{"text": PROMPT_MANY}]
+    for n in range(first, last):
+        parts.append({"text": f"Page {n + 1}:"})
+        parts.append(_image_part(page_jpegs[n]))
+    reply = _run(parts, api_key, configured_models, CALL_TIMEOUT_MANY, TOTAL_BUDGET_MANY, 4096)
+    entries = reply.get("pages") if isinstance(reply.get("pages"), list) else None
+    if entries is None:
+        raise AIUnavailable("The reader gave an answer we could not use.")
+    return entries
+
+
 def extract_many(page_jpegs: list[bytes], api_key: str, configured_models: list[str] | None = None) -> dict:
-    """For a file that may hold several papers: returns {"pages": [{page, starts_paper, ...header fields}]}."""
+    """For a file that may hold several papers: returns {"pages": [{page, starts_paper, ...header fields}]}.
+    The pages are read in small groups, several groups at the same time, and the answers are joined."""
     if not api_key:
         raise AIUnavailable("GEMINI_API_KEY is not set.")
-    parts = [{"text": PROMPT_MANY}]
-    for n, jpeg in enumerate(page_jpegs, start=1):
-        parts.append({"text": f"Page {n}:"})
-        parts.append(_image_part(jpeg))
-    return _run(parts, api_key, configured_models, CALL_TIMEOUT_MANY, TOTAL_BUDGET_MANY, 8192)
+    n = len(page_jpegs)
+    windows = [(i, min(i + WINDOW_PAGES, n)) for i in range(0, n, WINDOW_PAGES)]
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=max(1, min(WINDOW_THREADS, len(windows)))) as pool:
+        results = list(pool.map(lambda w: _read_window(page_jpegs, w[0], w[1], api_key, configured_models), windows))
+    return {"pages": [entry for window in results for entry in window]}
