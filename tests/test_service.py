@@ -94,6 +94,19 @@ class Pipeline(unittest.TestCase):
         with self.db.session() as c:
             self.assertIn("BTADBS07SH3T", [r["subject_code"] for r in store.branch_papers(c, "AIDS")])
 
+    def test_first_year_paper_goes_to_ash_and_the_other_codes_of_it_are_duplicates(self):
+        base = dict(name="Basics of Python", exam="MSE-I", semester_text="SEM-I",
+                    term="FY-BTECH(SEM-I) MSE-I W-26 WINTER - 2026")
+        first = upload(self.db, fake_ai(good_meta(code="BTCSES03CS1T", **base)), photo=make_photo(seed=71))
+        self.assertEqual(first.kind, "published", first.message)
+        self.assertIn("Applied Science", first.message)
+        # the same paper, photographed by an IT student whose header carries the IT code
+        again = upload(self.db, fake_ai(good_meta(code="BTITES03IT1T", **base)), photo=make_photo(seed=72))
+        self.assertEqual(again.kind, "rejected")
+        self.assertEqual(counts(self.db), (19, 0))
+        with self.db.session() as c:
+            self.assertEqual([r["subject_code"] for r in store.branch_papers(c, "ASH")], ["BTCSES03CS1T"])
+
     def test_department_bracket_that_disagrees_with_the_code_goes_to_review(self):
         ai_fn = fake_ai(good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory", exam="MSE-I",
                                   term="SY-BTECH(SEM-III) MSE-I W-26 WINTER - 2026", branch_text="CE"))

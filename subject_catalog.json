@@ -1,4 +1,199 @@
 {
+ "BTADES03AD1T": {
+  "name": "Foundation of Data Science",
+  "semester": 1,
+  "branches": [
+   "ASH"
+  ]
+ },
+ "BTALBS01SH1T": {
+  "name": "Engineering Maths-I",
+  "semester": 1,
+  "branches": [
+   "ASH"
+  ]
+ },
+ "BTALBS02SH1T": {
+  "name": "Engineering Chemistry",
+  "semester": 1,
+  "branches": [
+   "ASH"
+  ]
+ },
+ "BTALES01ME1T": {
+  "name": "Engineering Graphics",
+  "semester": 1,
+  "branches": [
+   "ASH"
+  ]
+ },
+ "BTALVE01SH1T": {
+  "name": "Values and Ethics",
+  "semester": 1,
+  "branches": [
+   "ASH"
+  ]
+ },
+ "BTCEES03CE1T": {
+  "name": "Engineering Mechanics",
+  "semester": 1,
+  "branches": [
+   "ASH"
+  ],
+  "same_as": "BTCEES03CE1T"
+ },
+ "BTCSES03CS1T": {
+  "name": "Basics of Python",
+  "semester": 1,
+  "branches": [
+   "ASH"
+  ],
+  "same_as": "BTCSES03CS1T"
+ },
+ "BTETES03ET1T": {
+  "name": "Introduction to Digital Electronics",
+  "semester": 1,
+  "branches": [
+   "ASH"
+  ]
+ },
+ "BTITES03IT1T": {
+  "name": "Basics of Python",
+  "semester": 1,
+  "branches": [
+   "ASH"
+  ],
+  "same_as": "BTCSES03CS1T"
+ },
+ "BTMEES03CE1T": {
+  "name": "Engineering Mechanics",
+  "semester": 1,
+  "branches": [
+   "ASH"
+  ],
+  "same_as": "BTCEES03CE1T"
+ },
+ "BTADBS05SH2T": {
+  "name": "Engineering Physics",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ],
+  "same_as": "BTCSBS05SH2T"
+ },
+ "BTADES07AD2T": {
+  "name": "Programming for Problem Solving",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ],
+  "same_as": "BTCSES07CS2T"
+ },
+ "BTADPC01AD2T": {
+  "name": "Basics of Python",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ]
+ },
+ "BTALBS04SH2T": {
+  "name": "Engineering Maths-II",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ]
+ },
+ "BTALES05ET2T": {
+  "name": "Basic Electrical Engineering",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ]
+ },
+ "BTCEES07IT2T": {
+  "name": "Programming for Problem Solving",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ],
+  "same_as": "BTCSES07CS2T"
+ },
+ "BTCEPC01CE2T": {
+  "name": "Building Construction",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ]
+ },
+ "BTCSBS05SH2T": {
+  "name": "Engineering Physics",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ],
+  "same_as": "BTCSBS05SH2T"
+ },
+ "BTCSES07CS2T": {
+  "name": "Programming for Problem Solving",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ],
+  "same_as": "BTCSES07CS2T"
+ },
+ "BTCSPC01CS2T": {
+  "name": "Web Technology",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ]
+ },
+ "BTETBS05SH2T": {
+  "name": "Engineering Physics",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ],
+  "same_as": "BTCSBS05SH2T"
+ },
+ "BTETES07IT2T": {
+  "name": "Programming for Problem Solving",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ],
+  "same_as": "BTCSES07CS2T"
+ },
+ "BTETPC01ET2T": {
+  "name": "Sensors and Transducers",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ]
+ },
+ "BTITBS05SH2T": {
+  "name": "Engineering Physics",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ],
+  "same_as": "BTCSBS05SH2T"
+ },
+ "BTITES07IT2T": {
+  "name": "Programming for Problem Solving",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ],
+  "same_as": "BTCSES07CS2T"
+ },
+ "BTITPC01IT2T": {
+  "name": "Foundations of Networking Essentials",
+  "semester": 2,
+  "branches": [
+   "ASH"
+  ]
+ },
  "BTADBS07SH3T": {
   "name": "Engineering Mathematics-III",
   "semester": 3,

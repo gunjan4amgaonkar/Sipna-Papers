@@ -112,6 +112,21 @@ class Analyze(unittest.TestCase):
                                term_text="FY-BTECH(SEM-I) MSE-II W-26 WINTER - 2026"), CAT)
         self.assertEqual((a.branch, a.semester), ("ASH", 1))
 
+    def test_first_year_codes_of_one_course_are_filed_under_one_code(self):
+        base = dict(semester_text="SEM-I", term_text="FY-BTECH(SEM-I) MSE-I W-26 WINTER - 2026", exam_text="MSE-I",
+                    course_name="Basics of Python")
+        cs = rules.analyze(meta(course_code="BTCSES03CS1T", **base), CAT)
+        it = rules.analyze(meta(course_code="BTITES03IT1T", **base), CAT)
+        self.assertEqual((cs.subject_code, cs.branch, cs.semester), ("BTCSES03CS1T", "ASH", 1))
+        self.assertEqual((it.subject_code, it.branch, it.semester), ("BTCSES03CS1T", "ASH", 1))
+        self.assertEqual(cs.issues, [])
+        self.assertEqual(it.issues, [])
+
+    def test_first_year_shared_subject_with_other_department_letters_still_goes_to_ash(self):
+        a = rules.analyze(meta(course_code="BTALES01ME1T", course_name="Engineering Graphics", semester_text="SEM-I",
+                               term_text="FY-BTECH(SEM-I) MSE-I W-26 WINTER - 2026", exam_text="MSE-I"), CAT)
+        self.assertEqual((a.branch, a.semester), ("ASH", 1))
+
     def test_semester_that_disagrees_with_the_subject_list_goes_to_review(self):
         a = rules.analyze(meta(semester_text="SEM-V", term_text="SY-BTECH(SEM-V) MSE-II W-26 WINTER - 2026"), CAT)
         self.assertTrue(any("semester" in i.lower() for i in a.issues))

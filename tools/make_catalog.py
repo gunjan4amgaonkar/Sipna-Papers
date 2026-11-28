@@ -38,8 +38,11 @@ NOISE = re.compile(r"^(open elective\s*-?\s*[ivx]*|multidisciplinary minor\s*-?\
                    r"time:.*|saturday:.*|day\s+date.*|page \d+ of \d+|scoet/coe.*|date:.*|controller of examination.*)$", re.I)
 
 
-def page_department(text: str):
-    """The department named in the heading, i.e. the line just before 'Time:'."""
+def page_department(text: str, semester=None):
+    """The department named in the heading, i.e. the line just before 'Time:'.
+    First-year time-tables (semester 1 or 2) cover every department at once: ASH."""
+    if semester in (1, 2):
+        return "ASH"
     lines = [l.strip() for l in text.splitlines() if l.strip()]
     for i, line in enumerate(lines):
         if line.lower().startswith("time:") and i > 0:
@@ -63,23 +66,37 @@ def tidy_name(name: str) -> str:
 
 
 def parse_page(text: str):
-    """Yield (code, name) for every course row on a page."""
+    """Yield (code, name, group) for every course code on a page.
+
+    Only lines after the table heading ("Day Date Name of the Course Course Code") count.
+    A course can have several codes, one per department ("BTCSES03CS1T / BTITES03IT1T"):
+    codes that share one course name get the same `group` number."""
+    in_table = False
     buffer: list[str] = []
+    last_name, group = "", 0
     for raw in text.splitlines():
         line = DAY_DATE.sub("", raw.strip()).strip()
-        if not line or NOISE.match(line):
+        if not line:
+            continue
+        if re.match(r"day\s+date", line, re.I):
+            in_table, buffer = True, []
+            continue
+        if not in_table or NOISE.match(line):
             continue
         codes = CODE_RE.findall(line)
         if not codes:
-            if not re.match(r"^(SY|TY|FY|B\.?\s*TECH|Examination|Computer|Information|Artificial Intelligence & Data|Electronics|Civil|Mechanical)", line, re.I) \
-                    or line.lower().startswith("artificial intelligence &"):
-                buffer.append(line)
+            buffer.append(line)
             continue
-        code = codes[0]
-        before, _, after = line.partition(code)
-        name = " ".join(buffer + [before.strip(), after.strip()])
+        before = line[:line.index(codes[0])].strip()
+        after = CODE_RE.sub(" ", line[line.index(codes[0]):]).replace("/", " ").strip()
+        name = tidy_name(" ".join(buffer + [before, after]))
         buffer = []
-        yield code, tidy_name(name)
+        if name:
+            last_name, group = name, group + 1
+        else:
+            name = last_name          # a code on its own line: another department's code for the same course
+        for code in codes:
+            yield code, name, group
 
 
 def main(paths):
@@ -90,16 +107,26 @@ def main(paths):
     for path in paths:
         for page in pypdf.PdfReader(path).pages:
             text = page.extract_text() or ""
-            branch, sem = page_department(text), page_semester(text)
+            sem = page_semester(text)
+            branch = page_department(text, sem)
             if not branch or not sem:
                 print(f"  skipped a page of {os.path.basename(path)}: department or semester not found")
                 continue
-            for code, name in parse_page(text):
+            groups: dict[int, list] = {}
+            for code, name, group in parse_page(text):
                 names.setdefault(code, Counter())[name] += 1
                 entry = catalog.setdefault(code, {"name": name, "semester": sem, "branches": []})
                 entry["semester"] = sem
                 if branch not in entry["branches"]:
                     entry["branches"].append(branch)
+                groups.setdefault(group, [])
+                if code not in groups[group]:
+                    groups[group].append(code)
+            # codes that share one course: the first is the one papers are filed under
+            for members in groups.values():
+                if len(members) > 1:
+                    for code in members:
+                        catalog[code]["same_as"] = members[0]
     for code, counter in names.items():
         catalog[code]["name"] = counter.most_common(1)[0][0]
     for entry in catalog.values():
@@ -110,7 +137,8 @@ def main(paths):
         fh.write("\n")
     print(f"{len(ordered)} subjects saved to {OUT}")
     for code, e in ordered.items():
-        print(f"  {code}  sem {e['semester']}  {','.join(e['branches']):<34} {e['name']}")
+        also = f"   (same as {e['same_as']})" if e.get("same_as") and e["same_as"] != code else ""
+        print(f"  {code}  sem {e['semester']}  {','.join(e['branches']):<34} {e['name']}{also}")
 
 
 if __name__ == "__main__":

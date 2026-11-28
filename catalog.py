@@ -4,6 +4,8 @@ subject_catalog.json is made by `python tools/make_catalog.py <pdf>`. Each entry
     "BTITPC05IT3T": {"name": "Object Oriented Programming", "semester": 3, "branches": ["IT"]}
 `branches` = the departments whose time-table lists the subject. Shared electives (code
 starts with BTAL) are listed under many departments; rules.py then uses the code letters.
+First-year time-tables give one code per department for the same course ("same_as" names
+the code the whole group is filed under), so one paper is never stored once per department.
 """
 from __future__ import annotations
 
@@ -37,7 +39,8 @@ def load(path: str = PATH) -> Catalog:
                     data = json.load(fh)
                 _CACHE[path] = Catalog({k: v for k, v in data.items()
                                         if isinstance(v, dict) and isinstance(v.get("branches"), list)
-                                        and isinstance(v.get("semester"), int)})
+                                        and isinstance(v.get("semester"), int)
+                                        and isinstance(v.get("same_as", ""), str)})
             except (OSError, ValueError):
                 _CACHE[path] = Catalog()
         return _CACHE[path]

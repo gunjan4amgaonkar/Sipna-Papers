@@ -272,10 +272,9 @@ def parse_branch_text(text) -> str | None:
 
 def branch_for_entry(code: str, entry: dict) -> str | None:
     """Which department section a catalog subject belongs to."""
-    shared = code[2:4] == "AL" or len(entry["branches"]) != 1
-    if shared:
-        return BRANCH_BY_LETTERS.get(branch_letters(code))
-    return entry["branches"][0]
+    if len(entry["branches"]) == 1:          # listed under one department only (or first year: ASH)
+        return entry["branches"][0]
+    return BRANCH_BY_LETTERS.get(branch_letters(code))   # shared elective: the offering department
 
 
 def analyze(meta, catalog=None) -> Analysis:
@@ -328,6 +327,8 @@ def analyze(meta, catalog=None) -> Analysis:
                             f"subject list (Sem {entry['semester']}).")
         a.semester = entry["semester"]
         a.subject_name = a.subject_name or entry["name"]
+        # first year: one course has a code per department; the group is filed under the first code
+        a.subject_code = entry.get("same_as") or code
         a.branch = branch_for_entry(code, entry)
         allowed = set(entry["branches"])
     if a.semester in (1, 2):
