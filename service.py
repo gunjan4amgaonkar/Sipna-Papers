@@ -42,6 +42,7 @@ class Outcome:
     items: list | None = None  # a file with several papers: one line per paper {status, text, link, link_text}
 
 
+COMBINED_MIN_PAGES = 6        # an exact copy of a stored file with this many pages may be several papers filed as one
 MULTI_MIN_PAGES = 2           # a one-page file is always one paper; any longer file may hold several
 
 
@@ -189,13 +190,16 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, 
         return Outcome("rejected", "We could not use that file", str(exc))
 
     # ---- 3. identical file already here?
+    combined = None   # an earlier upload of this very file that was filed as ONE long "paper"
     with db.session() as c:
         same = store.paper_by_hash(c, norm.sha256)
-        if same:
-            return _dup_outcome(same)
         known = store.known_subjects(c)
         ai_today = store.count_events(c, "ai", 86400)
         use_ai = bool(cfg.GEMINI_API_KEY) and ai_today < cfg.AI_CALLS_PER_DAY
+        if same:
+            if same["pages"] < COMBINED_MIN_PAGES or not use_ai:
+                return _dup_outcome(same)
+            combined = same     # a real paper is 1-4 pages: this is probably several papers filed as one
         if use_ai:
             store.log_event(c, ip_hash, "ai")
 
@@ -211,6 +215,10 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, 
                 "AI split %d pages into %d paper(s) starting at pages %s in %.1fs", norm.pages, len(segments),
                 [sg[0] for sg in segments], time.time() - t0)
             if len(segments) > 1:
+                if combined:
+                    # The same file is already stored as one long paper. Replace it with the real papers in it.
+                    with db.session() as c:
+                        store.delete_paper(c, combined["id"])
                 return process_bundle(db, norm, segments, leading, catalog, known)
             if segments:
                 meta = segments[0][2]
@@ -236,6 +244,8 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, 
     else:
         ai_note = "AI reader is off or today's AI limit was reached."
 
+    if combined:
+        return _dup_outcome(combined)    # the AI found only one paper (or could not say): it really is a copy
     a = a or rules.analyze(meta, catalog)
     logging.getLogger("sipna").info("AI read took %.1fs (%s)", time.time() - t0, ai_note or "ok")
     if a.reject:

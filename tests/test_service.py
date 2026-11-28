@@ -558,3 +558,27 @@ class BundleUpload(unittest.TestCase):
         with self.db.session() as c:
             rows = c.run("SELECT exam_type, pages FROM papers ORDER BY exam_type")
         self.assertEqual([(r["exam_type"], r["pages"]) for r in rows], [("ESE", 3), ("MSE1", 2), ("MSE2", 2)])
+
+    def test_a_long_file_already_stored_as_one_paper_is_replaced_by_the_papers_inside_it(self):
+        files = self.files                                  # 7 pages
+        norm = __import__("pdfutil").normalize_files(files)
+        with self.db.session() as c:                        # the old behaviour: the whole file filed as one paper
+            store.insert_paper(c, {"branch": "IT", "semester": 3, "subject_code": "BTITPC07IT3T",
+                                   "subject_name": "Computer Architecture & Organization", "exam_type": "MSE2",
+                                   "season": "WINTER", "exam_year": 2026, "pages": 7}, norm.pdf, norm.sha256)
+        o = self.run_bundle([self.paper(1, "MSE-II"), self.paper(3, "MSE-I"), self.paper(5, "ESE")], files=files)
+        self.assertEqual([i["status"] for i in o.items], ["added"] * 3, [i["text"] for i in o.items])
+        with self.db.session() as c:
+            rows = c.run("SELECT exam_type, pages FROM papers ORDER BY exam_type")
+        self.assertEqual([(r["exam_type"], r["pages"]) for r in rows], [("ESE", 3), ("MSE1", 2), ("MSE2", 2)])
+
+    def test_a_real_copy_of_a_stored_long_paper_is_still_refused(self):
+        files = self.files
+        norm = __import__("pdfutil").normalize_files(files)
+        with self.db.session() as c:
+            store.insert_paper(c, {"branch": "IT", "semester": 3, "subject_code": "BTITPC07IT3T",
+                                   "subject_name": "Computer Architecture & Organization", "exam_type": "MSE2",
+                                   "season": "WINTER", "exam_year": 2026, "pages": 7}, norm.pdf, norm.sha256)
+        o = self.run_bundle([self.paper(1, "MSE-II")], files=files)      # the AI sees just one paper
+        self.assertEqual(o.title, "Already in the app")
+        self.assertEqual(counts(self.db), 1)
