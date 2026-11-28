@@ -61,8 +61,9 @@ def _rank(name: str):
     return (is_preview, is_lite, -version, n)
 
 
-def pick_models(listing: dict, limit: int = 3) -> list[str]:
-    """From Google's model list, pick the best few 'flash' models that can read images."""
+def pick_models(listing: dict, limit: int = 4) -> list[str]:
+    """From Google's model list pick the best 'flash' models that can read images, mixing full flash
+    and flash-lite: the free quota is counted per model, and lite models have the most free requests."""
     ranked = []
     for model in listing.get("models", []):
         name = model.get("name", "")
@@ -74,7 +75,14 @@ def pick_models(listing: dict, limit: int = 3) -> list[str]:
             continue
         ranked.append((key, name))
     ranked.sort()
-    return [name for _key, name in ranked[:limit]]
+    full = [n for k, n in ranked if not k[1]]
+    lite = [n for k, n in ranked if k[1]]
+    mixed = []
+    for i in range(max(len(full), len(lite))):
+        for pool in (full, lite):
+            if i < len(pool):
+                mixed.append(pool[i])
+    return mixed[:limit]
 
 
 def _list_models(api_key: str) -> list[str]:
@@ -149,34 +157,37 @@ def _small(jpeg: bytes) -> bytes:
 
 
 _DIAG = {"at": 0.0, "result": None}
+_COOL: dict[str, float] = {}      # model -> time until which it is skipped after "quota exceeded"
+COOL_SECONDS = 600
 
 
 def diagnose(api_key: str, configured_models: list[str] | None = None) -> dict:
-    """A tiny test call to Gemini that says WHY reading papers fails. Cached for a minute."""
+    """A tiny test call to every candidate model that says WHY reading papers fails. Cached for a minute."""
     with _LOCK:
         if _DIAG["result"] and time.time() - _DIAG["at"] < 60:
             return _DIAG["result"]
-    out = {"key_set": bool(api_key)}
+    out = {"key_set": bool(api_key), "ok": False, "models": {}}
     try:
         if not api_key:
             raise AIUnavailable("GEMINI_API_KEY is not set in the hosting settings.")
-        models = candidate_models(api_key, configured_models or [])
-        out["models"] = models
-        r = requests.post(f"{API}/{models[0]}:generateContent",
-                          json={"contents": [{"role": "user", "parts": [{"text": "Reply with the word OK."}]}]},
-                          headers={"x-goog-api-key": api_key}, timeout=20)
-        out["status"] = r.status_code
-        if r.status_code == 200:
-            out["ok"] = True
-        else:
+        for model in candidate_models(api_key, configured_models or []):
             try:
-                msg = r.json().get("error", {}).get("message", "")
-            except Exception:
-                msg = r.text
-            out["ok"] = False
-            out["error"] = str(msg).replace(api_key, "***")[:240]
+                r = requests.post(f"{API}/{model}:generateContent",
+                                  json={"contents": [{"role": "user", "parts": [{"text": "Reply with the word OK."}]}]},
+                                  headers={"x-goog-api-key": api_key}, timeout=20)
+            except Exception as exc:
+                out["models"][model] = f"network problem ({type(exc).__name__})"
+                continue
+            if r.status_code == 200:
+                out["models"][model] = "works"
+                out["ok"] = True
+            else:
+                try:
+                    msg = r.json().get("error", {}).get("message", "")
+                except Exception:
+                    msg = r.text
+                out["models"][model] = f"{r.status_code}: " + str(msg).replace(api_key, "***")[:140]
     except Exception as exc:
-        out["ok"] = False
         out["error"] = str(exc).replace(api_key or "\0", "***")[:240]
     with _LOCK:
         _DIAG.update(at=time.time(), result=out)
@@ -207,7 +218,11 @@ def extract(page_jpegs: list[bytes], api_key: str, configured_models: list[str] 
     }
     started = time.time()
     last_error = "unknown error"
-    for model in candidate_models(api_key, configured_models or []):
+    models = candidate_models(api_key, configured_models or [])
+    ready = [m for m in models if _COOL.get(m, 0) < time.time()]
+    if not ready:
+        raise AIUnavailable("Gemini quota is used up for now (every model answered 429).")
+    for model in ready:
         if time.time() - started > TOTAL_BUDGET:
             break
         try:
@@ -223,6 +238,8 @@ def extract(page_jpegs: list[bytes], api_key: str, configured_models: list[str] 
             raise AIUnavailable("The Gemini API key was rejected.")
         if r.status_code != 200:
             last_error = f"{model} answered {r.status_code}"
+            if r.status_code == 429:
+                _COOL[model] = time.time() + COOL_SECONDS     # out of free quota: try the next model
             if r.status_code == 404:
                 with _LOCK:
                     _MODEL_CACHE["at"] = 0.0  # model list is stale; look again next time

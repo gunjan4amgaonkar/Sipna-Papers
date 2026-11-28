@@ -47,7 +47,26 @@ class Picking(unittest.TestCase):
         self.assertEqual(picked[0], "models/gemini-3.8-flash")
         for bad in ("image", "live", "tts", "embedding", "gemma", "exp"):
             self.assertFalse(any(bad in m for m in picked), bad)
-        self.assertEqual(len(picked), 3)
+        self.assertEqual(len(picked), 4)
+        self.assertTrue(any("lite" in m for m in picked))     # lite models have the most free quota
+
+    def test_a_model_out_of_quota_is_skipped_and_the_next_one_is_used(self):
+        ai._COOL.clear()
+        ai._MODEL_CACHE.update(at=0.0, models=[])
+        calls = []
+
+        def fake_post(url, **kw):
+            calls.append(url)
+            first_model = "gemini-3.8-flash:"
+            return Resp(429, {"error": {"message": "quota"}}) if first_model in url else Resp(200, reply(GOOD))
+        with mock.patch("ai.requests.get", return_value=Resp(200, LISTING)), mock.patch("ai.requests.post", side_effect=fake_post):
+            self.assertEqual(ai.extract([b"x"], "KEY"), GOOD)
+            self.assertEqual(len(calls), 2)
+            calls.clear()
+            ai.extract([b"x"], "KEY")                 # the first model is now resting
+            self.assertEqual(len(calls), 1)
+            self.assertNotIn("gemini-3.8-flash:", calls[0])
+        ai._COOL.clear()
 
     def test_empty_listing(self):
         self.assertEqual(ai.pick_models({}), [])
@@ -68,6 +87,7 @@ class Parsing(unittest.TestCase):
 class Extract(unittest.TestCase):
     def setUp(self):
         ai._MODEL_CACHE.update(at=0.0, models=[])
+        ai._COOL.clear()
 
     def test_no_key(self):
         with self.assertRaises(ai.AIUnavailable):
