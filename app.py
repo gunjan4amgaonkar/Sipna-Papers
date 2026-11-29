@@ -332,7 +332,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-11-29-elective-depts"}
+        return {"ok": True, "version": "2026-11-29-fast"}
 
     @app.get("/sw.js")
     def service_worker():

@@ -177,3 +177,44 @@ class ReadInGroups(unittest.TestCase):
                 mock.patch.object(ai, "_image_part", return_value={"inline_data": {}}):
             with self.assertRaises(ai.AIUnavailable):
                 ai.extract_many([b"x"] * 7, "key", [])
+
+
+class HedgedRead(unittest.TestCase):
+    def test_slow_first_model_does_not_hold_up_the_answer(self):
+        import time as _t
+        from unittest import mock
+
+        class R:
+            status_code = 200
+            def __init__(self, text): self._t = text
+            def json(self): return {"candidates": [{"content": {"parts": [{"text": self._t}]}}]}
+
+        def fake_post(url, **kw):
+            if "slow" in url:
+                _t.sleep(3)
+                return R('{"who": "slow"}')
+            return R('{"who": "fast"}')
+
+        with mock.patch.object(ai, "HEDGE_AFTER", 0.3), mock.patch.object(ai.requests, "post", fake_post):
+            t = _t.time()
+            out = ai._run([{"text": "x"}], "key", ["slow-model", "fast-model"], 10, 20, 100)
+        self.assertEqual(out["who"], "fast")
+        self.assertLess(_t.time() - t, 2)
+
+    def test_failing_model_falls_through_to_the_next(self):
+        from unittest import mock
+
+        class R:
+            def __init__(self, code, text="{}"): self.status_code, self._t = code, text
+            def json(self): return {"candidates": [{"content": {"parts": [{"text": self._t}]}}]}
+
+        def fake_post(url, **kw):
+            return R(429) if "bad" in url else R(200, '{"ok": 1}')
+
+        ai._COOL.clear()
+        with mock.patch.object(ai.requests, "post", fake_post):
+            self.assertEqual(ai._run([{"text": "x"}], "key", ["bad-model", "good-model"], 10, 20, 100)["ok"], 1)
+            with mock.patch.object(ai.requests, "post", lambda *a, **k: R(500)):
+                with self.assertRaises(ai.AIUnavailable):
+                    ai._run([{"text": "x"}], "key", ["a-model", "b-model"], 10, 20, 100)
+        ai._COOL.clear()
