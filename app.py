@@ -168,6 +168,25 @@ def create_app(overrides: dict | None = None) -> Flask:
             with db.session() as c:
                 counts = store.section_counts(store.branch_counts(c))
             return render_template("electives.html", code=code, counts=counts, total=counts[code])
+        return _dept_page(code, None)
+
+    @app.get("/dept/<code>/sem/<int:sem>")
+    def dept_sem(code, sem):
+        code = code.upper()
+        code = rules.elective_section(*code.split("-", 1)) if "-" in code else code
+        if code not in rules.BRANCH_NAMES or code in rules.ELECTIVE_BRANCHES or code == "ASH":
+            abort(404)
+        return _dept_page(code, sem)
+
+    @app.get("/dept/ASH/term/<season>")
+    def dept_term(season):
+        season = season.upper()
+        if season not in rules.SEASON_LABEL:
+            abort(404)
+        return _dept_page("ASH", season)
+
+    def _dept_page(code, which):
+        """Department landing (which=None: one tile per semester) or one semester / term on its own page."""
         with db.session() as c:
             rows = store.branch_papers(c, code)
         if code == "ASH":
@@ -179,14 +198,18 @@ def create_app(overrides: dict | None = None) -> Flask:
                     mine = [r for r in rows if r["season"] == season and r["semester"] == group]
                     groups.append((group, store.group_subjects(mine)))
                 terms.append((season, season_name, groups, sum(len(g[1]) for g in groups)))
-            return render_template("dept.html", code=code, by_sem=[], terms=terms, total=len(rows))
+            current = next((t for t in terms if t[0] == which), None)
+            return render_template("dept.html", code=code, by_sem=[], terms=terms, total=len(rows), which=which, current=current)
         subjects = store.group_subjects(rows)
         shown = list(store.semesters_for_branch(code))
         for s in subjects:
             if s["semester"] not in shown:
                 shown.append(s["semester"])
         by_sem = [(sem, [s for s in subjects if s["semester"] == sem]) for sem in sorted(shown)]
-        return render_template("dept.html", code=code, by_sem=by_sem, total=len(rows))
+        current = next((t for t in by_sem if t[0] == which), None)
+        if which is not None and current is None:
+            abort(404)
+        return render_template("dept.html", code=code, by_sem=by_sem, terms=[], total=len(rows), which=which, current=current)
 
     @app.get("/subject/<code>")
     def subject(code):
@@ -420,7 +443,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-12-01-lite-first"}
+        return {"ok": True, "version": "2026-12-01-sempages"}
 
     @app.get("/sw.js")
     def service_worker():

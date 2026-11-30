@@ -1,48 +1,77 @@
 {% extends "base.html" %}
 {% from "_macros.html" import subject_cards with context %}
-{% set EMOJI = {'CSE': '💻', 'ENTC': '📡', 'IT': '🌐', 'CIVIL': '🏗️', 'MECH': '⚙️', 'AIDS': '🤖', 'ASH': '🎓'} %}
+{% set kind = elective_kind_of_section(code) %}
+{% set dept_part = code.split('-')[1] if '-' in code else code %}
+{% set EMOJI = {'CSE': '💻', 'ENTC': '📡', 'IT': '🌐', 'CIVIL': '🏗️', 'MECH': '⚙️', 'AIDS': '🤖', 'OE': '🎯', 'MDM': '🧩', 'ASH': '🎓'} %}
 {% block title %}{{ BRANCH_NAMES[code] }} papers - Sipna Papers{% endblock %}
 {% block content %}
-<nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a> <span aria-hidden="true">/</span> <span>{{ code }}</span></nav>
+{% set here = (current[1] if code == 'ASH' else semester_label(current[0])) if current else none %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a> <span aria-hidden="true">/</span> {% if kind %}<a href="{{ url_for('dept', code=kind) }}">{{ kind }}</a> <span aria-hidden="true">/</span> {% if here %}<a href="{{ url_for('dept', code=code) }}">{{ dept_part }}</a>{% else %}<span>{{ dept_part }}</span>{% endif %}{% else %}{% if here %}<a href="{{ url_for('dept', code=code) }}">{{ code }}</a>{% else %}<span>{{ code }}</span>{% endif %}{% endif %}{% if here %} <span aria-hidden="true">/</span> <span>{{ here }}</span>{% endif %}</nav>
 
-<header class="banner bt-{{ code|lower }} pop">
-  <span class="banner-emoji" aria-hidden="true">{{ EMOJI[code] }}</span>
+<header class="banner bt-{{ dept_part|lower }} pop">
+  <span class="banner-emoji" aria-hidden="true">{{ EMOJI[dept_part] }}</span>
   <div>
     <h1>{{ BRANCH_NAMES[code] }}</h1>
-    <p class="banner-sub"><b>{{ total }}</b> paper{{ 's' if total != 1 }} · tap a glowing tag to open it</p>
+    <p class="banner-sub"><b>{{ total }}</b> paper{{ 's' if total != 1 }} · {{ "pick a semester" if which is none else "tap a glowing tag to open it" }}</p>
   </div>
 </header>
 
-<div class="legend" aria-hidden="true">
+{% if which is not none %}<div class="legend" aria-hidden="true">
   <span><i class="slot slot-on ex-mse1">MSE 1</i> available</span>
   <span><i class="slot slot-off">MSE 2</i> not uploaded yet</span>
-</div>
+</div>{% endif %}
 
-{% if code != 'ASH' %}
+{% if kind %}
+  <p class="note">{{ 'Open electives' if kind == 'OE' else 'Multidisciplinary minor (MDM) subjects' }} offered by this department, semester 3 to 8. <a href="{{ url_for('dept', code=kind) }}">Other departments</a></p>
+{% elif code != 'ASH' %}
   <p class="note">Looking for first year? Those subjects are the same for every branch, so they live under <a href="{{ url_for('dept', code='ASH') }}">First year</a>.</p>
 {% endif %}
 
-<div class="sticky-tools" data-spy>
+{% macro sem_href(sem) %}{{ url_for('dept_sem', code=code, sem=sem) }}{% endmacro %}
+
+{% if which is none %}
+<ul class="tiles">
+  {% if code == 'ASH' %}
+    {% for season, season_name, groups, n in terms %}
+    <li><a class="tile bt-{{ dept_part|lower }}" href="{{ url_for('dept_term', season=season|lower) }}">
+      <span class="tile-code">{{ 'W' if season == 'WINTER' else 'S' }}</span>
+      <span class="tile-name">{{ season_name }} exams</span>
+      <span class="tile-count {{ 'is-empty' if not n }}">{% if n %}{{ n }} subject{{ 's' if n != 1 }}{% else %}Coming soon{% endif %}</span>
+    </a></li>
+    {% endfor %}
+  {% else %}
+    {% for sem, subjects in by_sem %}
+    <li><a class="tile bt-{{ dept_part|lower }}" href="{{ sem_href(sem) }}">
+      <span class="tile-code">{{ semester_badge(sem) }}</span>
+      <span class="tile-name">{{ semester_label(sem) }}</span>
+      <span class="tile-count {{ 'is-empty' if not subjects }}">{% if subjects %}{{ subjects|length }} subject{{ 's' if subjects|length != 1 }}{% else %}Coming soon{% endif %}</span>
+    </a></li>
+    {% endfor %}
+  {% endif %}
+</ul>
+{% else %}
+<div class="sticky-tools">
   <label class="sr" for="filter">Filter subjects on this page</label>
   <div class="filter">
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input id="filter" type="search" placeholder="Filter subjects…" autocomplete="off" data-filter>
   </div>
-  <div class="semrail" role="navigation" aria-label="Jump to semester">
+  <div class="semrail" role="navigation" aria-label="Other semesters">
     {% if code == 'ASH' %}
       {% for season, season_name, groups, n in terms %}
-        <a class="semchip" href="#term-{{ season|lower }}">{{ season_name }}{% if n %} <b>{{ n }}</b>{% endif %}</a>
+        <a class="semchip{{ ' on' if season == which }}" href="{{ url_for('dept_term', season=season|lower) }}"{% if season == which %} aria-current="page"{% endif %}>{{ season_name }}{% if n %} <b>{{ n }}</b>{% endif %}</a>
+      {% endfor %}
+    {% else %}
+      {% for sem, subjects in by_sem %}
+        <a class="semchip{{ ' on' if sem == which }}" href="{{ sem_href(sem) }}"{% if sem == which %} aria-current="page"{% endif %}>{{ semester_short(sem) }}{% if subjects %} <b>{{ subjects|length }}</b>{% endif %}</a>
       {% endfor %}
     {% endif %}
-    {% for sem, subjects in by_sem %}
-      <a class="semchip" href="#sem{{ sem }}">{{ semester_short(sem) }}{% if subjects %} <b>{{ subjects|length }}</b>{% endif %}</a>
-    {% endfor %}
   </div>
 </div>
 
 {% if code == 'ASH' %}
-{% for season, season_name, groups, n in terms %}
-<section class="block sem" id="term-{{ season|lower }}" data-filter-group>
+{% set season, season_name, groups, n = current %}
+<section class="block sem" data-filter-group>
   <div class="sem-head">
     <span class="sem-num" aria-hidden="true">{{ 'W' if season == 'WINTER' else 'S' }}</span>
     <div>
@@ -64,11 +93,9 @@
   </div>
   {% endfor %}
 </section>
-{% endfor %}
-{% endif %}
-
-{% for sem, subjects in by_sem %}
-<section class="block sem" id="sem{{ sem }}" data-filter-group>
+{% else %}
+{% set sem, subjects = current %}
+<section class="block sem" data-filter-group>
   <div class="sem-head">
     <span class="sem-num" aria-hidden="true">{{ semester_badge(sem) }}</span>
     <div>
@@ -85,10 +112,11 @@
     </div>
   {% endif %}
 </section>
-{% endfor %}
+{% endif %}
+{% endif %}
 
-<div id="no-match" class="empty empty-center" hidden>
+{% if which is not none %}<div id="no-match" class="empty empty-center" hidden>
   <p><strong>No subject matches that 🔍</strong> Try fewer letters, or search every department.</p>
   <a class="btn-small" href="{{ url_for('search') }}">Search everywhere</a>
-</div>
+</div>{% endif %}
 {% endblock %}

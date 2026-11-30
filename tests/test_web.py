@@ -11,6 +11,16 @@ from helpers import good_meta, make_photo
 from app import create_app
 
 
+
+def dept_all(client, code):
+    """Department landing page plus every semester (or First-year term) page, as one string."""
+    out = client.get(f"/dept/{code}").get_data(as_text=True)
+    pages = ["term/winter", "term/summer"] if code == "ASH" else [f"sem/{n}" for n in range(3, 9)]
+    for p in pages:
+        out += client.get(f"/dept/{code}/{p}").get_data(as_text=True)
+    return out
+
+
 class WebCase(unittest.TestCase):
     def setUp(self):
         _db, self.path = helpers.temp_db(seed=False)
@@ -55,11 +65,11 @@ class Browse(WebCase):
 
     def test_every_department_page_has_the_empty_message_when_it_has_no_papers(self):
         for code in ["CSE", "ENTC", "CIVIL", "MECH", "AIDS", "IT"]:
-            html = self.c.get(f"/dept/{code}").get_data(as_text=True)
+            html = dept_all(self.c, code)
             self.assertIn("Nothing here yet", html, code)
             for sem in ("Semester III", "Semester IV", "Semester VIII"):
                 self.assertIn(sem, html, code)
-        html = self.c.get("/dept/ASH").get_data(as_text=True)
+        html = dept_all(self.c, "ASH")
         self.assertIn("Chemistry Group", html)
         self.assertIn("Physics Group", html)
         self.assertNotIn("Semester I<", html)
@@ -82,10 +92,9 @@ class Browse(WebCase):
                 store.insert_paper(c, {"branch": "ASH", "semester": grp, "subject_code": code, "subject_name": name,
                                        "exam_type": "MSE1", "season": season, "exam_year": year, "pages": 1},
                                    b"%PDF-1.4 x", f"hash{i}")
-        html = self.c.get("/dept/ASH").get_data(as_text=True)
-        w, s_ = html.index('id="term-winter"'), html.index('id="term-summer"')
-        self.assertLess(w, s_)
-        winter, summer = html[w:s_], html[s_:]
+        winter = self.c.get("/dept/ASH/term/winter").get_data(as_text=True)
+        summer = self.c.get("/dept/ASH/term/summer").get_data(as_text=True)
+        html = winter + summer
         # Winter has the chemistry paper and the physics paper; Summer only the chemistry one.
         self.assertIn("Engineering Chemistry", winter)
         self.assertIn("Engineering Physics", winter)
@@ -99,6 +108,8 @@ class Browse(WebCase):
     def test_upper_year_pages_are_unchanged(self):
         html = self.c.get("/dept/IT").get_data(as_text=True)
         self.assertNotIn('id="term-winter"', html)
+        self.assertIn('href="/dept/IT/sem/3"', html)             # semesters are links to their own pages
+        self.assertNotIn('href="#sem3"', html)
         self.assertIn("Semester III", html)
 
     def test_unknown_things_are_404_not_500(self):
@@ -146,13 +157,13 @@ class Library(WebCase):
         self.assertIn("16 papers", home)         # IT
         self.assertIn("2 papers", home)          # AIDS
         self.assertIn("Coming soon", home)       # CSE etc.
-        it = self.c.get("/dept/IT").get_data(as_text=True)
+        it = dept_all(self.c, "IT")
         for name in ["Computer Architecture", "Data Structures", "Object Oriented", "Discrete Structures",
                      "Management Information System", "Soft Skills and Presentation Skills"]:
             self.assertIn(name, it)
         self.assertNotIn("OE-I", it)
         self.assertIn("slot-off", it)   # Discrete Structures has no MSE 1 / ESE
-        aids = self.c.get("/dept/AIDS").get_data(as_text=True)
+        aids = dept_all(self.c, "AIDS")
         self.assertIn("Fundamentals of Artificial Intelligence", aids)
 
     def test_search_by_name_exam_and_season_but_not_by_code(self):
@@ -481,13 +492,13 @@ class ElectiveSections(WebCase):
         with self.app.extensions["db"].session() as c:
             self.assertEqual(store.regroup_electives(c), 2)
             self.assertEqual(store.regroup_electives(c), 0)            # nothing left to move: safe on every start
-        it = self.c.get("/dept/IT").get_data(as_text=True)
+        it = dept_all(self.c, "IT")
         self.assertIn("Computer Architecture", it)
         self.assertNotIn("Soft Skills", it)
-        oe_it = self.c.get("/dept/OE-IT").get_data(as_text=True)
+        oe_it = dept_all(self.c, "OE-IT")
         self.assertIn("Soft Skills and Presentation Skills", oe_it)
         self.assertNotIn("Fundamentals of Artificial", oe_it)
-        mdm_ai = self.c.get("/dept/MDM-AIDS").get_data(as_text=True)
+        mdm_ai = dept_all(self.c, "MDM-AIDS")
         self.assertIn("Fundamentals of Artificial Intelligence", mdm_ai)
         self.assertIn("1 paper", self.c.get("/dept/OE").get_data(as_text=True))
         self.assertEqual(self.c.get("/subject/BTALOE03IT3T").status_code, 200)
@@ -503,7 +514,7 @@ class ElectiveSections(WebCase):
                          term="SY-BTECH(SEM-III) MSE-I W-26 WINTER - 2026", branch_text="CIVIL")
         r = self.upload(meta)
         self.assertIn("Open Electives (OE)", r.get_data(as_text=True))
-        self.assertIn("Soft Skills", self.c.get("/dept/OE-IT").get_data(as_text=True))
+        self.assertIn("Soft Skills", dept_all(self.c, "OE-IT"))
 
 
 class ReportPaper(WebCase):
@@ -606,7 +617,7 @@ class InstantUpload(unittest.TestCase):
                 content_type="multipart/form-data")
         self.assertEqual(r.status_code, 200)                      # no waiting page, no redirect
         self.assertIn("Paper added", r.get_data(as_text=True))
-        self.assertIn("Computer Architecture", self.c.get("/dept/IT").get_data(as_text=True))
+        self.assertIn("Computer Architecture", dept_all(self.c, "IT"))
 
 
 class BusyReaderRetry(unittest.TestCase):
@@ -646,3 +657,33 @@ class BusyReaderRetry(unittest.TestCase):
                 time.sleep(0.05)
         self.assertEqual(len(calls), 2)                    # the second try worked
         self.assertIn("Paper added", page)
+
+
+
+class SemesterPages(WebCase):
+    def test_each_semester_has_its_own_page(self):
+        import store
+        with self.app.extensions["db"].session() as c:
+            store.insert_paper(c, {"branch": "IT", "semester": 3, "subject_code": "BTITPC07IT3T",
+                                   "subject_name": "Computer Architecture", "exam_type": "MSE1", "season": "WINTER",
+                                   "exam_year": 2025, "pages": 1}, b"%PDF-1.4 x", "h1")
+        landing = self.c.get("/dept/IT").get_data(as_text=True)
+        self.assertNotIn("Computer Architecture", landing)           # list lives on the semester page
+        for n in range(3, 9):
+            self.assertIn(f'href="/dept/IT/sem/{n}"', landing)
+        sem3 = self.c.get("/dept/IT/sem/3").get_data(as_text=True)
+        self.assertIn("Computer Architecture", sem3)
+        self.assertIn('aria-current="page"', sem3)
+        self.assertIn('href="/dept/IT/sem/4"', sem3)                 # switching semester = another page
+        self.assertNotIn("Computer Architecture", self.c.get("/dept/IT/sem/4").get_data(as_text=True))
+
+    def test_bad_semester_pages_are_404(self):
+        for p in ["/dept/IT/sem/1", "/dept/IT/sem/9", "/dept/NOPE/sem/3", "/dept/OE/sem/3", "/dept/ASH/sem/1",
+                  "/dept/ASH/term/autumn"]:
+            self.assertEqual(self.c.get(p).status_code, 404, p)
+
+    def test_elective_sections_and_first_year_pages_work(self):
+        self.assertEqual(self.c.get("/dept/OE-IT/sem/5").status_code, 200)
+        self.assertIn("/dept/OE-IT/sem/6", self.c.get("/dept/OE-IT").get_data(as_text=True))
+        self.assertEqual(self.c.get("/dept/ASH/term/winter").status_code, 200)
+        self.assertIn("/dept/ASH/term/summer", self.c.get("/dept/ASH").get_data(as_text=True))
