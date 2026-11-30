@@ -126,8 +126,27 @@ def update_paper(c, paper_id: int, f: dict) -> None:
 
 
 def delete_paper(c, paper_id: int) -> None:
+    c.run("DELETE FROM paper_reports WHERE paper_id = ?", (paper_id,))
     c.run("DELETE FROM paper_files WHERE paper_id = ?", (paper_id,))
     c.run("DELETE FROM papers WHERE id = ?", (paper_id,))
+
+
+REPORTS_TO_REMOVE = 3     # this many different students must report a paper before it is taken down
+
+
+def report_paper(c, paper_id: int, who: str, limit: int = REPORTS_TO_REMOVE) -> str:
+    """A student says a paper is wrong or unreadable. Returns 'missing', 'reported' or 'removed'.
+    Each student counts once per paper. Enough different reports remove the paper, so the right
+    one can be uploaded again. Nobody has to review anything."""
+    if not c.one("SELECT id FROM papers WHERE id = ?", (paper_id,)):
+        return "missing"
+    c.run("INSERT INTO paper_reports (paper_id, who, created_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+          (paper_id, who, now()))
+    n = c.one("SELECT COUNT(*) AS n FROM paper_reports WHERE paper_id = ?", (paper_id,))["n"]
+    if n >= limit:
+        delete_paper(c, paper_id)
+        return "removed"
+    return "reported"
 
 
 # ----------------------------------------------------------------------------- abuse limits

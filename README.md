@@ -113,3 +113,17 @@ with MSE 1 / MSE 2 / ESE papers. A paper goes there when its course code has `OE
 example `BTALOE03IT3T`; the department comes from the letters before the semester digit), or when the student picks a
 "Subject type" in the manual form (2nd to final year only) together with the department that offers it. Papers
 filed earlier are moved into the right department section automatically at start-up; nothing is deleted.
+
+## Handover: keeping the app alive after the founders leave
+Nobody has to approve papers. The AI checks each upload, and students can press "Wrong or unreadable?" under a paper.
+When 3 different students report the same paper it is taken down automatically, so the right one can be uploaded again.
+
+The app needs these accounts. Keep them in the name of the club, not of one person, and give 2-3 juniors access:
+- **GitHub** repo `gunjan4amgaonkar/Sipna-Papers` (move it to a GitHub organization, add juniors as owners).
+- **Render** web service (deploys branch `main`). Start command and settings are in `render.yaml`.
+- **Neon** Postgres database; its connection string is the `DATABASE_URL` setting in Render.
+- **Google AI Studio** API key for Gemini: the `GEMINI_API_KEY` setting in Render.
+- **UptimeRobot** monitor on `/healthz` every 5 minutes (keeps the free Render service awake).
+To redeploy somewhere else: create a Render web service from the repo, set `DATABASE_URL`, `GEMINI_API_KEY`,
+`SECRET_KEY`, and the app creates its tables on first start.
+Every error a visitor sees is a plain message; the technical cause is only written to Render -> Logs.

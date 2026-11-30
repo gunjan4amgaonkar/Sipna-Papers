@@ -192,6 +192,12 @@ class Database:
                 paper_id INTEGER PRIMARY KEY REFERENCES papers(id) ON DELETE CASCADE,
                 data {blob} NOT NULL
             )""",
+            """CREATE TABLE IF NOT EXISTS paper_reports (
+                paper_id INTEGER NOT NULL REFERENCES papers(id) ON DELETE CASCADE,
+                who TEXT NOT NULL,
+                created_at BIGINT NOT NULL,
+                PRIMARY KEY (paper_id, who)
+            )""",
             f"""CREATE TABLE IF NOT EXISTS upload_log (
                 id {pk},
                 ip_hash TEXT NOT NULL,
