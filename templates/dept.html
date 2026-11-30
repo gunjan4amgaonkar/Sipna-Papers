@@ -30,25 +30,25 @@
 {% macro sem_href(sem) %}{{ url_for('dept_sem', code=code, sem=sem) }}{% endmacro %}
 
 {% if which is none %}
-<ul class="tiles">
+<nav class="semlist" aria-label="Semesters">
   {% if code == 'ASH' %}
     {% for season, season_name, groups, n in terms %}
-    <li><a class="tile bt-{{ dept_part|lower }}" href="{{ url_for('dept_term', season=season|lower) }}">
-      <span class="tile-code">{{ 'W' if season == 'WINTER' else 'S' }}</span>
-      <span class="tile-name">{{ season_name }} exams</span>
-      <span class="tile-count {{ 'is-empty' if not n }}">{% if n %}{{ n }} subject{{ 's' if n != 1 }}{% else %}Coming soon{% endif %}</span>
-    </a></li>
+    <a class="semrow" href="{{ url_for('dept_term', season=season|lower) }}">
+      <span class="sem-num" aria-hidden="true">{{ 'W' if season == 'WINTER' else 'S' }}</span>
+      <span class="semrow-name">{{ season_name }} exams</span>
+      <span class="semrow-count">{% if n %}<b>{{ n }}</b> subject{{ 's' if n != 1 }}{% else %}Coming soon{% endif %}</span>
+    </a>
     {% endfor %}
   {% else %}
     {% for sem, subjects in by_sem %}
-    <li><a class="tile bt-{{ dept_part|lower }}" href="{{ sem_href(sem) }}">
-      <span class="tile-code">{{ semester_badge(sem) }}</span>
-      <span class="tile-name">{{ semester_label(sem) }}</span>
-      <span class="tile-count {{ 'is-empty' if not subjects }}">{% if subjects %}{{ subjects|length }} subject{{ 's' if subjects|length != 1 }}{% else %}Coming soon{% endif %}</span>
-    </a></li>
+    <a class="semrow" href="{{ sem_href(sem) }}">
+      <span class="sem-num" aria-hidden="true">{{ semester_badge(sem) }}</span>
+      <span class="semrow-name">{{ semester_label(sem) }}<small>{{ year_title(sem) }}</small></span>
+      <span class="semrow-count">{% if subjects %}<b>{{ subjects|length }}</b> subject{{ 's' if subjects|length != 1 }}{% else %}Coming soon{% endif %}</span>
+    </a>
     {% endfor %}
   {% endif %}
-</ul>
+</nav>
 {% else %}
 <div class="sticky-tools">
   <label class="sr" for="filter">Filter subjects on this page</label>
