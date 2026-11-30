@@ -29,7 +29,7 @@ from seed import seed_if_needed
 HERE = os.path.dirname(os.path.abspath(__file__))
 CODE_RE = re.compile(r"^[A-Z0-9]{6,40}$")
 JOB_RE = re.compile(r"^[0-9]{10}[A-Za-z0-9_-]{20,48}$")
-JOB_LOST_AFTER = 240      # seconds: a job that has not finished by then was lost (the server restarted)
+JOB_LOST_AFTER = 600      # seconds: a job that has not finished by then was lost (the server restarted)
 
 
 def create_app(overrides: dict | None = None) -> Flask:
@@ -261,7 +261,7 @@ def create_app(overrides: dict | None = None) -> Flask:
             started = time.time()
             with job_slots:
                 waited = time.time() - started
-                outcome = service.process_upload(db, cfg, files, who)
+                outcome = service.process_many(db, cfg, files, who)
             logging.getLogger("sipna").info("Upload finished in %.1fs (waited %.1fs for a free slot): %s",
                                             time.time() - started, waited, outcome.kind)
         except Exception:
@@ -290,7 +290,7 @@ def create_app(overrides: dict | None = None) -> Flask:
             except Exception:
                 app.logger.exception("COULD NOT START UPLOAD JOB")   # fall back to doing it right here
         try:
-            outcome = service.process_upload(db, cfg, files, ip_hash())
+            outcome = service.process_many(db, cfg, files, ip_hash())
         except Exception:
             # Show the cause in the hosting logs (Render -> Logs) and give the student a calm message.
             app.logger.exception("UPLOAD FAILED")
@@ -355,7 +355,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-11-30-report"}
+        return {"ok": True, "version": "2026-11-30-multi"}
 
     @app.get("/sw.js")
     def service_worker():

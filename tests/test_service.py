@@ -3,6 +3,7 @@ import threading
 import unittest
 
 import helpers
+import pdfutil
 import service
 import store
 from db import IntegrityViolation
@@ -673,3 +674,49 @@ class ConnectionPool(unittest.TestCase):
         for _ in range(5):
             dbm.Conn(Raw(), True, full).close()
         self.assertEqual(len(full.idle), dbm._Pool.MAX_IDLE)
+
+
+class SeveralFilesAtOnce(unittest.TestCase):
+    def setUp(self):
+        self.db, self.path = temp_db(seed=False)
+
+    def tearDown(self):
+        for suffix in ("", "-wal", "-shm", "-journal"):
+            try:
+                os.unlink(self.path + suffix)
+            except OSError:
+                pass
+
+    def pdf(self, seed):
+        return ("paper%d.pdf" % seed, pdfutil.normalize_files([("a.jpg", make_photo(seed=seed))]).pdf)
+
+    def reader(self):
+        exams = iter(["MSE-I", "MSE-II", "ESE"])
+        return lambda jpegs: good_meta(exam=next(exams), term="SY-BTECH(SEM-III) X W-26 WINTER - 2026")
+
+    def test_each_pdf_is_its_own_paper(self):
+        o = service.process_many(self.db, Cfg(), [self.pdf(301), self.pdf(302), self.pdf(303)], "ip", ai_extract=self.reader())
+        self.assertEqual(o.kind, "published", o.message)
+        self.assertEqual([i["status"] for i in o.items], ["added"] * 3)
+        self.assertEqual(counts(self.db), 3)
+
+    def test_one_bad_file_does_not_stop_the_others(self):
+        bad = ("broken.pdf", b"%PDF-1.4 this is not a real pdf")
+        o = service.process_many(self.db, Cfg(), [bad, self.pdf(311), self.pdf(312)], "ip", ai_extract=self.reader())
+        self.assertEqual([i["status"] for i in o.items], ["skipped", "added", "added"])
+        self.assertEqual(counts(self.db), 2)
+
+    def test_a_single_file_behaves_as_before(self):
+        o = service.process_many(self.db, Cfg(), [self.pdf(321)], "ip", ai_extract=self.reader())
+        self.assertEqual(o.kind, "published")
+        self.assertIsNone(o.items)
+
+    def test_photos_together_are_pages_of_one_upload(self):
+        seen = []
+        def reader(jpegs):
+            seen.append(len(jpegs)); return good_meta()
+        photos = [("p1.jpg", make_photo(seed=331)), ("p2.jpg", make_photo(seed=332))]
+        o = service.process_many(self.db, Cfg(), photos, "ip", ai_extract=reader,
+                                 ai_split=lambda jp: {"papers": [{"start_page": 1, **good_meta()}]})
+        self.assertEqual(o.kind, "published", o.message)
+        self.assertEqual(counts(self.db), 1)

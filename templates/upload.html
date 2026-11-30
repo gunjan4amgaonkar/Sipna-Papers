@@ -14,9 +14,10 @@
           <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
         </span>
         <span class="dz-title">Tap to add the paper</span>
-        <span class="dz-sub">PDF, or photos from camera or gallery</span>
+        <span class="dz-sub">PDF, or photos from camera or gallery. You can pick several files.</span>
       </label>
       <input id="files" class="file-input" name="files" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple required>
+      <p class="help">Each PDF is checked on its own. Photos you pick together are treated as pages, in the order you chose.</p>
       <ul id="file-list" class="file-list" aria-live="polite"></ul>
       <div id="meter" class="meter" hidden><i id="meter-fill"></i></div>
       <p id="file-warning" class="help warn" hidden></p>

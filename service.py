@@ -173,6 +173,53 @@ def _hold_item(db, pdf: bytes, sha: str, pages: int, where: str) -> dict:
             "link": f"/upload/details/{token}", "link_text": "Add details"}
 
 
+def _is_pdf(data: bytes) -> bool:
+    return bytes(data[:5]) == b"%PDF-"
+
+
+def process_many(db, cfg, files, ip_hash: str, **kw) -> Outcome:
+    """Several files chosen at once. Every PDF is its own upload (it may hold one paper or many); all photos
+    together are the pages of one upload, in the order chosen. One group behaves exactly like process_upload.
+    With more groups, one line per paper is shown and one problem never stops the others."""
+    files = [(n, b) for n, b in files if b]
+    groups = [[f] for f in files if _is_pdf(f[1])]
+    photos = [f for f in files if not _is_pdf(f[1])]
+    if photos:
+        groups.append(photos)
+    if len(groups) <= 1 or len(files) > pdfutil.MAX_FILES:
+        return process_upload(db, cfg, files, ip_hash, **kw)
+
+    items = []
+    for group in groups:
+        name = group[0][0] or "file" if len(group) == 1 else f"{len(group)} photos"
+        try:
+            out = process_upload(db, cfg, group, ip_hash, **kw)
+        except Exception:   # one file must never stop the rest
+            logging.getLogger("sipna").exception("Upload of %s failed", name)
+            items.append({"status": "skipped", "text": f"{name}: something went wrong, nothing was saved. Please upload it again."})
+            continue
+        if out.items:
+            items.append({"status": "heading", "text": name})
+            items.extend(out.items)
+        elif out.kind == "published":
+            items.append({"status": "added", "text": f"{name}: {out.message}", "link": out.link, "link_text": out.link_text})
+        elif out.kind == "manual" and out.token:
+            items.append({"status": "needs_details", "text": f"{name}: we could not read it clearly. Tell us what it is.",
+                          "link": f"/upload/details/{out.token}", "link_text": "Add details"})
+        else:
+            items.append({"status": "skipped", "text": f"{name}: {out.message}"})
+    added = sum(1 for i in items if i["status"] == "added")
+    waiting = sum(1 for i in items if i["status"] == "needs_details")
+    if added or waiting:
+        title = "Papers added - thank you!" if added else "Almost done"
+        message = (f"{added} added" if added else "Nothing added yet") + \
+                  (f". {waiting} need a few details from you." if waiting else ".")
+        kind = "published"
+    else:
+        title, message, kind = "Nothing was added", "None of these files could be added. Details are below.", "rejected"
+    return Outcome(kind, title, message, "/", "Back to browse", items=items)
+
+
 def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, ai_split=None) -> Outcome:
     """files = [(filename, bytes)]. `ai_extract`, `ai_split` and `catalog` can be replaced in tests."""
     ai_extract = ai_extract or (lambda jpegs: ai.extract(jpegs, cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS))
