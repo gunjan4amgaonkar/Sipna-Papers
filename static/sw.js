@@ -1,6 +1,6 @@
 // Keeps the app installable and the look instant on repeat visits.
 // Pages and papers are never cached, so students always see the newest papers.
-const CACHE = "sipna-papers-v13";
+const CACHE = "sipna-papers-v17";
 const ASSETS = ["/static/css/app.css?v=8", "/static/js/app.js?v=13", "/static/js/theme.js?v=1", "/static/icons/icon-192.png", "/offline"];
 
 self.addEventListener("install", (event) => {

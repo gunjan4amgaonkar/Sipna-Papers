@@ -331,12 +331,23 @@
     });
   }
 
+  // Read ahead: each photo is sent to the server as soon as it is picked, so the AI reads it while the student
+  // fills in the form. Failures are ignored: the normal upload still works.
+  function readAhead(f) {
+    try {
+      if (!f || !IMG_TYPE.test(f.type) || !window.fetch || !window.FormData) return;
+      var fd = new FormData();
+      fd.append("file", f, f.name);
+      window.fetch("/upload/precheck", { method: "POST", body: fd, credentials: "same-origin" }).catch(function () {});
+    } catch (e) { /* ignore */ }
+  }
+
   var preparing = 0;
   function addPicked(picked) {
     preparing += 1;
     render();
     var done = function (files) {
-      files.forEach(function (f) { if (f && !held.some(function (h) { return sameFile(h, f); })) held.push(f); });
+      files.forEach(function (f) { if (f && !held.some(function (h) { return sameFile(h, f); })) { held.push(f); readAhead(f); } });
       preparing -= 1;
       syncInput(); render();
     };

@@ -3,11 +3,13 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import os
 import re
 import secrets
 import sys
+import threading
 import time
 from types import SimpleNamespace
 
@@ -18,6 +20,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 import ai
 import catalog as catalog_module
 import rules
+import pdfutil
 import service
 import store
 from config import Config
@@ -25,7 +28,9 @@ from db import Database, IntegrityViolation
 from seed import seed_if_needed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-CODE_RE = re.compile(r"^[A-Z0-9]{6,20}$")
+CODE_RE = re.compile(r"^[A-Z0-9]{6,40}$")
+JOB_RE = re.compile(r"^[0-9]{10}[A-Za-z0-9_-]{20,48}$")
+JOB_LOST_AFTER = 600      # seconds: a job that has not finished by then was lost (the server restarted)
 
 
 def create_app(overrides: dict | None = None) -> Flask:
@@ -82,6 +87,15 @@ def create_app(overrides: dict | None = None) -> Flask:
     if cfg.SEED_ON_START:
         seed_if_needed(db)
     app.extensions["db"] = db
+    try:
+        with db.session() as c:
+            moved = store.regroup_electives(c)
+        if moved:
+            logging.getLogger("sipna").info("Moved %d open-elective / MDM paper(s) into their own sections", moved)
+    except Exception:
+        app.logger.exception("Could not regroup the elective papers")
+    if cfg.DATABASE_URL:      # wake the hosted database now, so the first student does not wait for it
+        threading.Thread(target=lambda: db.connect().close(), daemon=True).start()
     if cfg.GEMINI_API_KEY and cfg.DATABASE_URL:   # production only
         ai.warm_up(cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS)
 
@@ -109,6 +123,8 @@ def create_app(overrides: dict | None = None) -> Flask:
         return {
             "EXAM_LABEL": rules.EXAM_LABEL, "SEASON_LABEL": rules.SEASON_LABEL, "EXAMS": rules.EXAMS,
             "SEASONS": rules.SEASONS, "BRANCHES": rules.BRANCHES, "BRANCH_NAMES": rules.BRANCH_NAMES,
+            "DEPARTMENTS": rules.DEPARTMENTS, "SECTIONS": rules.ALL_SECTIONS, "ELECTIVE_BRANCHES": rules.ELECTIVE_BRANCHES,
+            "ELECTIVE_DEPARTMENTS": rules.ELECTIVE_DEPARTMENTS, "elective_kind_of_section": rules.elective_kind_of_section,
             "semester_label": rules.semester_label, "semester_short": rules.semester_short, "semester_badge": rules.semester_badge, "year_title": store.year_title,
             "csrf_token": csrf_token, "is_admin": bool(session.get("admin")),
         }
@@ -129,7 +145,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     @app.get("/")
     def home():
         with db.session() as c:
-            counts = store.branch_counts(c)
+            counts = store.section_counts(store.branch_counts(c))
             latest = store.latest_papers(c, 6)
             total = store.total_papers(c)
         return render_template("home.html", counts=counts, latest=latest, total=total)
@@ -144,8 +160,14 @@ def create_app(overrides: dict | None = None) -> Flask:
     @app.get("/dept/<code>")
     def dept(code):
         code = code.upper()
+        code = rules.elective_section(*code.split("-", 1)) if "-" in code else code
         if code not in rules.BRANCH_NAMES:
             abort(404)
+        if code in rules.ELECTIVE_BRANCHES:
+            # the OE / MDM page: one tile per department that offers electives
+            with db.session() as c:
+                counts = store.section_counts(store.branch_counts(c))
+            return render_template("electives.html", code=code, counts=counts, total=counts[code])
         with db.session() as c:
             rows = store.branch_papers(c, code)
         if code == "ASH":
@@ -197,22 +219,164 @@ def create_app(overrides: dict | None = None) -> Flask:
     def paper_download(paper_id):
         return _pdf(paper_id, True)
 
+    @app.post("/paper/<int:paper_id>/report")
+    def paper_report(paper_id):
+        check_csrf()
+        with db.session() as c:
+            if store.count_events(c, "report", 3600, ip_hash()) >= 20:
+                return render_template("message.html", title="Thank you",
+                                       text="You have already sent many reports. We will look at them.", back=request.referrer or "/"), 429
+            store.log_event(c, ip_hash(), "report")
+            result = store.report_paper(c, paper_id, ip_hash())
+        if result == "missing":
+            abort(404)
+        app.logger.info("Paper %s reported (%s)", paper_id, result)
+        text = ("Thanks. Several students said this paper is wrong, so it was taken down. "
+                "If you have the right one, please upload it." if result == "removed" else
+                "Thanks for telling us. If more students report it, it will be taken down.")
+        return render_template("message.html", title="Report received", text=text, back=request.referrer or "/")
+
+    job_slots = threading.BoundedSemaphore(2)    # at most two long uploads are processed at the same time
+
+    def job_save(jid, state, outcome=None, prefill=None):
+        payload = {"state": state, "t": int(time.time()), "prefill": prefill or {}}
+        if outcome is not None:
+            payload["o"] = {k: getattr(outcome, k, None) for k in
+                            ("kind", "title", "message", "link", "link_text", "token", "items", "timing")}
+        with db.session() as c:
+            store.set_state(c, f"job:{jid}", json.dumps(payload))
+
+    def job_load(jid):
+        with db.session() as c:
+            raw = store.get_state(c, f"job:{jid}")
+        return json.loads(raw) if raw else None
+
+    def failed_outcome(extra=""):
+        return service.Outcome("rejected", "Please try again in a little while",
+                               "Something went wrong while checking this paper. Nothing was saved. "
+                               "Please upload it again in a minute." + extra)
+
+    def run_job(jid, files, who, prefill):
+        outcome = None
+        try:
+            started = time.time()
+            with job_slots:
+                waited = time.time() - started
+                outcome = service.process_many(db, cfg, files, who)
+            # The student has usually left already. If the reader was only busy (quota, overload), try again a
+            # little later instead of asking them to come back.
+            for pause in (20, 60, 120):
+                if not (outcome.kind == "manual" and "busy" in (outcome.message or "")):
+                    break
+                time.sleep(pause)
+                with job_slots:
+                    outcome = service.process_many(db, cfg, files, who)
+            total = time.time() - started
+            logging.getLogger("sipna").info("Upload finished in %.1fs (waited %.1fs for a free slot): %s",
+                                            total, waited, outcome.kind)
+            step = next((t for t in reversed(service.TIMINGS) if t.get("at", 0) >= int(started) - 1), {})
+            outcome.timing = (f"{sum(len(b) for _, b in files) // 1024} KB received · prepared {step.get('prepare_secs', '?')} s"
+                              f" · AI {step.get('ai_secs', '?')} s · waited {waited:.1f} s · total {total:.1f} s")
+        except Exception:
+            app.logger.exception("UPLOAD FAILED")
+            outcome = failed_outcome(_detail(sys.exc_info()[1]))
+        try:
+            job_save(jid, "done", outcome, prefill)
+        except Exception:
+            app.logger.exception("Could not save the result of upload %s", jid)
+
+    precheck_slots = threading.BoundedSemaphore(2)
+
+    @app.post("/upload/precheck")
+    def upload_precheck():
+        """The browser sends each photo here the moment it is picked, so the AI reads it while the student
+        fills in the form. Nothing is saved; the answer is only kept for a few minutes."""
+        f = request.files.get("file")
+        data = f.read(8 * 1024 * 1024 + 1) if f else b""
+        if not data or len(data) > 8 * 1024 * 1024 or data[:5] == b"%PDF-" or not cfg.GEMINI_API_KEY:
+            return ("", 204)
+        with db.session() as c:
+            if store.count_events(c, "precheck", 3600, ip_hash()) >= 60:
+                return ("", 204)
+            store.log_event(c, ip_hash(), "precheck")
+        name = f.filename or "photo.jpg"
+
+        def work():
+            if not precheck_slots.acquire(blocking=False):      # busy: the normal path will read it
+                return
+            try:
+                jpeg = pdfutil.normalize_files([(name, data)]).page_jpegs[0]
+                ai.prefetch_page(jpeg, cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS)
+            except Exception:
+                pass
+            finally:
+                precheck_slots.release()
+
+        threading.Thread(target=work, daemon=True).start()
+        return ("", 204)
+
     @app.route("/upload", methods=["GET", "POST"])
     def upload():
         if request.method == "GET":
-            return render_template("upload.html")
+            this_year = time.localtime().tm_year
+            return render_template("upload.html", years=list(range(this_year, this_year - 8, -1)),
+                                   subject_names=catalog_module.load().names())
         files = [(f.filename or "", f.read()) for f in request.files.getlist("files")]
+        prefill = {k: (request.form.get(k) or "").strip() for k in ("year", "branch", "exam_type")}
+        if (request.form.get("subject_name") or "").strip():
+            # The student chose every detail: file the paper right now; the AI only double-checks afterwards.
+            try:
+                quick = service.quick_add(db, cfg, files, ip_hash(), request.form)
+            except Exception:
+                app.logger.exception("QUICK ADD FAILED")
+                quick = None
+            if quick is not None:
+                outcome, check = quick
+                if check:
+                    def run_check():
+                        try:
+                            app.logger.info("Check of a hand-filed paper: %s", check())
+                        except Exception:
+                            app.logger.exception("CHECK FAILED")
+                    threading.Thread(target=run_check, daemon=True).start()
+                return render_template("result.html", o=outcome)
+        if cfg.ASYNC_UPLOADS:
+            jid = f"{int(time.time()):010d}{secrets.token_urlsafe(18)}"
+            try:
+                with db.session() as c:     # forget finished jobs older than a day
+                    c.run("DELETE FROM app_state WHERE key LIKE 'job:%' AND key < ?",
+                          (f"job:{int(time.time()) - 86400:010d}",))
+                job_save(jid, "working", None, prefill)
+                threading.Thread(target=run_job, args=(jid, files, ip_hash(), prefill), daemon=True).start()
+                return redirect(url_for("upload_job", jid=jid), code=303)
+            except Exception:
+                app.logger.exception("COULD NOT START UPLOAD JOB")   # fall back to doing it right here
         try:
-            outcome = service.process_upload(db, cfg, files, ip_hash())
+            outcome = service.process_many(db, cfg, files, ip_hash())
         except Exception:
             # Show the cause in the hosting logs (Render -> Logs) and give the student a calm message.
             app.logger.exception("UPLOAD FAILED")
-            outcome = service.Outcome("rejected", "Please try again in a little while",
-                                      "Something went wrong while checking this paper. Nothing was saved. "
-                                      "Please upload it again in a minute." + _detail(sys.exc_info()[1]))
+            outcome = failed_outcome(_detail(sys.exc_info()[1]))
         if outcome.kind == "manual":
-            prefill = {k: (request.form.get(k) or "").strip() for k in ("year", "branch", "exam_type")}
             return render_manual(outcome.token, outcome.message, prefill, None)
+        return render_template("result.html", o=outcome)
+
+    @app.get("/upload/job/<jid>")
+    def upload_job(jid):
+        """The page a student waits on while a long file is read. It refreshes itself until the result is ready."""
+        if not JOB_RE.match(jid):
+            abort(404)
+        job = job_load(jid)
+        if not job:
+            return render_template("result.html", o=service.Outcome(
+                "rejected", "That took too long", "This upload is no longer available. Please upload the paper again.")), 410
+        if job["state"] != "done":
+            if time.time() - job.get("t", 0) > JOB_LOST_AFTER:
+                return render_template("result.html", o=failed_outcome()), 200
+            return render_template("processing.html", jid=jid)
+        outcome = service.Outcome(**job["o"])
+        if outcome.kind == "manual":
+            return render_manual(outcome.token, outcome.message, job.get("prefill") or {}, None)
         return render_template("result.html", o=outcome)
 
     def render_manual(token, message, values, error):
@@ -250,10 +414,13 @@ def create_app(overrides: dict | None = None) -> Flask:
     def healthz():
         if request.args.get("ai"):
             return ai.diagnose(cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS)
+        if request.args.get("timing"):       # where the time of the last uploads went (no secrets in here)
+            return {"uploads": list(service.TIMINGS), "ai_calls": list(ai.RECENT),
+                    "cooling_down": {m: int(t - time.time()) for m, t in ai._COOL.items() if t > time.time()}}
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-11-29-final2"}
+        return {"ok": True, "version": "2026-12-01-instant2"}
 
     @app.get("/sw.js")
     def service_worker():
@@ -350,6 +517,13 @@ def create_app(overrides: dict | None = None) -> Flask:
         return render_template("message.html", title="Files are too large",
                                text=f"Please keep the total under {cfg.MAX_UPLOAD_MB} MB. Fewer or smaller photos work best.",
                                back="/upload"), 413
+
+    @app.errorhandler(405)
+    @app.errorhandler(410)
+    @app.errorhandler(429)
+    def other_http(e):
+        return render_template("message.html", title="That did not work",
+                               text="Please go back, reload the page and try again in a minute."), getattr(e, "code", 400)
 
     @app.errorhandler(400)
     def bad_request(_e):

@@ -98,3 +98,32 @@ A file of 2 or more pages may hold several papers (for example MSE 1, MSE 2 and 
 page once and marks where each paper starts. The file is cut there and each paper is checked and filed on
 its own. A paper that is already in the app is skipped and the next one is checked. A paper that cannot be
 read is kept for a short time and the student gets an "Add details" button for it.
+
+## Long uploads run in the background
+On the real site (when `DATABASE_URL` is set) an upload returns at once and the student's page shows
+"Reading your file..." and refreshes itself until the result is ready. This keeps the web request short
+(Render's free plan has little CPU and 512 MB of memory) and survives slow AI answers. Set
+`ASYNC_UPLOADS=0` to turn it off. A file that is an exact copy of a long stored "paper" is re-read, and the
+real papers inside it replace the long entry.
+
+## Open Electives (OE) and MDM sections
+Open-elective and MDM subjects differ a lot between departments, so they have their own sections. `/dept/OE` and
+`/dept/MDM` list the departments; each department page (`/dept/OE-IT`, `/dept/MDM-AIDS`, ...) shows semester 3 to 8
+with MSE 1 / MSE 2 / ESE papers. A paper goes there when its course code has `OE` or `MD` in the 5th-6th place (for
+example `BTALOE03IT3T`; the department comes from the letters before the semester digit), or when the student picks a
+"Subject type" in the manual form (2nd to final year only) together with the department that offers it. Papers
+filed earlier are moved into the right department section automatically at start-up; nothing is deleted.
+
+## Handover: keeping the app alive after the founders leave
+Nobody has to approve papers. The AI checks each upload, and students can press "Wrong or unreadable?" under a paper.
+When 3 different students report the same paper it is taken down automatically, so the right one can be uploaded again.
+
+The app needs these accounts. Keep them in the name of the club, not of one person, and give 2-3 juniors access:
+- **GitHub** repo `gunjan4amgaonkar/Sipna-Papers` (move it to a GitHub organization, add juniors as owners).
+- **Render** web service (deploys branch `main`). Start command and settings are in `render.yaml`.
+- **Neon** Postgres database; its connection string is the `DATABASE_URL` setting in Render.
+- **Google AI Studio** API key for Gemini: the `GEMINI_API_KEY` setting in Render.
+- **UptimeRobot** monitor on `/healthz` every 5 minutes (keeps the free Render service awake).
+To redeploy somewhere else: create a Render web service from the repo, set `DATABASE_URL`, `GEMINI_API_KEY`,
+`SECRET_KEY`, and the app creates its tables on first start.
+Every error a visitor sees is a plain message; the technical cause is only written to Render -> Logs.

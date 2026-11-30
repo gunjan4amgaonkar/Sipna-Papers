@@ -177,3 +177,120 @@ class ReadInGroups(unittest.TestCase):
                 mock.patch.object(ai, "_image_part", return_value={"inline_data": {}}):
             with self.assertRaises(ai.AIUnavailable):
                 ai.extract_many([b"x"] * 7, "key", [])
+
+
+class HedgedRead(unittest.TestCase):
+    def test_slow_first_model_does_not_hold_up_the_answer(self):
+        import time as _t
+        from unittest import mock
+
+        class R:
+            status_code = 200
+            def __init__(self, text): self._t = text
+            def json(self): return {"candidates": [{"content": {"parts": [{"text": self._t}]}}]}
+
+        def fake_post(url, **kw):
+            if "slow" in url:
+                _t.sleep(3)
+                return R('{"who": "slow"}')
+            return R('{"who": "fast"}')
+
+        with mock.patch.object(ai, "HEDGE_AFTER", 0.3), mock.patch.object(ai.requests, "post", fake_post):
+            t = _t.time()
+            out = ai._run([{"text": "x"}], "key", ["slow-model", "fast-model"], 10, 20, 100)
+        self.assertEqual(out["who"], "fast")
+        self.assertLess(_t.time() - t, 2)
+
+    def test_failing_model_falls_through_to_the_next(self):
+        from unittest import mock
+
+        class R:
+            def __init__(self, code, text="{}"): self.status_code, self._t = code, text
+            def json(self): return {"candidates": [{"content": {"parts": [{"text": self._t}]}}]}
+
+        def fake_post(url, **kw):
+            return R(429) if "bad" in url else R(200, '{"ok": 1}')
+
+        ai._COOL.clear()
+        with mock.patch.object(ai.requests, "post", fake_post):
+            self.assertEqual(ai._run([{"text": "x"}], "key", ["bad-model", "good-model"], 10, 20, 100)["ok"], 1)
+            with mock.patch.object(ai.requests, "post", lambda *a, **k: R(500)):
+                with self.assertRaises(ai.AIUnavailable):
+                    ai._run([{"text": "x"}], "key", ["a-model", "b-model"], 10, 20, 100)
+        ai._COOL.clear()
+
+
+class ThinkingSetting(unittest.TestCase):
+    def test_header_reading_turns_thinking_down_and_retries_when_a_model_rejects_it(self):
+        from unittest import mock
+        sent = []
+
+        class R:
+            def __init__(self, code, text='{"ok": 1}'): self.status_code, self._t = code, text
+            def json(self): return {"candidates": [{"content": {"parts": [{"text": self._t}]}}]}
+
+        def fake_post(url, json=None, **kw):
+            cfg = json["generationConfig"]
+            sent.append((url.split("/")[-1].split(":")[0], cfg.get("thinkingConfig")))
+            if "thinkingConfig" in cfg and "gemini-3" in url:
+                return R(400)               # pretend this model refuses the setting
+            return R(200)
+
+        ai._COOL.clear()
+        with mock.patch.object(ai.requests, "post", fake_post):
+            self.assertEqual(ai._run([{"text": "x"}], "k", ["gemini-2.5-flash"], 10, 20, 50)["ok"], 1)
+            self.assertEqual(ai._run([{"text": "x"}], "k", ["gemini-3-flash"], 10, 20, 50)["ok"], 1)
+        self.assertEqual(sent[0], ("gemini-2.5-flash", {"thinkingBudget": 0}))
+        self.assertEqual(sent[1], ("gemini-3-flash", {"thinkingLevel": "minimal"}))
+        self.assertEqual(sent[2], ("gemini-3-flash", None))          # the retry without the setting
+
+
+class ReadAhead(unittest.TestCase):
+    """A photo is read while the student fills in the form; the upload then uses that answer."""
+
+    def setUp(self):
+        ai.PAGE_CACHE.clear()
+        self.good = {"page": 1, "starts_paper": True, "legible": True, "course_code": "BTITPC07IT3T"}
+
+    def tearDown(self):
+        ai.PAGE_CACHE.clear()
+
+    def test_the_answer_read_ahead_is_used_and_no_second_request_is_made(self):
+        calls = []
+
+        def fake_run(parts, *a, **k):
+            calls.append(1)
+            return {"pages": [dict(self.good)]}
+
+        with mock.patch.object(ai, "_run", side_effect=fake_run), mock.patch.object(ai, "_image_part", return_value={"inline_data": {}}):
+            self.assertTrue(ai.prefetch_page(b"photo-1", "key"))
+            self.assertFalse(ai.prefetch_page(b"photo-1", "key"))            # already being read
+            out = ai.extract([b"photo-1"], "key")                              # waits for / reuses that answer
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(out["course_code"], "BTITPC07IT3T")
+        self.assertNotIn("starts_paper", out)
+
+    def test_only_pages_not_read_ahead_are_sent_and_numbers_stay_right(self):
+        sent = []
+
+        def fake_run(parts, *a, **k):
+            labels = [p["text"] for p in parts if str(p.get("text", "")).startswith("Page ")]
+            sent.append(labels)
+            return {"pages": [{"page": int(t.split()[1].rstrip(":")), "starts_paper": False} for t in labels]}
+
+        with mock.patch.object(ai, "_run", side_effect=fake_run), mock.patch.object(ai, "_image_part", return_value={"inline_data": {}}):
+            ai.prefetch_page(b"p2", "key")
+            ai.cached_page(b"p2", 5)                                           # wait until page 2 is read ahead
+            sent.clear()
+            out = ai.extract_many([b"p1", b"p2", b"p3"], "key")
+        self.assertEqual(sent, [["Page 1:", "Page 3:"]])                       # page 2 was not asked again
+        self.assertEqual([e["page"] for e in out["pages"]], [1, 2, 3])
+
+    def test_a_failed_read_ahead_is_forgotten_so_the_normal_read_can_try(self):
+        with mock.patch.object(ai, "_run", side_effect=ai.AIUnavailable("down")), mock.patch.object(ai, "_image_part", return_value={}):
+            ai.prefetch_page(b"bad", "key")
+            self.assertIsNone(ai.cached_page(b"bad", 5))
+        self.assertNotIn(ai._page_key(b"bad"), ai.PAGE_CACHE)
+
+    def test_nothing_starts_without_a_key(self):
+        self.assertFalse(ai.prefetch_page(b"x", ""))
