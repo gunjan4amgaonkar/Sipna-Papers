@@ -40,10 +40,8 @@ class Outcome:
     link_text: str | None = None
     token: str | None = None  # kind 'manual': the held file the student is describing
     items: list | None = None  # a file with several papers: one line per paper {status, text, link, link_text}
-    timing: str | None = None  # a small grey line: where the seconds went (for the app's makers)
 
 
-COMBINED_MIN_PAGES = 6        # an exact copy of a stored file with this many pages may be several papers filed as one
 MULTI_MIN_PAGES = 2           # a one-page file is always one paper; any longer file may hold several
 
 
@@ -126,11 +124,6 @@ def process_bundle(db, norm, segments, leading: int, catalog, known) -> Outcome:
         existing = None
         with db.session() as c:
             existing = store.paper_by_hash(c, sha) or store.paper_by_key(c, a.subject_code, a.exam_type, a.season, a.exam_year)
-            if existing and len(segments) >= 3 and existing["pages"] >= 8 and existing["pages"] >= 2 * count:
-                # A "paper" that long, with the same exam, is this very file filed as one paper by mistake
-                # (an old upload). The real, separate paper replaces it.
-                store.delete_paper(c, existing["id"])
-                existing = None
             if not existing:
                 near_miss = bool(rules.check_against_known(a, known, in_catalog=catalog.find(a.subject_code) is not None))
         if existing:
@@ -174,57 +167,6 @@ def _hold_item(db, pdf: bytes, sha: str, pages: int, where: str) -> dict:
             "link": f"/upload/details/{token}", "link_text": "Add details"}
 
 
-from collections import deque
-TIMINGS = deque(maxlen=20)   # seconds spent per step of the last uploads (shown at /healthz?timing=1)
-
-
-def _is_pdf(data: bytes) -> bool:
-    return bytes(data[:5]) == b"%PDF-"
-
-
-def process_many(db, cfg, files, ip_hash: str, **kw) -> Outcome:
-    """Several files chosen at once. Every PDF is its own upload (it may hold one paper or many); all photos
-    together are the pages of one upload, in the order chosen. One group behaves exactly like process_upload.
-    With more groups, one line per paper is shown and one problem never stops the others."""
-    files = [(n, b) for n, b in files if b]
-    groups = [[f] for f in files if _is_pdf(f[1])]
-    photos = [f for f in files if not _is_pdf(f[1])]
-    if photos:
-        groups.append(photos)
-    if len(groups) <= 1 or len(files) > pdfutil.MAX_FILES:
-        return process_upload(db, cfg, files, ip_hash, **kw)
-
-    items = []
-    for group in groups:
-        name = group[0][0] or "file" if len(group) == 1 else f"{len(group)} photos"
-        try:
-            out = process_upload(db, cfg, group, ip_hash, **kw)
-        except Exception:   # one file must never stop the rest
-            logging.getLogger("sipna").exception("Upload of %s failed", name)
-            items.append({"status": "skipped", "text": f"{name}: something went wrong, nothing was saved. Please upload it again."})
-            continue
-        if out.items:
-            items.append({"status": "heading", "text": name})
-            items.extend(out.items)
-        elif out.kind == "published":
-            items.append({"status": "added", "text": f"{name}: {out.message}", "link": out.link, "link_text": out.link_text})
-        elif out.kind == "manual" and out.token:
-            items.append({"status": "needs_details", "text": f"{name}: we could not read it clearly. Tell us what it is.",
-                          "link": f"/upload/details/{out.token}", "link_text": "Add details"})
-        else:
-            items.append({"status": "skipped", "text": f"{name}: {out.message}"})
-    added = sum(1 for i in items if i["status"] == "added")
-    waiting = sum(1 for i in items if i["status"] == "needs_details")
-    if added or waiting:
-        title = "Papers added - thank you!" if added else "Almost done"
-        message = (f"{added} added" if added else "Nothing added yet") + \
-                  (f". {waiting} need a few details from you." if waiting else ".")
-        kind = "published"
-    else:
-        title, message, kind = "Nothing was added", "None of these files could be added. Details are below.", "rejected"
-    return Outcome(kind, title, message, "/", "Back to browse", items=items)
-
-
 def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, ai_split=None) -> Outcome:
     """files = [(filename, bytes)]. `ai_extract`, `ai_split` and `catalog` can be replaced in tests."""
     ai_extract = ai_extract or (lambda jpegs: ai.extract(jpegs, cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS))
@@ -241,24 +183,19 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, 
         store.log_event(c, ip_hash, "upload")
 
     # ---- 2. make one small PDF
-    t_start = time.time()
     try:
         norm = pdfutil.normalize_files(files)
-        TIMINGS.append({"at": int(t_start), "pages": norm.pages, "prepare_secs": round(time.time() - t_start, 1)})
     except pdfutil.UploadError as exc:
         return Outcome("rejected", "We could not use that file", str(exc))
 
     # ---- 3. identical file already here?
-    combined = None   # an earlier upload of this very file that was filed as ONE long "paper"
     with db.session() as c:
         same = store.paper_by_hash(c, norm.sha256)
+        if same:
+            return _dup_outcome(same)
         known = store.known_subjects(c)
         ai_today = store.count_events(c, "ai", 86400)
         use_ai = bool(cfg.GEMINI_API_KEY) and ai_today < cfg.AI_CALLS_PER_DAY
-        if same:
-            if same["pages"] < COMBINED_MIN_PAGES or not use_ai:
-                return _dup_outcome(same)
-            combined = same     # a real paper is 1-4 pages: this is probably several papers filed as one
         if use_ai:
             store.log_event(c, ip_hash, "ai")
 
@@ -274,10 +211,6 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, 
                 "AI split %d pages into %d paper(s) starting at pages %s in %.1fs", norm.pages, len(segments),
                 [sg[0] for sg in segments], time.time() - t0)
             if len(segments) > 1:
-                if combined:
-                    # The same file is already stored as one long paper. Replace it with the real papers in it.
-                    with db.session() as c:
-                        store.delete_paper(c, combined["id"])
                 return process_bundle(db, norm, segments, leading, catalog, known)
             if segments:
                 meta = segments[0][2]
@@ -303,12 +236,8 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, 
     else:
         ai_note = "AI reader is off or today's AI limit was reached."
 
-    if combined:
-        return _dup_outcome(combined)    # the AI found only one paper (or could not say): it really is a copy
     a = a or rules.analyze(meta, catalog)
     logging.getLogger("sipna").info("AI read took %.1fs (%s)", time.time() - t0, ai_note or "ok")
-    if TIMINGS:
-        TIMINGS[-1].update(ai_secs=round(time.time() - t0, 1), ai=ai_note or "ok")
     if a.reject:
         return Outcome("rejected", "Paper not accepted", a.reject)
     # ---- 5/6/7. unclear -> reject, duplicates -> reject, otherwise publish
@@ -355,9 +284,8 @@ def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dic
     year_txt, branch = (form.get("year") or "").strip(), (form.get("branch") or "").strip()
     exam, season = (form.get("exam_type") or "").strip(), (form.get("season") or "").strip()
     group = (form.get("group") or "").strip().upper()
-    kind = (form.get("kind") or "").strip().upper()
     name = rules.clean_name(form.get("subject_name"))
-    values = {"year": year_txt, "branch": branch, "exam_type": exam, "season": season, "group": group, "kind": kind,
+    values = {"year": year_txt, "branch": branch, "exam_type": exam, "season": season, "group": group,
               "exam_year": form.get("exam_year") or "", "subject_name": form.get("subject_name") or ""}
     try:
         year = int(year_txt)
@@ -366,11 +294,7 @@ def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dic
         return None, "Please choose the year and the exam year.", values
     if year not in (1, 2, 3, 4):
         return None, "Choose which year the paper is for.", values
-    if kind not in ("", "OE", "MDM"):
-        return None, "Choose Regular subject, Open Elective or MDM.", values
-    if kind and year == 1:
-        return None, "First year has no open electives or MDM. They start from semester 3 (2nd year).", values
-    if branch not in rules.DEPARTMENT_NAMES or (year == 1) != (branch == "ASH"):
+    if branch not in rules.BRANCH_NAMES or (year == 1) != (branch == "ASH"):
         return None, ("First year papers belong to Applied Science & Humanities. Choose your department."
                       if year == 1 else "Choose your department."), values
     if exam not in rules.EXAM_LABEL:
@@ -387,8 +311,6 @@ def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dic
         semester = 1 if group == "CHEMISTRY" else 2     # first year: the group decides, not the season
     else:
         semester = 2 * year - 1 if season == "WINTER" else 2 * year   # winter exams are odd semesters
-    if kind:
-        branch = rules.elective_section(kind, branch)   # electives are filed by the department that offers them
     code = catalog_module.load().code_for(name, branch, semester) or rules.manual_code(branch, semester, name)
 
     with db.session() as c:

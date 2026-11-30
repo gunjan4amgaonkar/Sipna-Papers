@@ -16,10 +16,9 @@ import time
 import requests
 
 API = "https://generativelanguage.googleapis.com/v1beta"
-HEDGE_AFTER = 2.5          # seconds before a second model is asked at the same time
-CALL_TIMEOUT = 9          # one model must answer within this many seconds
-TOTAL_BUDGET = 10         # all models together, per reading (an upload can read twice)
-AI_EDGE = 1700            # the AI only needs to read the header, so smaller images are enough
+CALL_TIMEOUT = 12         # one model must answer within this many seconds
+TOTAL_BUDGET = 15         # all models together, per reading (an upload can read twice)
+AI_EDGE = 1300            # the AI only needs to read the header, so smaller images are enough
 CALL_TIMEOUT_MANY = 25    # a file with several papers is read in small groups of pages, side by side
 TOTAL_BUDGET_MANY = 40
 WINDOW_PAGES = 5          # pages per request: few pages at a time are read far more reliably than fifteen
@@ -187,8 +186,6 @@ def _small(jpeg: bytes) -> bytes:
         return jpeg
 
 
-from collections import deque
-RECENT = deque(maxlen=30)   # the last AI calls: which model, how long, what came back (shown at /healthz?timing=1)
 _DIAG = {"at": 0.0, "result": None}
 _COOL: dict[str, float] = {}      # model -> time until which it is skipped after "quota exceeded"
 COOL_SECONDS = 600
@@ -253,87 +250,40 @@ def _run(parts: list, api_key: str, configured_models, call_timeout: float, budg
         "generationConfig": {"temperature": 0, "responseMimeType": "application/json", "maxOutputTokens": max_tokens},
     }
     started = time.time()
+    last_error = "unknown error"
     models = candidate_models(api_key, configured_models or [])
     ready = [m for m in models if _COOL.get(m, 0) < time.time()]
     if not ready:
         raise AIUnavailable("Gemini quota is used up for now (every model answered 429).")
-
-    def call(model, timeout):
-        t0 = time.time()
+    for model in ready:
+        if time.time() - started > budget:
+            break
         try:
-            out = call_one(model, timeout)
-            RECENT.append({"at": int(t0), "model": model, "secs": round(time.time() - t0, 1), "result": "ok"})
-            return out
-        except BaseException as exc:
-            RECENT.append({"at": int(t0), "model": model, "secs": round(time.time() - t0, 1), "result": str(exc)[:80]})
-            raise
-
-    def call_one(model, timeout):
-        """One model: returns the parsed JSON or raises _Skip(reason)."""
-        # Reading a header needs no long "thinking": switch it off (2.5 models) or to the lowest level (3 models).
-        think = None
-        if "pro" not in model:
-            if "gemini-2.5" in model:
-                think = {"thinkingBudget": 0}
-            elif "gemini-3" in model:
-                think = {"thinkingLevel": "minimal"}
-
-        def post(use_think):
-            gen = {**body["generationConfig"], **({"thinkingConfig": think} if use_think and think else {})}
-            return requests.post(f"{API}/{model}:generateContent", json={**body, "generationConfig": gen},
-                                 headers={"x-goog-api-key": api_key}, timeout=max(5, timeout))
-        try:
-            r = post(True)
-            if r.status_code == 400 and think:      # this model does not know that setting: ask again without it
-                r = post(False)
+            payload = body
+            if "gemini-2.5" in model and "pro" not in model:   # reading a header needs no long "thinking"
+                payload = {**body, "generationConfig": {**body["generationConfig"], "thinkingConfig": {"thinkingBudget": 0}}}
+            r = requests.post(f"{API}/{model}:generateContent", json=payload,
+                              headers={"x-goog-api-key": api_key},
+                              timeout=max(5, min(call_timeout, budget - (time.time() - started))))
         except requests.RequestException as exc:
-            raise _Skip(f"network problem ({type(exc).__name__})")
+            last_error = f"network problem ({type(exc).__name__})"
+            continue
         if r.status_code in (401, 403):
             raise AIUnavailable("The Gemini API key was rejected.")
         if r.status_code != 200:
+            last_error = f"{model} answered {r.status_code}"
             if r.status_code == 429:
                 _COOL[model] = time.time() + COOL_SECONDS     # out of free quota: try the next model
             if r.status_code == 404:
                 with _LOCK:
                     _MODEL_CACHE["at"] = 0.0  # model list is stale; look again next time
-            raise _Skip(f"{model} answered {r.status_code}")
+            continue
         try:
             return parse_reply(r.json())
         except Exception as exc:
-            raise _Skip(f"{model}: {exc}")
-
-    # Models are tried in turn, but a slow one does not hold everything up: if it has not answered after
-    # HEDGE_AFTER seconds the next model starts at the same time and the first good answer wins.
-    from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
-    pool = ThreadPoolExecutor(max_workers=min(3, len(ready)))
-    pending, queue, last_error = set(), list(ready), "unknown error"
-    try:
-        while queue or pending:
-            left = budget - (time.time() - started)
-            if left <= 0:
-                break
-            if queue and (not pending):
-                pending.add(pool.submit(call, queue.pop(0), min(call_timeout, left)))
-            done, pending = wait(pending, timeout=HEDGE_AFTER if queue else left, return_when=FIRST_COMPLETED)
-            if not done and queue:           # still waiting: start the next model alongside
-                left = budget - (time.time() - started)
-                if left > 0:
-                    pending.add(pool.submit(call, queue.pop(0), min(call_timeout, left)))
-                continue
-            for fut in done:
-                try:
-                    return fut.result()
-                except _Skip as exc:
-                    last_error = str(exc)
-            if not done and not queue:
-                break
-        raise AIUnavailable(last_error)
-    finally:
-        pool.shutdown(wait=False)
-
-
-class _Skip(Exception):
-    """This model gave no usable answer; try another."""
+            last_error = f"{model}: {exc}"
+            continue
+    raise AIUnavailable(last_error)
 
 
 def _image_part(jpeg: bytes) -> dict:

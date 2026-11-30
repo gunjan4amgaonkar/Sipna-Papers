@@ -545,3 +545,16 @@ class BundleUpload(unittest.TestCase):
         with self.db.session() as c:
             rows = c.run("SELECT exam_type, pages FROM papers ORDER BY exam_type")
         self.assertEqual([(r["exam_type"], r["pages"]) for r in rows], [("MSE1", 1), ("MSE2", 1)])
+
+    def test_per_page_answer_shape_is_understood(self):
+        m1, m2, m3 = (good_meta(exam=e, term=f"SY-BTECH(SEM-III) {e} W-26 WINTER - 2026") for e in ("MSE-I", "MSE-II", "ESE"))
+        blank = {"starts_paper": False, "is_question_paper": True, "header_visible": False}
+        answer = {"pages": [{"page": 1, "starts_paper": True, **m1}, {"page": 2, **blank},
+                            {"page": 3, "starts_paper": "true", **m2}, {"page": 4, **blank},
+                            {"page": 5, "starts_paper": True, **m3}, {"page": 6, **blank}, {"page": 7, **blank}]}
+        o = service.process_upload(self.db, Cfg(), self.files, "ipz", ai_extract=fake_ai(good_meta()),
+                                   ai_split=lambda j: answer)
+        self.assertEqual([i["status"] for i in o.items], ["added"] * 3)
+        with self.db.session() as c:
+            rows = c.run("SELECT exam_type, pages FROM papers ORDER BY exam_type")
+        self.assertEqual([(r["exam_type"], r["pages"]) for r in rows], [("ESE", 3), ("MSE1", 2), ("MSE2", 2)])

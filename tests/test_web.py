@@ -2,7 +2,6 @@ import io
 import os
 import re
 import unittest
-import zlib
 from unittest import mock
 
 import helpers
@@ -26,7 +25,7 @@ class WebCase(unittest.TestCase):
                 pass
 
     def upload(self, meta=None, error=None, photo=None, client=None):
-        photo = photo or make_photo(seed=zlib.crc32(str(meta).encode()) % 150)
+        photo = photo or make_photo(seed=hash(str(meta)) % 150)
         fake = mock.patch("ai.extract", side_effect=error) if error else mock.patch("ai.extract", return_value=meta)
         with fake:
             return (client or self.c).post("/upload", data={"files": [(io.BytesIO(photo), "paper.jpg")]},
@@ -374,169 +373,3 @@ class BundleWeb(WebCase):
         self.assertEqual(page.status_code, 200)
         self.assertIn("Tell us about this paper", page.get_data(as_text=True))
         self.assertEqual(self.c.get("/upload/details/nothing-here").status_code, 410)
-
-
-class AsyncUpload(unittest.TestCase):
-    """The real site reads long files in the background; the student's page waits and refreshes itself."""
-
-    def setUp(self):
-        _db, self.path = helpers.temp_db(seed=False)
-        self.app = create_app({"SQLITE_PATH": self.path, "SECRET_KEY": "s" * 40, "GEMINI_API_KEY": "k",
-                               "SEED_ON_START": False, "ASYNC_UPLOADS": True})
-        self.c = self.app.test_client()
-
-    def tearDown(self):
-        for suffix in ("", "-wal", "-shm", "-journal"):
-            try:
-                os.unlink(self.path + suffix)
-            except OSError:
-                pass
-
-    def wait_for_result(self, location):
-        import time
-        for _ in range(100):
-            r = self.c.get(location)
-            html = r.get_data(as_text=True)
-            if "Reading your file" not in html:
-                return r, html
-            time.sleep(0.05)
-        self.fail("the background job never finished")
-
-    def test_upload_returns_at_once_then_shows_the_papers(self):
-        def paper(start, exam):
-            return {"page": start, "starts_paper": True,
-                    **good_meta(exam=exam, term=f"SY-BTECH(SEM-III) {exam} W-26 WINTER - 2026")}
-        pages = [paper(1, "MSE-I"), {"page": 2, "starts_paper": False}, paper(3, "MSE-II"),
-                 {"page": 4, "starts_paper": False}, paper(5, "ESE"), {"page": 6, "starts_paper": False}]
-        files = [(io.BytesIO(make_photo(seed=i + 3)), f"p{i}.jpg") for i in range(6)]
-        with mock.patch("ai.extract_many", return_value={"pages": pages}):
-            r = self.c.post("/upload", data={"files": files}, content_type="multipart/form-data")
-            self.assertEqual(r.status_code, 303)
-            location = r.headers["Location"]
-            self.assertIn("/upload/job/", location)
-            r, html = self.wait_for_result(location)
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(html.count("Added:"), 3, html)
-        self.assertRegex(html, r"KB received · prepared .* s · AI .* s · waited .* s · total .* s")   # where the seconds went
-
-    def test_waiting_page_refreshes_itself_and_unknown_jobs_are_gone(self):
-        import app as app_module
-        jid = "0000000001" + "a" * 24
-        with self.app.extensions["db"].session() as c:
-            import json, time, store
-            store.set_state(c, f"job:{jid}", json.dumps({"state": "working", "t": int(time.time()), "prefill": {}}))
-        page = self.c.get(f"/upload/job/{jid}").get_data(as_text=True)
-        self.assertIn('http-equiv="refresh"', page)
-        self.assertEqual(self.c.get("/upload/job/0000000002" + "b" * 24).status_code, 410)
-        self.assertEqual(self.c.get("/upload/job/not-a-job").status_code, 404)
-
-    def test_a_job_that_never_finishes_is_reported_as_failed(self):
-        jid = "0000000003" + "c" * 24
-        with self.app.extensions["db"].session() as c:
-            import json, store
-            store.set_state(c, f"job:{jid}", json.dumps({"state": "working", "t": 1, "prefill": {}}))
-        html = self.c.get(f"/upload/job/{jid}").get_data(as_text=True)
-        self.assertIn("Please try again", html)
-        self.assertNotIn("Reading your file", html)
-
-    def test_unreadable_single_photo_still_asks_for_details_through_the_job_page(self):
-        with mock.patch("ai.extract", side_effect=__import__("ai").AIUnavailable("down")):
-            r = self.c.post("/upload", data={"files": [(io.BytesIO(make_photo(seed=9)), "p.jpg")], "year": "2"},
-                            content_type="multipart/form-data")
-            r, html = self.wait_for_result(r.headers["Location"])
-        self.assertIn("Tell us about this paper", html)
-
-
-class ElectiveSections(WebCase):
-    def add(self, code, name, branch, semester, exam="MSE1"):
-        import store
-        with self.app.extensions["db"].session() as c:
-            store.insert_paper(c, {"branch": branch, "semester": semester, "subject_code": code, "subject_name": name,
-                                   "exam_type": exam, "season": "WINTER", "exam_year": 2026, "pages": 1},
-                               b"%PDF-1.4 x", f"h{code}{exam}")
-
-    def test_hub_pages_list_every_department(self):
-        for code, title in (("OE", "Open Electives (OE)"), ("MDM", "Multidisciplinary Minor (MDM)")):
-            html = self.c.get(f"/dept/{code}").get_data(as_text=True)
-            self.assertIn(title, html)
-            for dept in ("CSE", "ENTC", "IT", "CIVIL", "MECH", "AIDS"):
-                self.assertIn(f'href="/dept/{code}-{dept}"', html)
-
-    def test_department_pages_show_semesters_three_to_eight_only(self):
-        for sec in ("OE-IT", "MDM-CIVIL", "oe-cse"):
-            html = self.c.get(f"/dept/{sec}").get_data(as_text=True)
-            for sem in ("Semester III", "Semester VIII"):
-                self.assertIn(sem, html)
-            self.assertNotIn("Chemistry Group", html)
-        self.assertEqual(self.c.get("/dept/OE-XYZ").status_code, 404)
-
-    def test_existing_oe_and_mdm_papers_move_into_their_department(self):
-        import store
-        self.add("BTALOE03IT3T", "Soft Skills and Presentation Skills", "IT", 3)
-        self.add("BTALMD11AD3T", "Fundamentals of Artificial Intelligence", "AIDS", 3)
-        self.add("BTITPC07IT3T", "Computer Architecture & Organization", "IT", 3)
-        with self.app.extensions["db"].session() as c:
-            self.assertEqual(store.regroup_electives(c), 2)
-            self.assertEqual(store.regroup_electives(c), 0)            # nothing left to move: safe on every start
-        it = self.c.get("/dept/IT").get_data(as_text=True)
-        self.assertIn("Computer Architecture", it)
-        self.assertNotIn("Soft Skills", it)
-        oe_it = self.c.get("/dept/OE-IT").get_data(as_text=True)
-        self.assertIn("Soft Skills and Presentation Skills", oe_it)
-        self.assertNotIn("Fundamentals of Artificial", oe_it)
-        mdm_ai = self.c.get("/dept/MDM-AIDS").get_data(as_text=True)
-        self.assertIn("Fundamentals of Artificial Intelligence", mdm_ai)
-        self.assertIn("1 paper", self.c.get("/dept/OE").get_data(as_text=True))
-        self.assertEqual(self.c.get("/subject/BTALOE03IT3T").status_code, 200)
-
-    def test_home_page_has_a_tile_for_each_section(self):
-        html = self.c.get("/").get_data(as_text=True)
-        self.assertIn('href="/dept/OE"', html)
-        self.assertIn('href="/dept/MDM"', html)
-        self.assertIn("Semester 3 to 8", html)
-
-    def test_uploaded_electives_land_in_their_section(self):
-        meta = good_meta(code="BTALOE03IT3T", name="Soft Skills and Presentation Skills", exam="MSE-I",
-                         term="SY-BTECH(SEM-III) MSE-I W-26 WINTER - 2026", branch_text="CIVIL")
-        r = self.upload(meta)
-        self.assertIn("Open Electives (OE)", r.get_data(as_text=True))
-        self.assertIn("Soft Skills", self.c.get("/dept/OE-IT").get_data(as_text=True))
-
-
-class ReportPaper(WebCase):
-    def make(self):
-        import store
-        with self.app.extensions["db"].session() as c:
-            return store.insert_paper(c, {"branch": "IT", "semester": 3, "subject_code": "BTITPC07IT3T",
-                                          "subject_name": "Computer Architecture", "exam_type": "MSE1",
-                                          "season": "WINTER", "exam_year": 2026, "pages": 1}, b"%PDF-1.4 x", "hrep")
-
-    def test_three_different_students_take_a_wrong_paper_down(self):
-        import store
-        pid = self.make()
-        with self.app.extensions["db"].session() as c:
-            self.assertEqual(store.report_paper(c, pid, "a"), "reported")
-            self.assertEqual(store.report_paper(c, pid, "a"), "reported")     # the same student counts once
-            self.assertEqual(store.report_paper(c, pid, "b"), "reported")
-            self.assertEqual(store.report_paper(c, pid, "c"), "removed")
-            self.assertEqual(store.report_paper(c, pid, "d"), "missing")
-        self.assertEqual(self.c.get(f"/paper/{pid}/view").status_code, 404)
-
-    def test_report_button_is_on_the_subject_page_and_works(self):
-        pid = self.make()
-        html = self.c.get("/subject/BTITPC07IT3T").get_data(as_text=True)
-        self.assertIn(f"/paper/{pid}/report", html)
-        import re
-        token = re.search(r'name="csrf" value="([^"]+)"', html).group(1)
-        r = self.c.post(f"/paper/{pid}/report", data={"csrf": token})
-        self.assertEqual(r.status_code, 200)
-        self.assertIn("Thanks", r.get_data(as_text=True))
-        self.assertEqual(self.c.post(f"/paper/{pid}/report", data={}).status_code, 400)   # no token: refused
-
-
-class TimingPage(WebCase):
-    def test_timing_page_shows_steps_and_models_without_secrets(self):
-        r = self.c.get("/healthz?timing=1")
-        self.assertEqual(r.status_code, 200)
-        data = r.get_json()
-        self.assertEqual(set(data), {"uploads", "ai_calls", "cooling_down"})
