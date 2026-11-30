@@ -42,9 +42,10 @@ class Resp:
 
 
 class Picking(unittest.TestCase):
-    def test_prefers_newest_stable_non_lite_flash_and_skips_unusable(self):
+    def test_starts_with_the_newest_lite_flash_and_skips_unusable(self):
         picked = ai.pick_models(LISTING)
-        self.assertEqual(picked[0], "models/gemini-3.8-flash")
+        self.assertIn("lite", picked[0])                      # lite models are the fastest and least overloaded
+        self.assertTrue(any(m.endswith("3.8-flash") for m in picked))   # the full models stay as back-up
         for bad in ("image", "live", "tts", "embedding", "gemma", "exp"):
             self.assertFalse(any(bad in m for m in picked), bad)
         self.assertEqual(len(picked), 4)
@@ -57,7 +58,7 @@ class Picking(unittest.TestCase):
 
         def fake_post(url, **kw):
             calls.append(url)
-            first_model = "gemini-3.8-flash:"
+            first_model = ai.pick_models(LISTING)[0].split("/")[-1] + ":"
             return Resp(429, {"error": {"message": "quota"}}) if first_model in url else Resp(200, reply(GOOD))
         with mock.patch("ai.requests.get", return_value=Resp(200, LISTING)), mock.patch("ai.requests.post", side_effect=fake_post):
             self.assertEqual(ai.extract([b"x"], "KEY"), GOOD)
@@ -65,7 +66,7 @@ class Picking(unittest.TestCase):
             calls.clear()
             ai.extract([b"x"], "KEY")                 # the first model is now resting
             self.assertEqual(len(calls), 1)
-            self.assertNotIn("gemini-3.8-flash:", calls[0])
+            self.assertNotIn(ai.pick_models(LISTING)[0].split("/")[-1] + ":", calls[0])
         ai._COOL.clear()
 
     def test_empty_listing(self):
@@ -99,7 +100,7 @@ class Extract(unittest.TestCase):
             out = ai.extract([b"jpeg1", b"jpeg2"], "KEY")
         self.assertEqual(out, GOOD)
         url = post.call_args.args[0]
-        self.assertTrue(url.endswith("models/gemini-3.8-flash:generateContent"), url)
+        self.assertTrue(url.endswith(ai.pick_models(LISTING)[0] + ":generateContent"), url)
         self.assertEqual(post.call_args.kwargs["headers"]["x-goog-api-key"], "KEY")
         parts = post.call_args.kwargs["json"]["contents"][0]["parts"]
         self.assertEqual(len(parts), 3)   # prompt + 2 images
@@ -294,3 +295,21 @@ class ReadAhead(unittest.TestCase):
 
     def test_nothing_starts_without_a_key(self):
         self.assertFalse(ai.prefetch_page(b"x", ""))
+
+
+class OverloadedModel(unittest.TestCase):
+    def test_a_model_that_says_high_demand_is_skipped_for_a_while(self):
+        ai._COOL.clear()
+        calls = []
+
+        def fake_post(url, **kw):
+            calls.append(url)
+            return Resp(503, {"error": {"message": "high demand"}}) if "busy-model" in url else Resp(200, reply(GOOD))
+
+        with mock.patch("ai.requests.post", side_effect=fake_post):
+            self.assertEqual(ai._run([{"text": "x"}], "k", ["busy-model", "ok-model"], 10, 20, 50), GOOD)
+            calls.clear()
+            self.assertEqual(ai._run([{"text": "x"}], "k", ["busy-model", "ok-model"], 10, 20, 50), GOOD)
+        self.assertEqual(len(calls), 1)                       # the busy model was not asked again
+        self.assertIn("ok-model", calls[0])
+        ai._COOL.clear()

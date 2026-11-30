@@ -111,7 +111,7 @@ def pick_models(listing: dict, limit: int = 4) -> list[str]:
     lite = [n for k, n in ranked if k[1]]
     mixed = []
     for i in range(max(len(full), len(lite))):
-        for pool in (full, lite):
+        for pool in (lite, full):      # lite models answer fastest and are rarely overloaded; reading a header is easy
             if i < len(pool):
                 mixed.append(pool[i])
     return mixed[:limit]
@@ -193,6 +193,7 @@ RECENT = deque(maxlen=30)   # the last AI calls: which model, how long, what cam
 _DIAG = {"at": 0.0, "result": None}
 _COOL: dict[str, float] = {}      # model -> time until which it is skipped after "quota exceeded"
 COOL_SECONDS = 600
+OVERLOAD_COOL_SECONDS = 90
 
 
 def diagnose(api_key: str, configured_models: list[str] | None = None) -> dict:
@@ -294,6 +295,8 @@ def _run(parts: list, api_key: str, configured_models, call_timeout: float, budg
         if r.status_code != 200:
             if r.status_code == 429:
                 _COOL[model] = time.time() + COOL_SECONDS     # out of free quota: try the next model
+            elif r.status_code >= 500:
+                _COOL[model] = time.time() + OVERLOAD_COOL_SECONDS    # "high demand" (503): skip it for a little while
             if r.status_code == 404:
                 with _LOCK:
                     _MODEL_CACHE["at"] = 0.0  # model list is stale; look again next time
