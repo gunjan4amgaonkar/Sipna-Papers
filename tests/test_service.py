@@ -647,3 +647,29 @@ class ElectiveManual(unittest.TestCase):
         out, err, _ = service.finish_manual(self.db, self.hold(175), self.form(year="1", group="CHEMISTRY"))
         self.assertIsNone(out)
         self.assertIn("First year", err)
+
+
+class ConnectionPool(unittest.TestCase):
+    def test_finished_connections_are_reused_and_dead_ones_are_dropped(self):
+        import db as dbm
+
+        class Raw:
+            def __init__(self, dead=False): self.dead, self.closed = dead, False
+            def rollback(self): pass
+            def execute(self, sql):
+                if self.dead: raise RuntimeError("closed by the server")
+            def close(self): self.closed = True
+
+        pool = dbm._Pool()
+        a, b = dbm.Conn(Raw(), True, pool), dbm.Conn(Raw(), True, pool)
+        a.close(); b.close()
+        self.assertIs(pool.take(), b.raw)               # last one back is the first one out
+        bad = Raw(dead=True)
+        pool.idle.append((bad, 0.0))                    # idle for a long time and now dead
+        got = pool.take()
+        self.assertTrue(bad.closed)                     # the dead one was thrown away
+        self.assertIs(got, a.raw)
+        full = dbm._Pool()
+        for _ in range(5):
+            dbm.Conn(Raw(), True, full).close()
+        self.assertEqual(len(full.idle), dbm._Pool.MAX_IDLE)

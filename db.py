@@ -9,6 +9,7 @@ Rules that keep it bug-free:
 from __future__ import annotations
 
 import sqlite3
+import threading
 import time
 from contextlib import contextmanager
 
@@ -27,9 +28,10 @@ class IntegrityViolation(Exception):
 
 
 class Conn:
-    def __init__(self, raw, is_pg: bool):
+    def __init__(self, raw, is_pg: bool, pool=None):
         self.raw = raw
         self.is_pg = is_pg
+        self.pool = pool       # Postgres connections go back here instead of being closed
 
     def _sql(self, sql: str) -> str:
         return sql.replace("?", "%s") if self.is_pg else sql
@@ -65,14 +67,59 @@ class Conn:
             pass
 
     def close(self):
+        if self.pool is not None and self.pool.give_back(self):
+            return
         try:
             self.raw.close()
         except Exception:
             pass
 
 
+class _Pool:
+    """Keeps a few finished Postgres connections for reuse. Opening a new connection to a hosted database
+    costs a second or more, and one upload used to open several. A connection that was idle for a while
+    (the host may have dropped it) is tested before it is handed out again."""
+    MAX_IDLE, STALE_AFTER = 3, 240
+
+    def __init__(self):
+        self.idle: list[tuple[object, float]] = []
+        self.lock = threading.Lock()
+
+    def take(self):
+        while True:
+            with self.lock:
+                item = self.idle.pop() if self.idle else None
+            if item is None:
+                return None
+            raw, since = item
+            try:
+                if time.time() - since > 20:
+                    raw.execute("SELECT 1")
+                    raw.rollback()
+                return raw
+            except Exception:
+                try:
+                    raw.close()
+                except Exception:
+                    pass
+
+    def give_back(self, conn) -> bool:
+        try:
+            conn.raw.rollback()
+        except Exception:
+            return False
+        with self.lock:
+            now = time.time()
+            self.idle = [(r, t) for r, t in self.idle if now - t < self.STALE_AFTER]
+            if len(self.idle) >= self.MAX_IDLE:
+                return False
+            self.idle.append((conn.raw, now))
+        return True
+
+
 class Database:
     def __init__(self, url: str = "", sqlite_path: str = "local.db"):
+        self.pool = _Pool() if url else None
         self.url = url
         self.sqlite_path = sqlite_path
         self.is_pg = bool(url)
@@ -91,9 +138,13 @@ class Database:
 
     def connect(self) -> Conn:
         last = None
+        if self.pool is not None:
+            raw = self.pool.take()
+            if raw is not None:
+                return Conn(raw, True, self.pool)
         for attempt in range(3):  # Neon may need a moment to wake up from sleep
             try:
-                return Conn(self._connect_raw(), self.is_pg)
+                return Conn(self._connect_raw(), self.is_pg, self.pool)
             except Exception as exc:  # pragma: no cover - only hit when the network is flaky
                 last = exc
                 time.sleep(0.6 * (attempt + 1))

@@ -93,6 +93,8 @@ def create_app(overrides: dict | None = None) -> Flask:
             logging.getLogger("sipna").info("Moved %d open-elective / MDM paper(s) into their own sections", moved)
     except Exception:
         app.logger.exception("Could not regroup the elective papers")
+    if cfg.DATABASE_URL:      # wake the hosted database now, so the first student does not wait for it
+        threading.Thread(target=lambda: db.connect().close(), daemon=True).start()
     if cfg.GEMINI_API_KEY and cfg.DATABASE_URL:   # production only
         ai.warm_up(cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS)
 
@@ -239,8 +241,12 @@ def create_app(overrides: dict | None = None) -> Flask:
     def run_job(jid, files, who, prefill):
         outcome = None
         try:
+            started = time.time()
             with job_slots:
+                waited = time.time() - started
                 outcome = service.process_upload(db, cfg, files, who)
+            logging.getLogger("sipna").info("Upload finished in %.1fs (waited %.1fs for a free slot): %s",
+                                            time.time() - started, waited, outcome.kind)
         except Exception:
             app.logger.exception("UPLOAD FAILED")
             outcome = failed_outcome(_detail(sys.exc_info()[1]))
@@ -332,7 +338,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-11-29-fast"}
+        return {"ok": True, "version": "2026-11-30-pool"}
 
     @app.get("/sw.js")
     def service_worker():
