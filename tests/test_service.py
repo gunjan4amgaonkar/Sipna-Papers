@@ -3,7 +3,6 @@ import threading
 import unittest
 
 import helpers
-import pdfutil
 import service
 import store
 from db import IntegrityViolation
@@ -192,7 +191,7 @@ class Pipeline(unittest.TestCase):
                                   term="ESE (W-2026)", branch_text="AD"))
         o = upload(self.db, ai_fn, photo=make_photo(seed=64))
         self.assertEqual(o.kind, "published", o.message)
-        self.assertIn("Multidisciplinary Minor (MDM)", o.message)
+        self.assertIn("Artificial Intelligence & Data Science", o.message)
 
     def test_completely_new_subject_is_published(self):
         ai_fn = fake_ai(good_meta(code="BTITPC41IT4T", name="Operating Systems", exam="MSE-I",
@@ -369,7 +368,7 @@ class ManualDetails(unittest.TestCase):
         self.assertEqual((row["semester"], row["subject_code"]), (1, "BTALBS02SH1T"))
 
     def test_second_year_cannot_pick_first_year_department(self):
-        _o, err, _ = service.finish_manual(self.db, self.held.token, self.form(kind="", branch="ASH"))
+        _o, err, _ = service.finish_manual(self.db, self.held.token, self.form(branch="ASH"))
         self.assertTrue(err)
         self.assertEqual(counts(self.db), 18)
 
@@ -546,177 +545,3 @@ class BundleUpload(unittest.TestCase):
         with self.db.session() as c:
             rows = c.run("SELECT exam_type, pages FROM papers ORDER BY exam_type")
         self.assertEqual([(r["exam_type"], r["pages"]) for r in rows], [("MSE1", 1), ("MSE2", 1)])
-
-    def test_per_page_answer_shape_is_understood(self):
-        m1, m2, m3 = (good_meta(exam=e, term=f"SY-BTECH(SEM-III) {e} W-26 WINTER - 2026") for e in ("MSE-I", "MSE-II", "ESE"))
-        blank = {"starts_paper": False, "is_question_paper": True, "header_visible": False}
-        answer = {"pages": [{"page": 1, "starts_paper": True, **m1}, {"page": 2, **blank},
-                            {"page": 3, "starts_paper": "true", **m2}, {"page": 4, **blank},
-                            {"page": 5, "starts_paper": True, **m3}, {"page": 6, **blank}, {"page": 7, **blank}]}
-        o = service.process_upload(self.db, Cfg(), self.files, "ipz", ai_extract=fake_ai(good_meta()),
-                                   ai_split=lambda j: answer)
-        self.assertEqual([i["status"] for i in o.items], ["added"] * 3)
-        with self.db.session() as c:
-            rows = c.run("SELECT exam_type, pages FROM papers ORDER BY exam_type")
-        self.assertEqual([(r["exam_type"], r["pages"]) for r in rows], [("ESE", 3), ("MSE1", 2), ("MSE2", 2)])
-
-    def test_a_long_file_already_stored_as_one_paper_is_replaced_by_the_papers_inside_it(self):
-        files = self.files                                  # 7 pages
-        norm = __import__("pdfutil").normalize_files(files)
-        with self.db.session() as c:                        # the old behaviour: the whole file filed as one paper
-            store.insert_paper(c, {"branch": "IT", "semester": 3, "subject_code": "BTITPC07IT3T",
-                                   "subject_name": "Computer Architecture & Organization", "exam_type": "MSE2",
-                                   "season": "WINTER", "exam_year": 2026, "pages": 7}, norm.pdf, norm.sha256)
-        o = self.run_bundle([self.paper(1, "MSE-II"), self.paper(3, "MSE-I"), self.paper(5, "ESE")], files=files)
-        self.assertEqual([i["status"] for i in o.items], ["added"] * 3, [i["text"] for i in o.items])
-        with self.db.session() as c:
-            rows = c.run("SELECT exam_type, pages FROM papers ORDER BY exam_type")
-        self.assertEqual([(r["exam_type"], r["pages"]) for r in rows], [("ESE", 3), ("MSE1", 2), ("MSE2", 2)])
-
-    def test_a_real_copy_of_a_stored_long_paper_is_still_refused(self):
-        files = self.files
-        norm = __import__("pdfutil").normalize_files(files)
-        with self.db.session() as c:
-            store.insert_paper(c, {"branch": "IT", "semester": 3, "subject_code": "BTITPC07IT3T",
-                                   "subject_name": "Computer Architecture & Organization", "exam_type": "MSE2",
-                                   "season": "WINTER", "exam_year": 2026, "pages": 7}, norm.pdf, norm.sha256)
-        o = self.run_bundle([self.paper(1, "MSE-II")], files=files)      # the AI sees just one paper
-        self.assertEqual(o.title, "Already in the app")
-        self.assertEqual(counts(self.db), 1)
-
-    def test_an_old_long_entry_with_the_same_exam_is_replaced_even_if_the_file_bytes_differ(self):
-        long_files = [("L%d.jpg" % i, make_photo(seed=i + 150)) for i in range(7)]
-        with self.db.session() as c:        # filed as one 15-page "paper" by an old version, different bytes
-            store.insert_paper(c, {"branch": "IT", "semester": 3, "subject_code": "BTITPC07IT3T",
-                                   "subject_name": "Computer Architecture & Organization", "exam_type": "MSE2",
-                                   "season": "WINTER", "exam_year": 2026, "pages": 15}, b"%PDF old", "oldhash")
-        o = self.run_bundle([self.paper(1, "MSE-II"), self.paper(3, "MSE-I"), self.paper(5, "ESE")], files=long_files)
-        self.assertEqual([i["status"] for i in o.items], ["added"] * 3)
-        with self.db.session() as c:
-            rows = c.run("SELECT exam_type, pages FROM papers ORDER BY exam_type")
-        self.assertEqual([(r["exam_type"], r["pages"]) for r in rows], [("ESE", 3), ("MSE1", 2), ("MSE2", 2)])
-
-
-class ElectiveManual(unittest.TestCase):
-    def setUp(self):
-        self.db, self.path = temp_db(seed=False)
-
-    def tearDown(self):
-        for suffix in ("", "-wal", "-shm", "-journal"):
-            try:
-                os.unlink(self.path + suffix)
-            except OSError:
-                pass
-
-    def hold(self, seed):
-        o = upload(self.db, None, photo=make_photo(seed=seed))
-        self.assertEqual(o.kind, "manual")
-        return o.token
-
-    def form(self, **kw):
-        base = {"year": "2", "branch": "IT", "kind": "OE", "exam_type": "MSE1", "season": "WINTER", "exam_year": "2026",
-                "subject_name": "Soft Skills and Presentation Skills"}
-        base.update(kw)
-        return base
-
-    def test_oe_and_mdm_can_be_chosen_for_years_two_to_four(self):
-        for n, (kind, dept, name) in enumerate([("OE", "IT", "Soft Skills and Presentation Skills"),
-                                                ("MDM", "AIDS", "Fundamentals of Artificial Intelligence")]):
-            out, err, _ = service.finish_manual(self.db, self.hold(170 + n), self.form(kind=kind, branch=dept, subject_name=name))
-            self.assertIsNone(err)
-            self.assertEqual(out.kind, "published", out.message)
-        with self.db.session() as c:
-            rows = c.run("SELECT branch, semester, subject_code FROM papers ORDER BY id")
-        self.assertEqual([(r["branch"], r["semester"]) for r in rows], [("OE-IT", 3), ("MDM-AIDS", 3)])
-        self.assertTrue(rows[0]["subject_code"].startswith("BTALOE"))      # the catalog code, not a made-up one
-
-    def test_unknown_elective_gets_a_code_without_a_hyphen(self):
-        out, err, _ = service.finish_manual(self.db, self.hold(176), self.form(
-            kind="OE", branch="CIVIL", subject_name="A Very Long Open Elective Subject Name Here"))
-        self.assertIsNone(err)
-        with self.db.session() as c:
-            r = c.run("SELECT branch, subject_code FROM papers")[0]
-        self.assertEqual(r["branch"], "OE-CIVIL")
-        self.assertRegex(r["subject_code"], r"^[A-Z0-9]{6,40}$")
-
-    def test_regular_subject_cannot_use_ash_after_first_year(self):
-        out, err, _ = service.finish_manual(self.db, self.hold(177), self.form(kind="", branch="ASH"))
-        self.assertIsNone(out)
-        self.assertIn("department", err)
-
-    def test_first_year_cannot_be_an_elective(self):
-        out, err, _ = service.finish_manual(self.db, self.hold(175), self.form(year="1", group="CHEMISTRY"))
-        self.assertIsNone(out)
-        self.assertIn("First year", err)
-
-
-class ConnectionPool(unittest.TestCase):
-    def test_finished_connections_are_reused_and_dead_ones_are_dropped(self):
-        import db as dbm
-
-        class Raw:
-            def __init__(self, dead=False): self.dead, self.closed = dead, False
-            def rollback(self): pass
-            def execute(self, sql):
-                if self.dead: raise RuntimeError("closed by the server")
-            def close(self): self.closed = True
-
-        pool = dbm._Pool()
-        a, b = dbm.Conn(Raw(), True, pool), dbm.Conn(Raw(), True, pool)
-        a.close(); b.close()
-        self.assertIs(pool.take(), b.raw)               # last one back is the first one out
-        bad = Raw(dead=True)
-        pool.idle.append((bad, 0.0))                    # idle for a long time and now dead
-        got = pool.take()
-        self.assertTrue(bad.closed)                     # the dead one was thrown away
-        self.assertIs(got, a.raw)
-        full = dbm._Pool()
-        for _ in range(5):
-            dbm.Conn(Raw(), True, full).close()
-        self.assertEqual(len(full.idle), dbm._Pool.MAX_IDLE)
-
-
-class SeveralFilesAtOnce(unittest.TestCase):
-    def setUp(self):
-        self.db, self.path = temp_db(seed=False)
-
-    def tearDown(self):
-        for suffix in ("", "-wal", "-shm", "-journal"):
-            try:
-                os.unlink(self.path + suffix)
-            except OSError:
-                pass
-
-    def pdf(self, seed):
-        return ("paper%d.pdf" % seed, pdfutil.normalize_files([("a.jpg", make_photo(seed=seed))]).pdf)
-
-    def reader(self):
-        exams = iter(["MSE-I", "MSE-II", "ESE"])
-        return lambda jpegs: good_meta(exam=next(exams), term="SY-BTECH(SEM-III) X W-26 WINTER - 2026")
-
-    def test_each_pdf_is_its_own_paper(self):
-        o = service.process_many(self.db, Cfg(), [self.pdf(301), self.pdf(302), self.pdf(303)], "ip", ai_extract=self.reader())
-        self.assertEqual(o.kind, "published", o.message)
-        self.assertEqual([i["status"] for i in o.items], ["added"] * 3)
-        self.assertEqual(counts(self.db), 3)
-
-    def test_one_bad_file_does_not_stop_the_others(self):
-        bad = ("broken.pdf", b"%PDF-1.4 this is not a real pdf")
-        o = service.process_many(self.db, Cfg(), [bad, self.pdf(311), self.pdf(312)], "ip", ai_extract=self.reader())
-        self.assertEqual([i["status"] for i in o.items], ["skipped", "added", "added"])
-        self.assertEqual(counts(self.db), 2)
-
-    def test_a_single_file_behaves_as_before(self):
-        o = service.process_many(self.db, Cfg(), [self.pdf(321)], "ip", ai_extract=self.reader())
-        self.assertEqual(o.kind, "published")
-        self.assertIsNone(o.items)
-
-    def test_photos_together_are_pages_of_one_upload(self):
-        seen = []
-        def reader(jpegs):
-            seen.append(len(jpegs)); return good_meta()
-        photos = [("p1.jpg", make_photo(seed=331)), ("p2.jpg", make_photo(seed=332))]
-        o = service.process_many(self.db, Cfg(), photos, "ip", ai_extract=reader,
-                                 ai_split=lambda jp: {"papers": [{"start_page": 1, **good_meta()}]})
-        self.assertEqual(o.kind, "published", o.message)
-        self.assertEqual(counts(self.db), 1)

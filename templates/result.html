@@ -8,13 +8,12 @@
   {% if o.items %}
   <ul class="cards result-items">
     {% for it in o.items %}
-    {% if it.status == 'heading' %}<li class="item-heading"><strong>{{ it.text }}</strong></li>{% else %}
     <li class="subj item-{{ it.status }}">
       <div class="subj-main">
         <span class="subj-title">{{ {'added': '✅', 'duplicate': '♻️', 'needs_details': '✍️', 'skipped': '⏭️'}.get(it.status, '•') }} {{ it.text }}</span>
       </div>
       {% if it.link %}<a class="btn-small {{ '' if it.status == 'needs_details' else 'btn-quiet' }}" href="{{ it.link }}">{{ it.link_text or 'Open' }}</a>{% endif %}
-    </li>{% endif %}
+    </li>
     {% endfor %}
   </ul>
   {% endif %}

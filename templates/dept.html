@@ -1,14 +1,12 @@
 {% extends "base.html" %}
 {% from "_macros.html" import subject_cards with context %}
-{% set kind = elective_kind_of_section(code) %}
-{% set dept_part = code.split('-')[1] if '-' in code else code %}
-{% set EMOJI = {'CSE': '💻', 'ENTC': '📡', 'IT': '🌐', 'CIVIL': '🏗️', 'MECH': '⚙️', 'AIDS': '🤖', 'OE': '🎯', 'MDM': '🧩', 'ASH': '🎓'} %}
+{% set EMOJI = {'CSE': '💻', 'ENTC': '📡', 'IT': '🌐', 'CIVIL': '🏗️', 'MECH': '⚙️', 'AIDS': '🤖', 'ASH': '🎓'} %}
 {% block title %}{{ BRANCH_NAMES[code] }} papers - Sipna Papers{% endblock %}
 {% block content %}
-<nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a> <span aria-hidden="true">/</span> {% if kind %}<a href="{{ url_for('dept', code=kind) }}">{{ kind }}</a> <span aria-hidden="true">/</span> <span>{{ dept_part }}</span>{% else %}<span>{{ code }}</span>{% endif %}</nav>
+<nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a> <span aria-hidden="true">/</span> <span>{{ code }}</span></nav>
 
-<header class="banner bt-{{ dept_part|lower }} pop">
-  <span class="banner-emoji" aria-hidden="true">{{ EMOJI[dept_part] }}</span>
+<header class="banner bt-{{ code|lower }} pop">
+  <span class="banner-emoji" aria-hidden="true">{{ EMOJI[code] }}</span>
   <div>
     <h1>{{ BRANCH_NAMES[code] }}</h1>
     <p class="banner-sub"><b>{{ total }}</b> paper{{ 's' if total != 1 }} · tap a glowing tag to open it</p>
@@ -20,9 +18,7 @@
   <span><i class="slot slot-off">MSE 2</i> not uploaded yet</span>
 </div>
 
-{% if kind %}
-  <p class="note">{{ 'Open electives' if kind == 'OE' else 'Multidisciplinary minor (MDM) subjects' }} offered by this department, semester 3 to 8. <a href="{{ url_for('dept', code=kind) }}">Other departments</a></p>
-{% elif code != 'ASH' %}
+{% if code != 'ASH' %}
   <p class="note">Looking for first year? Those subjects are the same for every branch, so they live under <a href="{{ url_for('dept', code='ASH') }}">First year</a>.</p>
 {% endif %}
 
