@@ -173,6 +173,10 @@ def _hold_item(db, pdf: bytes, sha: str, pages: int, where: str) -> dict:
             "link": f"/upload/details/{token}", "link_text": "Add details"}
 
 
+from collections import deque
+TIMINGS = deque(maxlen=20)   # seconds spent per step of the last uploads (shown at /healthz?timing=1)
+
+
 def _is_pdf(data: bytes) -> bool:
     return bytes(data[:5]) == b"%PDF-"
 
@@ -236,8 +240,10 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, 
         store.log_event(c, ip_hash, "upload")
 
     # ---- 2. make one small PDF
+    t_start = time.time()
     try:
         norm = pdfutil.normalize_files(files)
+        TIMINGS.append({"at": int(t_start), "pages": norm.pages, "prepare_secs": round(time.time() - t_start, 1)})
     except pdfutil.UploadError as exc:
         return Outcome("rejected", "We could not use that file", str(exc))
 
@@ -300,6 +306,8 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, 
         return _dup_outcome(combined)    # the AI found only one paper (or could not say): it really is a copy
     a = a or rules.analyze(meta, catalog)
     logging.getLogger("sipna").info("AI read took %.1fs (%s)", time.time() - t0, ai_note or "ok")
+    if TIMINGS:
+        TIMINGS[-1].update(ai_secs=round(time.time() - t0, 1), ai=ai_note or "ok")
     if a.reject:
         return Outcome("rejected", "Paper not accepted", a.reject)
     # ---- 5/6/7. unclear -> reject, duplicates -> reject, otherwise publish

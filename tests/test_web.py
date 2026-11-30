@@ -531,3 +531,11 @@ class ReportPaper(WebCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("Thanks", r.get_data(as_text=True))
         self.assertEqual(self.c.post(f"/paper/{pid}/report", data={}).status_code, 400)   # no token: refused
+
+
+class TimingPage(WebCase):
+    def test_timing_page_shows_steps_and_models_without_secrets(self):
+        r = self.c.get("/healthz?timing=1")
+        self.assertEqual(r.status_code, 200)
+        data = r.get_json()
+        self.assertEqual(set(data), {"uploads", "ai_calls", "cooling_down"})

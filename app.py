@@ -352,10 +352,13 @@ def create_app(overrides: dict | None = None) -> Flask:
     def healthz():
         if request.args.get("ai"):
             return ai.diagnose(cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS)
+        if request.args.get("timing"):       # where the time of the last uploads went (no secrets in here)
+            return {"uploads": list(service.TIMINGS), "ai_calls": list(ai.RECENT),
+                    "cooling_down": {m: int(t - time.time()) for m, t in ai._COOL.items() if t > time.time()}}
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-11-30-multi"}
+        return {"ok": True, "version": "2026-11-30-timing"}
 
     @app.get("/sw.js")
     def service_worker():

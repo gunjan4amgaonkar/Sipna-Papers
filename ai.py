@@ -187,6 +187,8 @@ def _small(jpeg: bytes) -> bytes:
         return jpeg
 
 
+from collections import deque
+RECENT = deque(maxlen=30)   # the last AI calls: which model, how long, what came back (shown at /healthz?timing=1)
 _DIAG = {"at": 0.0, "result": None}
 _COOL: dict[str, float] = {}      # model -> time until which it is skipped after "quota exceeded"
 COOL_SECONDS = 600
@@ -257,6 +259,16 @@ def _run(parts: list, api_key: str, configured_models, call_timeout: float, budg
         raise AIUnavailable("Gemini quota is used up for now (every model answered 429).")
 
     def call(model, timeout):
+        t0 = time.time()
+        try:
+            out = call_one(model, timeout)
+            RECENT.append({"at": int(t0), "model": model, "secs": round(time.time() - t0, 1), "result": "ok"})
+            return out
+        except BaseException as exc:
+            RECENT.append({"at": int(t0), "model": model, "secs": round(time.time() - t0, 1), "result": str(exc)[:80]})
+            raise
+
+    def call_one(model, timeout):
         """One model: returns the parsed JSON or raises _Skip(reason)."""
         payload = body
         if "gemini-2.5" in model and "pro" not in model:   # reading a header needs no long "thinking"
