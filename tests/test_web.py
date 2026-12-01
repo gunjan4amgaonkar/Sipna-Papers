@@ -745,3 +745,13 @@ class RememberedPages(WebCase):
             self.c.get("/subject/BTITPC07IT3T")
             self.c.get("/subject/BTITPC07IT3T")
             self.assertEqual(spy.call_count, 2)
+
+
+class LoaderPageScript(WebCase):
+    def test_waiting_page_uses_an_external_script_because_inline_scripts_are_blocked(self):
+        import os, re
+        here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        src = open(os.path.join(here, "templates", "processing.html"), encoding="utf-8").read()
+        self.assertIsNone(re.search(r"<script(?![^>]*\bsrc=)[^>]*>", src))      # CSP: script-src 'self'
+        self.assertIn("js/loader.js", src)
+        self.assertEqual(self.c.get("/static/js/loader.js").status_code, 200)
