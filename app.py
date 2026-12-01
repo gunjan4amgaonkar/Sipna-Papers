@@ -93,7 +93,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     app.extensions["db"] = db
     try:
         with db.session() as c:
-            moved = store.regroup_electives(c)
+            moved = store.regroup_electives(c) + store.fix_misfiled(c)
         if moved:
             logging.getLogger("sipna").info("Moved %d open-elective / MDM paper(s) into their own sections", moved)
     except Exception:
@@ -505,7 +505,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-12-01-saucer3"}
+        return {"ok": True, "version": "2026-12-01-mdmdetect"}
 
     @app.get("/sw.js")
     def service_worker():

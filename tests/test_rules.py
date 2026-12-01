@@ -254,3 +254,25 @@ class Electives(unittest.TestCase):
         a = rules.analyze(meta(course_code="BTALOE03IT3T", course_name="Soft Skills", branch_text="CIVIL"), CAT)
         self.assertEqual(a.branch, "OE-IT")
         self.assertEqual(a.issues, [])
+
+
+class PrintedMdm(unittest.TestCase):
+    def test_printed_text_is_read(self):
+        for t in ("MDM-I", "Multidisciplinary Minor", "Multi Disciplinary Minor (MDM)"):
+            self.assertEqual(rules.printed_elective(t), "MDM", t)
+        for t in (None, "", "Open Elective", "Professional Core"):
+            self.assertIsNone(rules.printed_elective(t), t)
+
+    def test_paper_marked_mdm_goes_to_mdm_whatever_the_code(self):
+        a = rules.analyze(meta(course_code="BTALMD11AD3T", course_name="Fundamentals of Artificial Intelligence",
+                               elective_text="MDM"), CAT)
+        self.assertEqual((a.branch, a.semester), ("MDM", 3))
+
+    def test_mdm_only_subject_goes_to_mdm_even_without_the_word(self):
+        a = rules.analyze(meta(course_code="BTAIPC05AD3T", course_name="Fundamentals of Artificial Intelligence"), CAT)
+        self.assertEqual(a.branch, "MDM")
+        self.assertTrue(rules.is_mdm_only("Fundamentals of  Artificial Intelligence"))
+
+    def test_normal_paper_stays_in_its_department(self):
+        a = rules.analyze(meta(elective_text=None), CAT)
+        self.assertEqual(a.branch, "IT")

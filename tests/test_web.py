@@ -762,3 +762,27 @@ class SaucerOnUploadPage(WebCase):
         html = self.c.get("/upload").get_data(as_text=True)
         self.assertIn('class="scene"', html)
         self.assertIn("js/loader.js", html)
+
+
+class MisfiledPapers(WebCase):
+    def add(self, code, name, branch, semester, exam="MSE1"):
+        import store
+        with self.app.extensions["db"].session() as c:
+            store.insert_paper(c, {"branch": branch, "semester": semester, "subject_code": code, "subject_name": name,
+                                   "exam_type": exam, "season": "WINTER", "exam_year": 2026, "pages": 1},
+                               b"%PDF-1.4 x", f"h{code}{exam}")
+
+    def test_ai_and_mdm_papers_filed_under_aids_move_to_mdm(self):
+        import store
+        self.add("BTALMD11AD3T", "Fundamentals of Artificial Intelligence", "AIDS", 3, exam="MSE2")
+        self.add("BTALMD11AD3T", "Fundamentals of Artificial Intelligence", "AIDS", 3, exam="ESE")
+        self.add("BTALMD11AD3T", "Fundamentals of Artificial Intelligence", "AIDS", 3, exam="MSE1")
+        self.add("BTAIDS304T", "Data Structures", "AIDS", 3, exam="MSE2")
+        with self.app.extensions["db"].session() as c:
+            self.assertEqual(store.fix_misfiled(c), 2)
+            self.assertEqual(store.fix_misfiled(c), 0)
+        sem3 = self.c.get("/dept/MDM/sem/3").get_data(as_text=True)
+        self.assertEqual(sem3.count("Fundamentals of Artificial Intelligence"), 1)
+        self.assertIn("slot-on", sem3)
+        aids = self.c.get("/dept/AIDS/sem/3").get_data(as_text=True)
+        self.assertIn("Data Structures", aids)

@@ -240,6 +240,25 @@ def regroup_electives(c) -> int:
     return moved
 
 
+# Papers filed under the wrong section, found by the founders: (from section, semester, exam types, subject, to section).
+# The fix runs at every start and does nothing once the papers have moved.
+MISFILED = [
+    ("AIDS", 3, ("MSE2", "ESE"), "Fundamentals of Artificial Intelligence", "MDM"),
+]
+
+
+def fix_misfiled(c) -> int:
+    moved = 0
+    for src, sem, exams, name, dest in MISFILED:
+        want = _plain(name)
+        rows = c.run("SELECT id, subject_name, exam_type FROM papers WHERE branch = ? AND semester = ?", (src, sem))
+        for r in rows:
+            if r["exam_type"] in exams and _plain(r["subject_name"]).startswith(want):
+                c.run("UPDATE papers SET branch = ? WHERE id = ?", (dest, r["id"]))
+                moved += 1
+    return moved
+
+
 def section_counts(counts: dict) -> dict:
     """branch_counts plus a total for the OE and MDM pages (the sum of their department pages)."""
     out = dict(counts)

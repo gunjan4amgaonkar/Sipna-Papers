@@ -160,6 +160,28 @@ def elective_kind(code) -> str | None:
     return None
 
 
+# Subjects that exist only as an MDM subject: a paper of one of these goes to MDM even if the paper does not
+# say "MDM" and its course code looks like an ordinary department course. (Subjects such as Data Structure or
+# Operating System are also core subjects of some departments, so they are NOT listed here.)
+MDM_ONLY_NAMES = ("Fundamentals of Artificial Intelligence",)
+
+
+def plain_name(name) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(name or "").lower().replace("&", "and"))
+
+
+def is_mdm_only(name) -> bool:
+    return plain_name(name) in {plain_name(n) for n in MDM_ONLY_NAMES}
+
+
+def printed_elective(text) -> str | None:
+    """'MDM' when the paper itself says it is a Multidisciplinary Minor ('MDM-I', 'Multidisciplinary Minor')."""
+    t = re.sub(r"[^A-Za-z]+", " ", str(text or "")).upper()
+    if re.search(r"\bMDM\b|MULTI ?DISCIPLINARY|\bMINOR\b", t):
+        return "MDM"
+    return None
+
+
 def elective_branch(code) -> str | None:
     """The section a course code belongs to when it is an open elective / MDM subject: 'OE-IT', 'MDM-AIDS' ...
     The offering department is read from the department letters of the code. None if it is not an
@@ -449,6 +471,11 @@ def analyze(meta, catalog=None) -> Analysis:
             a.issues.append(f"The department letters '{letters}' in the course code are not known yet.")
         if len(code) == 12 and code[-2].isdigit() and a.semester and int(code[-2]) != a.semester:
             a.issues.append("The semester on the paper does not match the one in the course code.")
+
+    # A paper that says MDM on it (or is an MDM-only subject) goes to the MDM section, whatever its code says.
+    if a.semester and a.semester >= 3 and (printed_elective(meta.get("elective_text")) == "MDM" or is_mdm_only(a.subject_name)):
+        a.branch = "MDM"
+        a.issues = [i for i in a.issues if "department letters" not in i and "does not match the subject list" not in i]
 
     # Cross-check the "S.Y. B.Tech. (IT)" bracket when the paper has one.
     bracket = parse_branch_text(meta.get("branch_text"))
