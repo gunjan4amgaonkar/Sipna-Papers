@@ -431,9 +431,11 @@
       // the flying saucer starts at once; the "reading" page carries on from the same moment
       try { sessionStorage.setItem("sp-up", String(Date.now())); } catch (err) {}
       var cvs = busy.querySelector("canvas"), began = Date.now(), pct = busy.querySelector("[data-pct]");
-      if (window.SpScene && cvs && window.SpScene(cvs, { startClock: 0, isDone: function () { return false; },
-          onFrame: function () { if (pct) pct.textContent = Math.round(92 * (1 - Math.exp(-(Date.now() - began) / 5000))); } })) {
-        busy.classList.add("scene-on");
+      if (window.SpScene && cvs) {
+        busy.classList.add("scene-on");            // first: a hidden canvas has no size to draw into
+        var ok = window.SpScene(cvs, { startClock: 0, isDone: function () { return false; },
+          onFrame: function () { if (pct) pct.textContent = Math.round(92 * (1 - Math.exp(-(Date.now() - began) / 5000))); } });
+        if (!ok) busy.classList.remove("scene-on");
       }
     }, 0);
   });
