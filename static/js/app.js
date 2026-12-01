@@ -319,13 +319,14 @@
       total += f.size;
       var li = document.createElement("li");
       var ico = document.createElement("span"); ico.className = "f-ico"; ico.textContent = f.type === "application/pdf" ? "📄" : "🖼️";
-      var name = document.createElement("span"); name.className = "f-name"; name.textContent = f.name;
+      var name = document.createElement("span"); name.className = "f-name";
+      name.textContent = f.type === "application/pdf" ? "PDF" : "Photo";
       var size = document.createElement("span"); size.className = "f-size"; size.textContent = mb(f.size);
       name.appendChild(size);
       li.appendChild(ico); li.appendChild(name);
       if (canSet) {
         var x = document.createElement("button");
-        x.type = "button"; x.className = "f-x"; x.textContent = "×"; x.setAttribute("aria-label", "Remove " + f.name);
+        x.type = "button"; x.className = "f-x"; x.textContent = "×"; x.setAttribute("aria-label", "Remove this file");
         x.addEventListener("click", function () { held.splice(idx, 1); syncInput(); render(); buzz(8); });
         li.appendChild(x);
       }
@@ -421,18 +422,64 @@
     });
   }
 
+  // The paper is sent without leaving the page: the reading scene plays inside the same box the paper was added in,
+  // and the result opens when it is filed.
+  var stage = document.getElementById("dz-stage");
+  var JOB_PATH = /^\/upload\/job\/[A-Za-z0-9_-]+$/;
+  function inPlaceUpload() {
+    var field = stage.closest(".field"), cv = stage.querySelector("canvas"), pctEl = stage.querySelector("[data-pct]");
+    var finished = false, cancelled = false, target = null, html = null, began = Date.now(), shown = 0, leaving = false;
+    field.classList.add("uploading");
+    stage.hidden = false;
+    button.disabled = true; button.textContent = "Adding your paper…";
+    function percent() {
+      var p = finished ? 100 : 92 * (1 - Math.exp(-(Date.now() - began) / 5000));
+      shown = Math.max(shown, Math.round(p)); if (pctEl) pctEl.textContent = shown;
+    }
+    function go() {
+      if (leaving) return; leaving = true;
+      if (target) { location.replace(target); return; }
+      if (html !== null) { document.open(); document.write(html); document.close(); }
+    }
+    function fail(msg) {
+      cancelled = true; field.classList.remove("uploading"); stage.hidden = true;
+      button.disabled = false; button.textContent = "Upload paper";
+      warning.hidden = false; warning.textContent = msg;
+    }
+    var fancy = window.SpScene && window.SpScene(cv, { startClock: 0, isDone: function () { return finished; }, onEnd: go,
+      onFrame: percent, cancel: function () { return cancelled; } });
+    var tick = null;
+    if (!fancy) { stage.classList.add("plain"); tick = window.setInterval(percent, 200); }
+    function finish() { finished = true; if (tick) window.clearInterval(tick); percent(); if (!fancy || document.hidden) go(); }
+    function poll(url) {
+      window.fetch(url + "/status", { cache: "no-store", credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (j) {
+        if (j.state === "working") { window.setTimeout(function () { poll(url); }, 1000); return; }
+        target = url; finish();
+      }).catch(function () { window.setTimeout(function () { poll(url); }, 2000); });
+    }
+    window.fetch(form.action, { method: "POST", body: new FormData(form), credentials: "same-origin" }).then(function (resp) {
+      var path = ""; try { path = new URL(resp.url).pathname; } catch (e) {}
+      if (resp.redirected && JOB_PATH.test(path)) { target = null; poll(path); return null; }
+      return resp.text().then(function (h) { html = h; finish(); });
+    }).catch(function () { fail("The upload did not go through. Please check your connection and try again."); });
+  }
+
   form.addEventListener("submit", function (e) {
     if (e.defaultPrevented) return;
-    // Disable after the browser has started sending, so the form data is still included.
+    if (stage && canSet && window.fetch && window.FormData && window.URL && held.length) {
+      e.preventDefault();
+      inPlaceUpload();
+      return;
+    }
+    // Older browsers: the normal upload, with the full-screen scene while it is sent.
     window.setTimeout(function () {
       button.disabled = true;
       button.textContent = "Uploading...";
       busy.hidden = false;
-      // the flying saucer starts at once; the "reading" page carries on from the same moment
       try { sessionStorage.setItem("sp-up", String(Date.now())); } catch (err) {}
       var cvs = busy.querySelector("canvas"), began = Date.now(), pct = busy.querySelector("[data-pct]");
       if (window.SpScene && cvs) {
-        busy.classList.add("scene-on");            // first: a hidden canvas has no size to draw into
+        busy.classList.add("scene-on");
         var ok = window.SpScene(cvs, { startClock: 0, isDone: function () { return false; },
           onFrame: function () { if (pct) pct.textContent = Math.round(92 * (1 - Math.exp(-(Date.now() - began) / 5000))); } });
         if (!ok) busy.classList.remove("scene-on");

@@ -16,6 +16,7 @@
         <span class="dz-title">Tap to add the paper</span>
         <span class="dz-sub">PDF, or photos from camera or gallery. You can pick several files.</span>
       </label>
+      <div id="dz-stage" class="scene dz-stage" hidden role="status" aria-label="Adding your paper"><canvas></canvas><span class="scene-pct"><b data-pct>0</b>%</span></div>
       <input id="files" class="file-input" name="files" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple required>
       <p class="help">Each PDF is checked on its own. Photos you pick together are treated as pages, in the order you chose. Then just press Upload: there is nothing to choose.</p>
       <ul id="file-list" class="file-list" aria-live="polite"></ul>
@@ -108,5 +109,5 @@
     </div>
   </div>
 </form>
-<script src="{{ url_for('static', filename='js/loader.js') }}?v=2" defer></script>
+<script src="{{ url_for('static', filename='js/loader.js') }}?v=5" defer></script>
 {% endblock %}

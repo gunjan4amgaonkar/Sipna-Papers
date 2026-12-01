@@ -59,6 +59,7 @@
   // when the result is already there. After the check mark the page moves on to the result.
   var clock = opts.startClock || 0, last = performance.now(), flashAt = null;
   function frame(now) {
+    if (opts.cancel && opts.cancel()) return;
     var dt = Math.min(80, now - last); last = now;
     var done = opts.isDone(); if (!done && clock >= HOLD) clock = HOLD; else clock += dt * (done && clock < 2700 ? 2 : 1);
     var t = clock, rt = now, gy = H * .82, cx = W / 2, uy = 56;

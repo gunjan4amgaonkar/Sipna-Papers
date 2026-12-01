@@ -545,9 +545,17 @@ form.report { display: inline; margin: 0 0 0 8px; }
 .loader-card.plain .scene-pct { position: static; font-size: 1.4rem; }
 .loader-card.plain .scene-pct b { font-size: 2.6rem; }
 
-/* upload overlay: the saucer scene replaces the old scanner when it can run */
+/* upload overlay: the paper-reading scene replaces the old scanner when it can run */
 .busy:not(.scene-on) .scene { display: none; }
 .busy.scene-on .scan { display: none; }
 .busy.scene-on .busy-card { width: min(100%, 420px); padding: 10px 10px 16px; }
 .busy.scene-on .scene { margin: 0 0 10px; }
 .busy.scene-on .scene canvas { height: min(56vh, 380px); }
+
+/* the paper-reading scene plays inside the box where the paper was added */
+.dz-stage { margin: 0; }
+.dz-stage canvas { height: min(54vh, 360px); }
+.field.uploading .dropzone, .field.uploading .file-list, .field.uploading .meter, .field.uploading > .help { display: none !important; }
+.dz-stage.plain { height: 120px; display: grid; place-items: center; }
+.dz-stage.plain canvas { display: none; }
+.dz-stage.plain .scene-pct { position: static; font-size: 1.4rem; }

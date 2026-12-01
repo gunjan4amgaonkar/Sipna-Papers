@@ -800,3 +800,12 @@ class MdmNamedPapers(MisfiledPapers):
         self.assertNotIn("- MDM", sem3)
         aids = self.c.get("/dept/AIDS/sem/3").get_data(as_text=True)
         self.assertNotIn("Fundamentals of Artificial", aids)
+
+
+class InPlaceUploadScene(WebCase):
+    def test_scene_lives_in_the_upload_box_and_file_names_are_not_shown(self):
+        html = self.c.get("/upload").get_data(as_text=True)
+        self.assertIn('id="dz-stage"', html)
+        js = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "js", "app.js"), encoding="utf-8").read()
+        self.assertNotIn("name.textContent = f.name", js)
+        self.assertIn("inPlaceUpload", js)
