@@ -1,7 +1,7 @@
 """Turn whatever a student uploads (PDF, phone photos) into ONE small, safe PDF.
 
-Everything is re-drawn page by page as a JPEG, so:
-  * a 15 MB phone photo becomes a ~200 KB page,
+Everything is re-drawn page by page as a clean grey JPEG, so:
+  * a 15 MB phone photo becomes a page of about 30 KB or less,
   * nothing from the original file (scripts, odd PDF features) is ever stored,
   * every paper in the database has the same simple format.
 """
@@ -11,12 +11,18 @@ import hashlib
 import io
 from dataclasses import dataclass
 
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageFilter, ImageOps, UnidentifiedImageError
 
 MAX_FILES = 8
 MAX_PAGES = 15
-LONG_EDGE = 1700          # pixels of the longest side of every stored page
-JPEG_QUALITY = 72
+LONG_EDGE = 1700          # pixels of the longest side when a page is first read
+TARGET_BYTES = 30_000     # every stored page is squeezed to fit under this size when it can
+# Tried in order, best-looking first: (longest side in pixels, JPEG quality). The first one that fits wins.
+# Used only for pages that are not plain text (diagrams, photos); text pages are stored as 1-bit fax-style images.
+LADDER = [(1400, 58), (1400, 48), (1280, 46), (1280, 38)]
+BW_EDGE = 1650            # a 1-bit page this tall is about 200 dpi, sharp and easy to read
+BW_THRESHOLD = 150        # grey level (after cleaning) below which a pixel is ink
+AI_EDGE, AI_QUALITY = 1400, 60   # the copy the AI reads; never stored
 MAX_PIXELS = 80_000_000   # refuse absurdly large images (decompression bombs)
 AI_MAX_PAGES = 3          # pages shown to the AI reader
 
@@ -31,30 +37,87 @@ class UploadError(Exception):
 class Normalized:
     pdf: bytes
     pages: int
-    page_jpegs: list  # list[bytes], one JPEG per page
+    page_jpegs: list  # list[bytes], one JPEG per page (what the AI reads; not stored)
+    page_blobs: list  # stored pages: (bytes, width, height, "g4" | "jpeg"), used to build PDFs
     sha256: str
 
 
-def _to_jpeg(img: Image.Image) -> tuple[bytes, int, int]:
+def _clean_gray(img: Image.Image) -> Image.Image:
+    """Question papers are black text on white, so keep one grey channel, flatten shadows and make the paper
+    pure white. White compresses to almost nothing, which is what lets a page fit in about 30 KB."""
+    g = ImageOps.grayscale(img)
+    try:
+        import numpy as np
+        a = np.asarray(g, dtype=np.float32)
+        small = g.resize((max(1, g.size[0] // 12), max(1, g.size[1] // 12)), Image.BILINEAR)
+        bg = small.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(2))
+        bg = np.asarray(bg.resize(g.size, Image.BILINEAR), dtype=np.float32)
+        flat = np.clip(a / np.maximum(bg, 40.0), 0, 1.0) * 255.0       # shadows and uneven light gone
+        flat = np.clip((flat - 70.0) * (255.0 / (232.0 - 70.0)), 0, 255)  # paper -> white, ink -> black
+        return Image.fromarray(flat.astype("uint8"), "L")
+    except Exception:  # pragma: no cover - numpy missing: plain auto-contrast still helps
+        return ImageOps.autocontrast(g, cutoff=(1, 35))
+
+
+def _encode(img: Image.Image, edge: int, quality: int) -> tuple[bytes, int, int]:
+    w, h = img.size
+    if max(w, h) > edge:
+        k = edge / max(w, h)
+        img = img.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=quality, optimize=True, subsampling=0)
+    return buf.getvalue(), img.size[0], img.size[1]
+
+
+def _to_g4(img: Image.Image) -> tuple[bytes, int, int]:
+    """1-bit CCITT Group 4: the format fax machines use. A full page of text is typically 15-30 KB."""
+    w, h = img.size
+    if max(w, h) > BW_EDGE:
+        k = BW_EDGE / max(w, h)
+        img = img.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
+    img = img.filter(ImageFilter.GaussianBlur(0.5))
+    bw = img.point(lambda v: 255 if v >= BW_THRESHOLD else 0).convert("1")
+    buf = io.BytesIO()
+    bw.save(buf, "TIFF", compression="group4", tiffinfo={278: bw.size[1]})   # one strip = one raw G4 stream
+    buf.seek(0)
+    with Image.open(buf) as t:
+        start, count = t.tag_v2[273][0], t.tag_v2[279][0]
+    return buf.getvalue()[start:start + count], bw.size[0], bw.size[1]
+
+
+def _to_page(img: Image.Image):
+    """Returns (jpeg for the AI, stored page) where stored page = (bytes, width, height, "g4" | "jpeg")."""
     img = ImageOps.exif_transpose(img)
     if img.mode in ("RGBA", "LA", "P"):
         rgba = img.convert("RGBA")
         bg = Image.new("RGB", rgba.size, "white")
         bg.paste(rgba, mask=rgba.split()[-1])
         img = bg
-    elif img.mode != "RGB":
-        img = img.convert("RGB")
     w, h = img.size
-    longest = max(w, h)
-    if longest > LONG_EDGE:
-        scale = LONG_EDGE / longest
-        img = img.resize((max(1, round(w * scale)), max(1, round(h * scale))), Image.LANCZOS)
-    buf = io.BytesIO()
-    img.save(buf, "JPEG", quality=JPEG_QUALITY, optimize=True)
-    return buf.getvalue(), img.size[0], img.size[1]
+    if max(w, h) > LONG_EDGE:
+        k = LONG_EDGE / max(w, h)
+        img = img.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
+    img = _clean_gray(img)
+    ai = _encode(img, AI_EDGE, AI_QUALITY)
+    g4 = None
+    try:
+        g4 = _to_g4(img)
+    except Exception:  # pragma: no cover - libtiff missing: fall back to grey JPEG below
+        pass
+    if g4 and len(g4[0]) <= TARGET_BYTES:
+        return ai, (g4[0], g4[1], g4[2], "g4")
+    best = None
+    for edge, quality in LADDER:        # not plain text: a smooth grey JPEG keeps diagrams readable
+        best = _encode(img, edge, quality)
+        if len(best[0]) <= TARGET_BYTES:
+            break
+    if g4 and len(g4[0]) < len(best[0]):
+        return ai, (g4[0], g4[1], g4[2], "g4")
+    return ai, (best[0], best[1], best[2], "jpeg")
 
 
-def _pdf_pages(data: bytes) -> list[Image.Image]:
+def _pdf_pages(data: bytes):
+    """Yield the pages of a PDF one at a time, so only one full-size page is in memory at once."""
     try:
         import pypdfium2 as pdfium
     except Exception as exc:  # pragma: no cover - dependency problem
@@ -64,46 +127,50 @@ def _pdf_pages(data: bytes) -> list[Image.Image]:
         n = len(doc)
     except Exception as exc:
         raise UploadError("That PDF could not be opened (it may be damaged or password-protected).") from exc
-    if n == 0:
-        raise UploadError("That PDF has no pages.")
-    if n > MAX_PAGES:
-        raise UploadError(f"That PDF has {n} pages. A paper should be at most {MAX_PAGES} pages.")
-    pages = []
     try:
+        if n == 0:
+            raise UploadError("That PDF has no pages.")
+        if n > MAX_PAGES:
+            raise UploadError(f"That PDF has {n} pages. A paper should be at most {MAX_PAGES} pages.")
         for i in range(n):
-            page = doc[i]
-            w, h = page.get_size()
-            if w <= 0 or h <= 0:
-                raise UploadError("That PDF has an unreadable page.")
-            scale = max(0.2, min(4.0, LONG_EDGE / max(w, h)))
-            pages.append(page.render(scale=scale).to_pil())
-    except UploadError:
-        raise
-    except Exception as exc:
-        raise UploadError("That PDF could not be read.") from exc
+            try:
+                page = doc[i]
+                try:
+                    w, h = page.get_size()
+                    if w <= 0 or h <= 0:
+                        raise UploadError("That PDF has an unreadable page.")
+                    scale = max(0.2, min(4.0, LONG_EDGE / max(w, h)))
+                    img = page.render(scale=scale).to_pil()
+                finally:
+                    page.close()
+            except UploadError:
+                raise
+            except Exception as exc:
+                raise UploadError("That PDF could not be read.") from exc
+            yield img
     finally:
         try:
             doc.close()
         except Exception:
             pass
-    return pages
 
 
-def _image_pages(data: bytes) -> list[Image.Image]:
+def _image_pages(data: bytes):
     try:
         img = Image.open(io.BytesIO(data))
         if img.format not in ("JPEG", "PNG", "WEBP"):
             raise UploadError("Only PDF, JPG, PNG or WEBP files are accepted.")
         img.load()
-        return [img]
     except UploadError:
         raise
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError, ValueError) as exc:
         raise UploadError("One of the files is not a valid PDF or photo.") from exc
+    yield img
 
 
-def build_pdf(pages: list[tuple[bytes, int, int]]) -> bytes:
-    """Write a minimal PDF where each page is one embedded JPEG."""
+def build_pdf(pages: list[tuple]) -> bytes:
+    """Write a minimal PDF where each page is one embedded image.
+    A page is (bytes, w, h) for a JPEG (older papers) or (bytes, w, h, kind) with kind "g4" or "jpeg"."""
     out = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
     offsets: dict[int, int] = {}
 
@@ -115,7 +182,9 @@ def build_pdf(pages: list[tuple[bytes, int, int]]) -> bytes:
     kids = " ".join(f"{3 + i * 3} 0 R" for i in range(n))
     add(1, b"<< /Type /Catalog /Pages 2 0 R >>")
     add(2, f"<< /Type /Pages /Kids [{kids}] /Count {n} >>".encode())
-    for i, (jpeg, w, h) in enumerate(pages):
+    for i, page in enumerate(pages):
+        data, w, h = page[0], page[1], page[2]
+        kind = page[3] if len(page) > 3 else "jpeg"
         page_no, content_no, image_no = 3 + i * 3, 4 + i * 3, 5 + i * 3
         pw = 595.0
         ph = round(pw * h / w, 2)
@@ -125,10 +194,19 @@ def build_pdf(pages: list[tuple[bytes, int, int]]) -> bytes:
         ).encode())
         stream = f"q {pw} 0 0 {ph} 0 0 cm /Im0 Do Q".encode()
         add(content_no, b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
-        add(image_no, (
-            f"<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceRGB "
-            f"/BitsPerComponent 8 /Filter /DCTDecode /Length {len(jpeg)} >>\nstream\n"
-        ).encode() + jpeg + b"\nendstream")
+        if kind == "g4":
+            head = (f"<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceGray "
+                    f"/BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns {w} /Rows {h} /BlackIs1 true >> "
+                    f"/Length {len(data)} >>\nstream\n").encode()
+        else:
+            try:
+                with Image.open(io.BytesIO(data)) as im:
+                    cs = b"/DeviceGray" if im.mode == "L" else b"/DeviceRGB"
+            except Exception:
+                cs = b"/DeviceRGB"
+            head = (f"<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace ".encode() + cs
+                    + f" /BitsPerComponent 8 /Filter /DCTDecode /Length {len(data)} >>\nstream\n".encode())
+        add(image_no, head + data + b"\nendstream")
     total = 2 + 3 * n
     xref_at = len(out)
     out.extend(f"xref\n0 {total + 1}\n".encode())
@@ -146,31 +224,29 @@ def normalize_files(files: list[tuple[str, bytes]]) -> Normalized:
         raise UploadError("Please choose a file to upload.")
     if len(files) > MAX_FILES:
         raise UploadError(f"Please upload at most {MAX_FILES} files at once.")
-    images: list[Image.Image] = []
+    pages, ai_pages = [], []    # each page is shrunk right away and the big image is dropped
     for _name, data in files:
-        if data[:5] == b"%PDF-":
-            images.extend(_pdf_pages(data))
-        else:
-            images.extend(_image_pages(data))
-        if len(images) > MAX_PAGES:
-            raise UploadError(f"That is more than {MAX_PAGES} pages. A paper should be at most {MAX_PAGES} pages.")
-    pages = [_to_jpeg(img) for img in images]
+        source = _pdf_pages(data) if data[:5] == b"%PDF-" else _image_pages(data)
+        for img in source:
+            ai, stored = _to_page(img)
+            ai_pages.append(ai[0])
+            pages.append(stored)
+            img.close()
+            if len(pages) > MAX_PAGES:
+                raise UploadError(f"That is more than {MAX_PAGES} pages. A paper should be at most {MAX_PAGES} pages.")
     pdf = build_pdf(pages)
     return Normalized(
         pdf=pdf,
         pages=len(pages),
-        page_jpegs=[p[0] for p in pages],
+        page_jpegs=ai_pages,
+        page_blobs=pages,
         sha256=hashlib.sha256(pdf).hexdigest(),
     )
 
 
-def sub_pdf(page_jpegs: list, start: int, end: int) -> tuple[bytes, str, int]:
+def sub_pdf(page_blobs: list, start: int, end: int) -> tuple[bytes, str, int]:
     """A new PDF made of pages start..end (1-based, inclusive) of an already normalized file.
     Returns (pdf bytes, sha256, page count)."""
-    pages = []
-    for jpeg in page_jpegs[start - 1:end]:
-        with Image.open(io.BytesIO(jpeg)) as im:
-            w, h = im.size
-        pages.append((jpeg, w, h))
+    pages = list(page_blobs[start - 1:end])
     pdf = build_pdf(pages)
     return pdf, hashlib.sha256(pdf).hexdigest(), len(pages)

@@ -117,7 +117,7 @@ def process_bundle(db, norm, segments, leading: int, catalog, known) -> Outcome:
             items.append({"status": "skipped", "text": f"{where} were skipped: " + (a.reject if a.reject == rules.NOT_VALID
                           else "this is not a question paper."), "link": None, "link_text": None})
             continue
-        pdf, sha, count = pdfutil.sub_pdf(norm.page_jpegs, start, end)
+        pdf, sha, count = pdfutil.sub_pdf(norm.page_blobs, start, end)
         if not a.complete or a.issues:
             items.append(_hold_item(db, pdf, sha, count, where))
             continue

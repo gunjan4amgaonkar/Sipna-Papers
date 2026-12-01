@@ -103,3 +103,31 @@ class Normalize(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SmallPages(unittest.TestCase):
+    def _text_page(self):
+        from PIL import Image, ImageDraw
+        im = Image.new("RGB", (2480, 3508), (236, 230, 212))
+        d = ImageDraw.Draw(im)
+        for i in range(36):
+            d.text((220, 260 + i * 80), "Q%d. Explain the binary search tree with an example [6]" % i, fill=(25, 25, 40))
+        b = io.BytesIO()
+        im.save(b, "JPEG", quality=85)
+        return b.getvalue()
+
+    def test_a_text_page_is_stored_under_30_kb_and_still_opens(self):
+        out = pdfutil.normalize_files([("a.jpg", self._text_page()), ("b.jpg", self._text_page())])
+        for blob in out.page_blobs:
+            self.assertLessEqual(len(blob[0]), pdfutil.TARGET_BYTES)
+        import pypdfium2 as pdfium
+        doc = pdfium.PdfDocument(out.pdf)
+        self.assertEqual(len(doc), 2)
+        grey = doc[0].render(scale=0.5).to_pil().convert("L")
+        self.assertGreater(sum(grey.getdata()) / (grey.size[0] * grey.size[1]), 200)   # white paper, dark ink
+
+    def test_splitting_keeps_the_small_pages(self):
+        out = pdfutil.normalize_files([("a.jpg", self._text_page()), ("b.jpg", self._text_page())])
+        pdf, sha, count = pdfutil.sub_pdf(out.page_blobs, 2, 2)
+        self.assertEqual(count, 1)
+        self.assertLess(len(pdf), 45_000)
