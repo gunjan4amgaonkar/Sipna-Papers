@@ -799,3 +799,14 @@ class PostgresPercentSigns(unittest.TestCase):
         sql = "SELECT 1 FROM papers WHERE subject_code LIKE 'BT%' AND id = ?"
         self.assertEqual(pg._sql(sql), "SELECT 1 FROM papers WHERE subject_code LIKE 'BT%%' AND id = %s")
         self.assertEqual(lite._sql(sql), sql)
+
+
+class OpeningAnimation(unittest.TestCase):
+    def test_intro_is_on_the_page_runs_once_and_lasts_three_seconds(self):
+        import os
+        js = open(os.path.join(os.path.dirname(__file__), "..", "static", "js", "intro.js"), encoding="utf-8").read()
+        self.assertIn("TOTAL = 3000", js)
+        self.assertIn("localStorage.getItem", js)
+        self.assertIn("prefers-reduced-motion", js)
+        base = open(os.path.join(os.path.dirname(__file__), "..", "templates", "base.html"), encoding="utf-8").read()
+        self.assertIn("js/intro.js", base)

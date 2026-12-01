@@ -508,7 +508,7 @@ def create_app(overrides: dict | None = None) -> Flask:
                 rows = c.run("SELECT subject_code, subject_name, exam_type, semester, branch FROM papers "
                              "WHERE branch = ? ORDER BY semester, subject_name LIMIT 300", (sec,))
             return {"section": sec, "papers": [dict(r) for r in rows]}
-        return {"ok": True, "version": "2026-12-01-pgfix1", "moved_at_start": startup["moved"], "startup_error": startup["error"]}
+        return {"ok": True, "version": "2026-12-02-intro1", "moved_at_start": startup["moved"], "startup_error": startup["error"]}
 
     @app.get("/sw.js")
     def service_worker():
