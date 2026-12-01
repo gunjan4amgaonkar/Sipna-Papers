@@ -243,7 +243,7 @@ def regroup_electives(c) -> int:
 # Papers filed under the wrong section, found by the founders: (from section, semester, exam types, subject, to section).
 # The fix runs at every start and does nothing once the papers have moved.
 MISFILED = [
-    ("AIDS", 3, ("MSE2", "ESE"), "Fundamentals of Artificial Intelligence", "MDM"),
+    ("AIDS", 3, ("MSE1", "MSE2", "ESE"), "Fundamentals of Artificial Intelligence", "MDM"),
 ]
 
 

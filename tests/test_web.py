@@ -779,10 +779,11 @@ class MisfiledPapers(WebCase):
         self.add("BTALMD11AD3T", "Fundamentals of Artificial Intelligence", "AIDS", 3, exam="MSE1")
         self.add("BTAIDS304T", "Data Structures", "AIDS", 3, exam="MSE2")
         with self.app.extensions["db"].session() as c:
-            self.assertEqual(store.fix_misfiled(c), 2)
+            self.assertEqual(store.fix_misfiled(c), 3)
             self.assertEqual(store.fix_misfiled(c), 0)
         sem3 = self.c.get("/dept/MDM/sem/3").get_data(as_text=True)
         self.assertEqual(sem3.count("Fundamentals of Artificial Intelligence"), 1)
         self.assertIn("slot-on", sem3)
         aids = self.c.get("/dept/AIDS/sem/3").get_data(as_text=True)
         self.assertIn("Data Structures", aids)
+        self.assertNotIn("Fundamentals of Artificial Intelligence", aids)
