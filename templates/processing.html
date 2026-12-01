@@ -1,15 +1,61 @@
 {% extends "base.html" %}
-{% block title %}Paper received - Sipna Papers{% endblock %}
-{% block head %}<meta http-equiv="refresh" content="3">{% endblock %}
+{% block title %}Reading your paper - Sipna Papers{% endblock %}
+{% block head %}<noscript><meta http-equiv="refresh" content="3"></noscript>{% endblock %}
 {% block content %}
-<section class="result pop">
-  <p class="big-emoji" aria-hidden="true">✅</p>
-  <h1>Got it, thank you!</h1>
-  <p class="lead">Your paper is received. We are reading it and filing it in the right place. It will show up in the app in a moment, so you do not need to wait here.</p>
+<section class="result pop loader-card" data-job="{{ url_for('upload_job_status', jid=jid) }}" data-next="{{ url_for('upload_job', jid=jid) }}">
+  <div class="ring" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Reading your paper">
+    <svg viewBox="0 0 120 120" aria-hidden="true">
+      <circle class="ring-bg" cx="60" cy="60" r="52"/>
+      <circle class="ring-fg" cx="60" cy="60" r="52" pathLength="100"/>
+    </svg>
+    <span class="ring-pct"><b data-pct>0</b>%</span>
+  </div>
+  <h1 data-stage>Uploading your paper…</h1>
+  <p class="lead">Your paper is received. We are reading it and filing it in the right place. You can leave this page, it will still be added.</p>
   <div class="result-actions">
-    <a class="btn" href="{{ url_for('upload') }}">Upload another paper</a>
+    <a class="btn btn-quiet" href="{{ url_for('upload') }}">Upload another paper</a>
     <a class="btn btn-quiet" href="{{ url_for('home') }}">Back to browse</a>
   </div>
-  <p class="help">This page shows the result by itself as soon as it is ready.</p>
+  <noscript><p class="help">This page refreshes by itself until the result is ready.</p></noscript>
 </section>
+<script>
+(function () {
+  var box = document.querySelector(".loader-card");
+  if (!box) return;
+  var pctEl = box.querySelector("[data-pct]"), stage = box.querySelector("[data-stage]");
+  var ring = box.querySelector(".ring"), fg = box.querySelector(".ring-fg");
+  var t0 = Date.now(), shown = 0, done = false, fails = 0;
+  var stages = [[0, "Uploading your paper…"], [18, "Reading the paper…"], [55, "Finding subject, exam and year…"], [80, "Filing it in the right place…"]];
+  function paint(p) {
+    p = Math.min(100, Math.max(shown, p)); shown = p;
+    var n = Math.round(p);
+    pctEl.textContent = n; ring.setAttribute("aria-valuenow", n);
+    fg.style.strokeDashoffset = 100 - p;
+    if (!done) { for (var i = stages.length - 1; i >= 0; i--) { if (p >= stages[i][0]) { stage.textContent = stages[i][1]; break; } } }
+  }
+  // Eases quickly towards 92% and then waits there; only the real result moves it to 100%.
+  function tick() {
+    if (done) return;
+    var s = (Date.now() - t0) / 1000;
+    paint(92 * (1 - Math.exp(-s / 5)));
+    setTimeout(tick, 120);
+  }
+  function finish() {
+    done = true; stage.textContent = "Done!";
+    var step = function () {
+      if (shown >= 100) { setTimeout(function () { location.replace(box.getAttribute("data-next")); }, 350); return; }
+      paint(shown + 4); setTimeout(step, 25);
+    };
+    step();
+  }
+  function poll() {
+    if (done) return;
+    fetch(box.getAttribute("data-job"), { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { fails = 0; if (j.state === "working") setTimeout(poll, 1000); else finish(); })
+      .catch(function () { fails++; if (fails > 5) location.replace(box.getAttribute("data-next")); else setTimeout(poll, 2000); });
+  }
+  tick(); setTimeout(poll, 800);
+})();
+</script>
 {% endblock %}

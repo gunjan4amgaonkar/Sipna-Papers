@@ -536,3 +536,13 @@ form.report { display: inline; margin: 0 0 0 8px; }
 .semrow-name small { color: var(--muted); font-weight: 600; font-size: 0.8rem; }
 .semrow-count { color: var(--muted); font-size: 0.85rem; white-space: nowrap; }
 .semrow-count b { color: var(--ink); }
+
+/* percentage loader on the "reading your paper" page */
+.loader-card { text-align: center; }
+.ring { position: relative; width: 150px; height: 150px; margin: 8px auto 18px; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring-bg, .ring-fg { fill: none; stroke-width: 9; }
+.ring-bg { stroke: var(--glass-2); }
+.ring-fg { stroke: #7c5cff; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; filter: drop-shadow(0 0 6px rgba(124, 92, 255, 0.55)); }
+.ring-pct { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.1rem; color: var(--muted); font-weight: 700; }
+.ring-pct b { font-size: 2.1rem; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 1px; }

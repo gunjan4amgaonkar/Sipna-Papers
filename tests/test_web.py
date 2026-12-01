@@ -408,7 +408,7 @@ class AsyncUpload(unittest.TestCase):
         for _ in range(100):
             r = self.c.get(location)
             html = r.get_data(as_text=True)
-            if "Got it, thank you" not in html:
+            if "loader-card" not in html:
                 return r, html
             time.sleep(0.05)
         self.fail("the background job never finished")
@@ -448,7 +448,7 @@ class AsyncUpload(unittest.TestCase):
             store.set_state(c, f"job:{jid}", json.dumps({"state": "working", "t": 1, "prefill": {}}))
         html = self.c.get(f"/upload/job/{jid}").get_data(as_text=True)
         self.assertIn("Please try again", html)
-        self.assertNotIn("Got it, thank you", html)
+        self.assertNotIn("loader-card", html)
 
     def test_unreadable_single_photo_still_asks_for_details_through_the_job_page(self):
         import time
@@ -652,7 +652,7 @@ class BusyReaderRetry(unittest.TestCase):
             page = ""
             for _ in range(100):
                 page = self.c.get(r.headers["Location"]).get_data(as_text=True)
-                if "Got it, thank you" not in page:
+                if "loader-card" not in page:
                     break
                 time.sleep(0.05)
         self.assertEqual(len(calls), 2)                    # the second try worked
@@ -687,3 +687,10 @@ class SemesterPages(WebCase):
         self.assertIn("/dept/OE-IT/sem/6", self.c.get("/dept/OE-IT").get_data(as_text=True))
         self.assertEqual(self.c.get("/dept/ASH/term/winter").status_code, 200)
         self.assertIn("/dept/ASH/term/summer", self.c.get("/dept/ASH").get_data(as_text=True))
+
+
+class LoaderStatus(WebCase):
+    def test_status_endpoint(self):
+        r = self.c.get("/upload/job/1234567890" + "a" * 24 + "/status")
+        self.assertEqual(r.get_json(), {"state": "lost"})
+        self.assertEqual(self.c.get("/upload/job/bad/status").status_code, 404)

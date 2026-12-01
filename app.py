@@ -14,7 +14,7 @@ import time
 from types import SimpleNamespace
 
 from flask import (Flask, Response, abort, flash, g, redirect, render_template, request, session,
-                   url_for)
+                   url_for, jsonify)
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import ai
@@ -402,6 +402,24 @@ def create_app(overrides: dict | None = None) -> Flask:
             return render_manual(outcome.token, outcome.message, job.get("prefill") or {}, None)
         return render_template("result.html", o=outcome)
 
+    @app.get("/upload/job/<jid>/status")
+    def upload_job_status(jid):
+        """Polled by the loader on the waiting page: is the paper filed yet?"""
+        if not JOB_RE.match(jid):
+            abort(404)
+        job = job_load(jid)
+        if not job:
+            state = "lost"
+        elif job["state"] == "done":
+            state = "done"
+        elif time.time() - job.get("t", 0) > JOB_LOST_AFTER:
+            state = "done"          # the job page itself shows the friendly "please try again" message
+        else:
+            state = "working"
+        resp = jsonify({"state": state})
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
     def render_manual(token, message, values, error):
         this_year = time.localtime().tm_year
         return render_template("manual.html", token=token, message=message, v=values, error=error,
@@ -443,7 +461,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-12-01-sempages2"}
+        return {"ok": True, "version": "2026-12-01-loader"}
 
     @app.get("/sw.js")
     def service_worker():
