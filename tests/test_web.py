@@ -535,35 +535,17 @@ class ElectiveSections(WebCase):
         self.assertIn("Soft Skills", dept_all(self.c, "OE-IT"))
 
 
-class ReportPaper(WebCase):
-    def make(self):
+class NoReportButton(WebCase):
+    def test_papers_have_no_wrong_or_unreadable_button(self):
         import store
         with self.app.extensions["db"].session() as c:
-            return store.insert_paper(c, {"branch": "IT", "semester": 3, "subject_code": "BTITPC07IT3T",
-                                          "subject_name": "Computer Architecture", "exam_type": "MSE1",
-                                          "season": "WINTER", "exam_year": 2026, "pages": 1}, b"%PDF-1.4 x", "hrep")
-
-    def test_three_different_students_take_a_wrong_paper_down(self):
-        import store
-        pid = self.make()
-        with self.app.extensions["db"].session() as c:
-            self.assertEqual(store.report_paper(c, pid, "a"), "reported")
-            self.assertEqual(store.report_paper(c, pid, "a"), "reported")     # the same student counts once
-            self.assertEqual(store.report_paper(c, pid, "b"), "reported")
-            self.assertEqual(store.report_paper(c, pid, "c"), "removed")
-            self.assertEqual(store.report_paper(c, pid, "d"), "missing")
-        self.assertEqual(self.c.get(f"/paper/{pid}/view").status_code, 404)
-
-    def test_report_button_is_on_the_subject_page_and_works(self):
-        pid = self.make()
+            pid = store.insert_paper(c, {"branch": "IT", "semester": 3, "subject_code": "BTITPC07IT3T",
+                                         "subject_name": "Computer Architecture", "exam_type": "MSE1",
+                                         "season": "WINTER", "exam_year": 2026, "pages": 1}, b"%PDF-1.4 x", "hrep")
         html = self.c.get("/subject/BTITPC07IT3T").get_data(as_text=True)
-        self.assertIn(f"/paper/{pid}/report", html)
-        import re
-        token = re.search(r'name="csrf" value="([^"]+)"', html).group(1)
-        r = self.c.post(f"/paper/{pid}/report", data={"csrf": token})
-        self.assertEqual(r.status_code, 200)
-        self.assertIn("Thanks", r.get_data(as_text=True))
-        self.assertEqual(self.c.post(f"/paper/{pid}/report", data={}).status_code, 400)   # no token: refused
+        self.assertIn(f"/paper/{pid}/view", html)
+        self.assertNotIn("Wrong or unreadable", html)
+        self.assertEqual(self.c.post(f"/paper/{pid}/report", data={}).status_code, 404)
 
 
 class TimingPage(WebCase):

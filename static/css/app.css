@@ -520,8 +520,6 @@ h2 { font-size: 1.3rem; font-weight: 800; }
 }
 @media print { .top, .foot, .tabbar, .aurora, .callout, .nav { display: none; } body { background: #fff; color: #000; } }
 
-/* "Wrong or unreadable?" under a paper: quiet text button */
-form.report { display: inline; margin: 0 0 0 8px; }
 .linklike { background: none; border: 0; padding: 0; font: inherit; font-size: 0.85em; color: inherit; opacity: 0.6; text-decoration: underline; cursor: pointer; }
 .linklike:hover, .linklike:focus-visible { opacity: 1; }
 

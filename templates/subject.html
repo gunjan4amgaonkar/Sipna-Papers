@@ -39,10 +39,6 @@
           <div class="paper-main">
             <span class="paper-title">{{ SEASON_LABEL[p.season] }} {{ p.exam_year }}</span>
             <span class="paper-sub">{{ p.pages }} page{{ 's' if p.pages != 1 }}
-              <form class="report" method="post" action="{{ url_for('paper_report', paper_id=p.id) }}" data-confirm="Report this paper as wrong or unreadable?">
-                <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-                <button type="submit" class="linklike">Wrong or unreadable?</button>
-              </form>
             </span>
           </div>
           <span class="actions">

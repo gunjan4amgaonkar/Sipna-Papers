@@ -294,23 +294,6 @@ def create_app(overrides: dict | None = None) -> Flask:
     def paper_download(paper_id):
         return _pdf(paper_id, True)
 
-    @app.post("/paper/<int:paper_id>/report")
-    def paper_report(paper_id):
-        check_csrf()
-        with db.session() as c:
-            if store.count_events(c, "report", 3600, ip_hash()) >= 20:
-                return render_template("message.html", title="Thank you",
-                                       text="You have already sent many reports. We will look at them.", back=request.referrer or "/"), 429
-            store.log_event(c, ip_hash(), "report")
-            result = store.report_paper(c, paper_id, ip_hash())
-        if result == "missing":
-            abort(404)
-        app.logger.info("Paper %s reported (%s)", paper_id, result)
-        text = ("Thanks. Several students said this paper is wrong, so it was taken down. "
-                "If you have the right one, please upload it." if result == "removed" else
-                "Thanks for telling us. If more students report it, it will be taken down.")
-        return render_template("message.html", title="Report received", text=text, back=request.referrer or "/")
-
     job_slots = threading.BoundedSemaphore(2)    # at most two long uploads are processed at the same time
 
     def job_save(jid, state, outcome=None, prefill=None):
@@ -519,7 +502,7 @@ def create_app(overrides: dict | None = None) -> Flask:
                 rows = c.run("SELECT subject_code, subject_name, exam_type, semester, branch FROM papers "
                              "WHERE branch = ? ORDER BY semester, subject_name LIMIT 300", (sec,))
             return {"section": sec, "papers": [dict(r) for r in rows]}
-        return {"ok": True, "version": "2026-12-01-saucerphoto1", "moved_at_start": startup["moved"]}
+        return {"ok": True, "version": "2026-12-01-noreport1", "moved_at_start": startup["moved"]}
 
     @app.get("/sw.js")
     def service_worker():
