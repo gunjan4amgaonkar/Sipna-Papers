@@ -435,7 +435,7 @@
     stage.hidden = false;
     button.disabled = true; button.textContent = "Adding your paper…";
     function percent() {
-      var p = finished ? 100 : 92 * (1 - Math.exp(-(Date.now() - began) / 5000));
+      var p = finished ? 100 : 92 * (1 - Math.exp(-(Date.now() - began) / 2800));
       shown = Math.max(shown, Math.round(p)); if (pctEl) pctEl.textContent = shown;
     }
     function go() {
@@ -486,7 +486,7 @@
       if (window.SpScene && cvs) {
         busy.classList.add("scene-on");
         var ok = window.SpScene(cvs, { startClock: 0, isDone: function () { return false; },
-          onFrame: function () { if (pct) pct.textContent = Math.round(92 * (1 - Math.exp(-(Date.now() - began) / 5000))); } });
+          onFrame: function () { if (pct) pct.textContent = Math.round(92 * (1 - Math.exp(-(Date.now() - began) / 2800))); } });
         if (!ok) busy.classList.remove("scene-on");
       }
     }, 0);

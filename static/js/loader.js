@@ -2,7 +2,7 @@
 // The saucer arrives above the picked files, lights them with a beam and takes them in; when the paper is filed
 // it flies off and a tick stays. The canvas has no background of its own, so it sits on the card.
 (function () {
-  var HOLD = 2300;
+  var HOLD = 2300, SPEED = 1.8;                  // the whole story runs 1.8x faster; faster still once the paper is filed
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var cols = ["#7F77DD", "#1D9E75", "#D85A30", "#D4537E", "#378ADD", "#EF9F27", "#97C459", "#F5C4B3"];
   function cl(v) { return Math.max(0, Math.min(1, v)); }
@@ -66,7 +66,7 @@
     function frame(now) {
       if (opts.cancel && opts.cancel()) return;
       var dt = Math.min(80, now - last); last = now;
-      var done = opts.isDone(); if (!done && clock >= HOLD) clock = HOLD; else clock += dt * (done && clock < 2700 ? 2 : 1);
+      var done = opts.isDone(); if (!done && clock >= HOLD) clock = HOLD; else clock += dt * SPEED * (done && clock < 2700 ? 2.2 : 1);
       var t = clock, rt = now, cx = W / 2, uyRest = Math.min(64, H * .24), chipY = H * .66;
       if (opts.onFrame) opts.onFrame();
       x.clearRect(0, 0, W, H);
