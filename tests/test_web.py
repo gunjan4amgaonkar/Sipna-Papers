@@ -721,3 +721,27 @@ class FastNavigation(WebCase):
             self.assertIn("max-age=10", self.c.get(path).headers["Cache-Control"], path)
         self.assertEqual(self.c.get("/admin/login").headers["Cache-Control"], "no-store")
         self.assertEqual(self.c.get("/healthz").headers.get("Cache-Control", "no-cache") != "", True)
+
+
+class RememberedPages(WebCase):
+    def test_a_page_is_built_once_and_rebuilt_after_a_paper_changes(self):
+        import store
+        real = store.branch_papers
+        with mock.patch.object(store, "branch_papers", side_effect=real) as spy:
+            self.c.get("/dept/IT/sem/3")
+            self.c.get("/dept/IT/sem/3")
+            self.assertEqual(spy.call_count, 1)                       # the second visit came from memory
+            with self.app.extensions["db"].session() as c:
+                store.insert_paper(c, {"branch": "IT", "semester": 3, "subject_code": "BTITPC07IT3T",
+                                       "subject_name": "Computer Architecture", "exam_type": "MSE1", "season": "WINTER",
+                                       "exam_year": 2025, "pages": 1}, b"%PDF-1.4 x", "hh1")
+            html = self.c.get("/dept/IT/sem/3").get_data(as_text=True)
+            self.assertEqual(spy.call_count, 2)
+            self.assertIn("Computer Architecture", html)               # the new paper shows at once
+
+    def test_other_pages_are_never_remembered(self):
+        import store
+        with mock.patch.object(store, "subject_papers", side_effect=store.subject_papers) as spy:
+            self.c.get("/subject/BTITPC07IT3T")
+            self.c.get("/subject/BTITPC07IT3T")
+            self.assertEqual(spy.call_count, 2)

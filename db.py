@@ -8,6 +8,7 @@ Rules that keep it bug-free:
 """
 from __future__ import annotations
 
+import re
 import sqlite3
 import threading
 import time
@@ -27,6 +28,11 @@ class IntegrityViolation(Exception):
     """A UNIQUE / CHECK / FOREIGN KEY rule of the database was broken."""
 
 
+# Bumped whenever a statement changes the papers table, so cached pages know they are out of date.
+DATA_VERSION = [0]
+_WRITES_PAPERS = re.compile(r"^\s*(INSERT|UPDATE|DELETE)\b[^;]*\bpapers\b", re.I)
+
+
 class Conn:
     def __init__(self, raw, is_pg: bool, pool=None):
         self.raw = raw
@@ -38,6 +44,8 @@ class Conn:
 
     def run(self, sql: str, params=()) -> list[dict]:
         """Run a statement; returns rows (as dicts) when it produces any, else []."""
+        if _WRITES_PAPERS.match(sql):
+            DATA_VERSION[0] += 1
         try:
             if self.is_pg:
                 cur = self.raw.execute(self._sql(sql), tuple(params))

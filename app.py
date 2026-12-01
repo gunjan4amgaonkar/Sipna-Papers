@@ -24,11 +24,13 @@ import pdfutil
 import service
 import store
 from config import Config
+import db as dbm
 from db import Database, IntegrityViolation
 from seed import seed_if_needed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CODE_RE = re.compile(r"^[A-Z0-9]{6,40}$")
+CACHED_PAGES = {"home", "dept", "dept_sem", "dept_term", "search"}
 BROWSE_PAGES = {"home", "dept", "dept_sem", "dept_term", "upload", "search"}
 JOB_RE = re.compile(r"^[0-9]{10}[A-Za-z0-9_-]{20,48}$")
 JOB_LOST_AFTER = 600      # seconds: a job that has not finished by then was lost (the server restarted)
@@ -130,6 +132,36 @@ def create_app(overrides: dict | None = None) -> Flask:
             "semester_label": rules.semester_label, "semester_short": rules.semester_short, "semester_badge": rules.semester_badge, "year_title": store.year_title,
             "csrf_token": csrf_token, "is_admin": bool(session.get("admin")),
         }
+
+    # ---- remembered pages: browsing hits the (far away) database and re-renders the same page for everyone,
+    # so a finished page is kept in memory until a paper changes or 5 minutes pass.
+    page_cache: dict = {}
+
+    def _cache_key():
+        if request.method != "GET" or request.endpoint not in CACHED_PAGES:
+            return None
+        if request.endpoint == "search" and len(request.query_string) > 120:
+            return None
+        return request.full_path
+
+    @app.before_request
+    def serve_remembered_page():
+        g.page_version = dbm.DATA_VERSION[0]
+        g.no_page_cache = "_flashes" in session          # a pending message must be shown, not skipped
+        key = None if g.no_page_cache else _cache_key()
+        hit = page_cache.get(key) if key else None
+        if hit and hit[0] == dbm.DATA_VERSION[0] and time.time() - hit[1] < 300:
+            g.page_cached = True
+            return Response(hit[2], mimetype="text/html")
+
+    @app.after_request
+    def remember_page(resp: Response):
+        key = _cache_key()
+        if key and not getattr(g, "no_page_cache", False) and not getattr(g, "page_cached", False) and resp.status_code == 200 and not resp.direct_passthrough:
+            if len(page_cache) > 400:
+                page_cache.clear()
+            page_cache[key] = (getattr(g, "page_version", dbm.DATA_VERSION[0]), time.time(), resp.get_data())
+        return resp
 
     @app.after_request
     def headers(resp: Response):
@@ -473,7 +505,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-12-01-smooth"}
+        return {"ok": True, "version": "2026-12-01-remember"}
 
     @app.get("/sw.js")
     def service_worker():
@@ -602,6 +634,24 @@ def create_app(overrides: dict | None = None) -> Flask:
             return ("<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'>"
                     "<body style='font-family:sans-serif;padding:24px'><h2>Something broke on our side</h2>"
                     f"<p>{escape(text)}</p><p><a href='/'>Back to Sipna Papers</a></p>"), 500
+
+    def warm_pages():
+        """Build every browse page once after a start, so the first students get them instantly."""
+        try:
+            time.sleep(3)
+            paths = ["/", "/search", "/upload"] + [f"/dept/{c}" for c in rules.BRANCH_NAMES if c not in ("OE-IT",) and "-" not in c]
+            paths += [f"/dept/{c}/sem/{n}" for c in rules.BRANCH_NAMES if c != "ASH" and c not in rules.HUB_ELECTIVES
+                      for n in range(3, 9)] + ["/dept/ASH/term/winter", "/dept/ASH/term/summer"]
+            paths += [f"/dept/OE-{d}" for d, _ in rules.ELECTIVE_DEPARTMENTS]
+            client = app.test_client()
+            for path in paths:
+                client.get(path)
+                time.sleep(0.15)             # stay gentle: the free server has very little CPU
+        except Exception:
+            app.logger.exception("Page warm-up failed")
+
+    if cfg.DATABASE_URL:      # production only
+        threading.Thread(target=warm_pages, daemon=True).start()
 
     return app
 
