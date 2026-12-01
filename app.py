@@ -377,8 +377,13 @@ def create_app(overrides: dict | None = None) -> Flask:
     def upload():
         if request.method == "GET":
             this_year = time.localtime().tm_year
+            want = None
+            exam = (request.args.get("exam") or "").upper()
+            if exam in dict(rules.EXAMS):
+                want = {"exam_label": dict(rules.EXAMS)[exam],
+                        "subject": " ".join((request.args.get("subject") or "").split())[:80]}
             return render_template("upload.html", years=list(range(this_year, this_year - 8, -1)),
-                                   subject_names=catalog_module.load().names())
+                                   subject_names=catalog_module.load().names(), want=want)
         files = [(f.filename or "", f.read()) for f in request.files.getlist("files")]
         prefill = {k: (request.form.get(k) or "").strip() for k in ("year", "branch", "exam_type")}
         if (request.form.get("subject_name") or "").strip():
@@ -502,7 +507,7 @@ def create_app(overrides: dict | None = None) -> Flask:
                 rows = c.run("SELECT subject_code, subject_name, exam_type, semester, branch FROM papers "
                              "WHERE branch = ? ORDER BY semester, subject_name LIMIT 300", (sec,))
             return {"section": sec, "papers": [dict(r) for r in rows]}
-        return {"ok": True, "version": "2026-12-01-fastloader1", "moved_at_start": startup["moved"]}
+        return {"ok": True, "version": "2026-12-01-nudge1", "moved_at_start": startup["moved"]}
 
     @app.get("/sw.js")
     def service_worker():

@@ -558,3 +558,13 @@ h2 { font-size: 1.3rem; font-weight: 800; }
 .dz-stage.plain { height: 120px; display: grid; place-items: center; }
 .dz-stage.plain canvas { display: none; }
 .dz-stage.plain .scene-pct { position: static; font-size: 1.4rem; }
+
+/* tappable empty exam slot, WhatsApp share */
+.slot-add { text-decoration: none; cursor: pointer; }
+.slot-add:hover, .slot-add:focus-visible { color: var(--ink); border-color: var(--accent, #8b6cff); background: var(--glass); }
+.share-row { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.hero-card .share-row .share-btn { margin-top: 0; }
+.share-wa { background: #1faa59; border-color: transparent; }
+.wa-mini { display: inline-grid; place-items: center; padding: 0 10px; }
+.foot-share { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--glass); color: var(--ink); font: inherit; font-weight: 700; font-size: 0.88rem; cursor: pointer; }
+.note.want { margin-bottom: 14px; }

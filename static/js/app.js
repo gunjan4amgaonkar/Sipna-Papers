@@ -153,6 +153,15 @@
     }
   });
 
+  // ---------------------------------------------------------------- WhatsApp share: the message always carries the app's own link
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("[data-wa]");
+    if (!b) return;
+    var url = location.origin + (b.getAttribute("data-path") || location.pathname);
+    var msg = (b.getAttribute("data-text") || "Sipna Papers:") + "\n" + url;
+    window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank", "noopener");
+  });
+
   // ---------------------------------------------------------------- live filter on department pages
   var filterInput = $("[data-filter]");
   if (filterInput) {

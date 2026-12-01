@@ -8,7 +8,7 @@
       {% if n %}
         <a class="slot slot-on ex-{{ key|lower }}" href="{{ url_for('subject', code=s.code) }}#{{ key }}" aria-label="{{ label }}: {{ n }} paper{{ 's' if n != 1 }} available">{{ label }}{% if n > 1 %} <b>{{ n }}</b>{% endif %}</a>
       {% else %}
-        <span class="slot slot-off" aria-label="{{ label }}: not uploaded yet">{{ label }}</span>
+        <a class="slot slot-off slot-add" href="{{ url_for('upload', exam=key, subject=s.name) }}" aria-label="{{ label }}: not uploaded yet" title="Not uploaded yet. Tap to add it">+ {{ label }}</a>
       {% endif %}
     {% endfor %}
   </span>
