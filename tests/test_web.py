@@ -509,7 +509,7 @@ class ElectiveSections(WebCase):
         self.add("BTALMD11AD3T", "Fundamentals of Artificial Intelligence", "AIDS", 3)
         self.add("BTITPC07IT3T", "Computer Architecture & Organization", "IT", 3)
         with self.app.extensions["db"].session() as c:
-            self.assertEqual(store.regroup_electives(c), 2)
+            self.assertEqual(store.regroup_electives(c), 3)
             self.assertEqual(store.regroup_electives(c), 0)            # nothing left to move: safe on every start
         it = dept_all(self.c, "IT")
         self.assertIn("Computer Architecture", it)
@@ -795,7 +795,7 @@ class MdmNamedPapers(MisfiledPapers):
         self.add("BTAIDS301T", "Fundamentals of Artificial Intelligence - MDM", "AIDS", 3, exam="MSE2")
         self.add("BTAIDS302T", "Fundamentals of AI (MDM-I)", "AIDS", 3, exam="ESE")
         with self.app.extensions["db"].session() as c:
-            self.assertEqual(store.regroup_electives(c), 2)
+            self.assertEqual(store.regroup_electives(c), 4)
         sem3 = self.c.get("/dept/MDM/sem/3").get_data(as_text=True)
         self.assertNotIn("- MDM", sem3)
         aids = self.c.get("/dept/AIDS/sem/3").get_data(as_text=True)

@@ -257,7 +257,27 @@ def file_mdm_named(c) -> int:
         if marked or in_list or rules.is_mdm_only(clean):
             c.run("UPDATE papers SET branch = 'MDM', subject_name = ? WHERE id = ?", (clean, r["id"]))
             moved += 1
-    return moved
+    return moved + one_code_per_mdm_subject(c)
+
+
+def one_code_per_mdm_subject(c) -> int:
+    """Papers of one MDM subject share one code (whatever code each paper printed), so the subject is one row."""
+    import rules
+    n = 0
+    for r in c.run("SELECT id, subject_code, subject_name, semester, exam_type, season, exam_year FROM papers "
+                   "WHERE branch = 'MDM'"):
+        m = rules.match_mdm_subject(r["subject_name"], r["semester"])
+        if not m or m[0] != r["semester"]:
+            continue
+        code = rules.mdm_code(m[0], m[1])
+        if r["subject_code"] == code:
+            continue
+        if c.run("SELECT id FROM papers WHERE subject_code = ? AND exam_type = ? AND season = ? AND exam_year = ?",
+                 (code, r["exam_type"], r["season"], r["exam_year"])):
+            continue            # that exam is already there under the shared code
+        c.run("UPDATE papers SET subject_code = ?, subject_name = ? WHERE id = ?", (code, m[1], r["id"]))
+        n += 1
+    return n
 
 
 # Papers filed under the wrong section, found by the founders: (from section, semester, exam types, subject, to section).

@@ -282,3 +282,20 @@ class PrintedMdm(unittest.TestCase):
         self.assertEqual(rules.clean_mdm_name("Data Structures"), "Data Structures")
         a = rules.analyze(meta(course_name="Fundamentals of Artificial Intelligence - MDM", course_code="BTAIDS301T"), CAT)
         self.assertEqual((a.branch, a.subject_name), ("MDM", "Fundamentals of Artificial Intelligence"))
+
+    def test_mdm_paper_ignores_code_and_branch_and_uses_subject_and_semester(self):
+        for code in ("BTAIDS301T", "BTITPC07IT3T", "BTCSPC01CS3T", None):
+            a = rules.analyze(meta(course_code=code, course_name="Fundamentals of AI - MDM", branch_text="CIVIL"), CAT)
+            self.assertEqual((a.branch, a.semester, a.subject_name),
+                             ("MDM", 3, "Fundamentals of Artificial Intelligence"), code)
+            self.assertEqual(a.subject_code, rules.mdm_code(3, "Fundamentals of Artificial Intelligence"))
+            self.assertEqual(a.issues, [], code)
+
+    def test_two_departments_share_one_mdm_subject_code(self):
+        a = rules.analyze(meta(course_code="BTAIDS301T", course_name="Data Structure", elective_text="MDM-I"), CAT)
+        b = rules.analyze(meta(course_code="BTCSMD11CS3T", course_name="Data Structure (MDM)"), CAT)
+        self.assertEqual(a.subject_code, b.subject_code)
+
+    def test_department_subject_with_same_name_is_not_taken_for_mdm(self):
+        a = rules.analyze(meta(course_name="Data Structures", course_code="BTITPC03IT3T"), CAT)
+        self.assertNotEqual(a.branch, "MDM")

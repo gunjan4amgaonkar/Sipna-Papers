@@ -180,6 +180,41 @@ def clean_mdm_name(name) -> str:
     return n.strip() or str(name or "").strip()
 
 
+_SHORT = {"ai": "artificial intelligence", "ml": "machine learning", "iot": "iot", "os": "operating system"}
+
+
+def _mdm_plain(name) -> str:
+    words = re.sub(r"[^a-z0-9 ]", " ", str(name or "").lower().replace("&", " and ")).split()
+    return "".join(_SHORT.get(w, w).replace(" ", "") for w in words)
+
+
+def match_mdm_subject(name, semester=None):
+    """(semester, listed name) of the MDM-list subject the printed name stands for, or None."""
+    p = _mdm_plain(name)
+    if len(p) < 6:
+        return None
+    sems = [semester] if semester in MDM_SUBJECTS else []
+    sems += [s for s in MDM_SUBJECTS if s not in sems]
+    for sem in sems:
+        for listed in MDM_SUBJECTS[sem]:
+            w = _mdm_plain(listed)
+            if p == w or (min(len(p), len(w)) >= 8 and (p.startswith(w) or w.startswith(p))):
+                return sem, listed
+    return None
+
+
+def mdm_code(semester, name) -> str:
+    """One stable code per MDM subject, so papers of the same subject meet whatever code each paper printed."""
+    return ("MDM%s%s" % (semester or "", _mdm_plain(name).upper()))[:40]
+
+
+def is_mdm_paper(meta, a, kind=None) -> bool:
+    if not (a.semester is None or a.semester >= 3):
+        return False
+    return (kind == "MDM" or printed_elective(meta.get("elective_text")) == "MDM"
+            or printed_elective(a.subject_name) == "MDM" or is_mdm_only(clean_mdm_name(a.subject_name)))
+
+
 def printed_elective(text) -> str | None:
     """'MDM' when the paper itself says it is a Multidisciplinary Minor ('MDM-I', 'Multidisciplinary Minor')."""
     t = re.sub(r"[^A-Za-z]+", " ", str(text or "")).upper()
@@ -478,12 +513,21 @@ def analyze(meta, catalog=None) -> Analysis:
         if len(code) == 12 and code[-2].isdigit() and a.semester and int(code[-2]) != a.semester:
             a.issues.append("The semester on the paper does not match the one in the course code.")
 
-    # A paper that says MDM on it (or is an MDM-only subject) goes to the MDM section, whatever its code says.
-    if a.semester and a.semester >= 3 and (printed_elective(meta.get("elective_text")) == "MDM"
-                                           or printed_elective(a.subject_name) == "MDM" or is_mdm_only(clean_mdm_name(a.subject_name))):
+    # MDM paper: the printed word MDM (or an MDM-only subject) decides, not the course code or the department.
+    # It is filed in the MDM section under the subject of the MDM list that matches the printed name and semester.
+    if is_mdm_paper(meta, a, kind):
+        sem_hint = a.semester if (a.semester and a.semester >= 3) else None
+        listed = match_mdm_subject(clean_mdm_name(a.subject_name), sem_hint)
         a.branch = "MDM"
-        a.subject_name = clean_mdm_name(a.subject_name)
-        a.issues = [i for i in a.issues if "department letters" not in i and "does not match the subject list" not in i]
+        if listed:
+            a.semester, a.subject_name = listed
+        else:
+            a.subject_name = clean_mdm_name(a.subject_name)
+        if a.subject_name:
+            a.subject_code = mdm_code(a.semester, a.subject_name)
+        a.issues = [i for i in a.issues if not any(k in i for k in (
+            "department letters", "does not match the subject list", "does not match the one in the course code",
+            "course code could not be read"))]
 
     # Cross-check the "S.Y. B.Tech. (IT)" bracket when the paper has one.
     bracket = parse_branch_text(meta.get("branch_text"))
