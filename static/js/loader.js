@@ -46,15 +46,6 @@
     if (q > .5) x.lineTo(cx - 3 * u + (q - .5) * 2 * 13 * u, cy + 8 * u - (q - .5) * 2 * 17 * u);
     x.stroke();
   }
-  function cow(cx, cy, rot, sc) {
-    x.save(); x.translate(cx, cy); x.rotate(rot); x.scale(sc, sc);
-    x.fillStyle = "#fff"; x.beginPath(); x.ellipse(0, -14, 20, 11, 0, 0, 6.28); x.fill();
-    x.fillStyle = "#2C2C2A"; x.beginPath(); x.arc(-6, -16, 5, 0, 6.28); x.arc(8, -12, 4, 0, 6.28); x.fill();
-    x.fillStyle = "#fff"; x.beginPath(); x.arc(-22, -20, 8, 0, 6.28); x.fill();
-    x.fillStyle = "#F4C0D1"; x.fillRect(-27, -17, 7, 4); x.fillStyle = "#2C2C2A"; x.fillRect(-14, -4, 3, 10); x.fillRect(10, -4, 3, 10);
-    x.restore();
-  }
-
   // The story clock. It runs in real time, waits at HOLD while the paper is being read, and runs faster
   // when the result is already there. After the check mark the page moves on to the result.
   var clock = opts.startClock || 0, last = performance.now(), flashAt = null;
@@ -86,9 +77,8 @@
       var u = cl((t - 1200 - delay) / 1500), e = eio(u);
       if (t > 2400) return;
       var yy = o.y - (o.y - uy - 34) * e, xx = o.x + (ux - o.x) * e, r = Math.sin(rt / 110) * .25 * e + e * rot * (t >= HOLD && !done ? 0 : 1);
-      if (isPaper) paper(xx, yy, r, sc * (1 - e * .55)); else cow(xx, yy, r, sc * (1 - e * .55));
+      paper(xx, yy, r, sc * (1 - e * .55));
     }
-    lift({ x: W * .62, y: gy - 6 }, 150, 2.5, 1, false);
     lift({ x: cx - 10, y: gy - 18 }, 0, 6, 1, true);
     if (t >= 2400 && t < 2700 && ux > -900) paper(ux, uy + 24, 0, .3);
     if (ux > -900) {
