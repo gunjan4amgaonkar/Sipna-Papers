@@ -174,6 +174,12 @@ def is_mdm_only(name) -> bool:
     return plain_name(name) in {plain_name(n) for n in MDM_ONLY_NAMES}
 
 
+def clean_mdm_name(name) -> str:
+    """'Fundamentals of Artificial Intelligence - MDM' -> 'Fundamentals of Artificial Intelligence'."""
+    n = re.sub(r"[\s\-–—:(\[]*\b(MDM(?:[\s\-]*[IVX0-9]+)?|MULTI[\s\-]?DISCIPLINARY\s+MINOR)\b[\s)\]]*$", "", str(name or ""), flags=re.I)
+    return n.strip() or str(name or "").strip()
+
+
 def printed_elective(text) -> str | None:
     """'MDM' when the paper itself says it is a Multidisciplinary Minor ('MDM-I', 'Multidisciplinary Minor')."""
     t = re.sub(r"[^A-Za-z]+", " ", str(text or "")).upper()
@@ -473,8 +479,10 @@ def analyze(meta, catalog=None) -> Analysis:
             a.issues.append("The semester on the paper does not match the one in the course code.")
 
     # A paper that says MDM on it (or is an MDM-only subject) goes to the MDM section, whatever its code says.
-    if a.semester and a.semester >= 3 and (printed_elective(meta.get("elective_text")) == "MDM" or is_mdm_only(a.subject_name)):
+    if a.semester and a.semester >= 3 and (printed_elective(meta.get("elective_text")) == "MDM"
+                                           or printed_elective(a.subject_name) == "MDM" or is_mdm_only(clean_mdm_name(a.subject_name))):
         a.branch = "MDM"
+        a.subject_name = clean_mdm_name(a.subject_name)
         a.issues = [i for i in a.issues if "department letters" not in i and "does not match the subject list" not in i]
 
     # Cross-check the "S.Y. B.Tech. (IT)" bracket when the paper has one.

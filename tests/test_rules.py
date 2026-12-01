@@ -276,3 +276,9 @@ class PrintedMdm(unittest.TestCase):
     def test_normal_paper_stays_in_its_department(self):
         a = rules.analyze(meta(elective_text=None), CAT)
         self.assertEqual(a.branch, "IT")
+
+    def test_name_with_mdm_suffix(self):
+        self.assertEqual(rules.clean_mdm_name("Fundamentals of Artificial Intelligence - MDM"), "Fundamentals of Artificial Intelligence")
+        self.assertEqual(rules.clean_mdm_name("Data Structures"), "Data Structures")
+        a = rules.analyze(meta(course_name="Fundamentals of Artificial Intelligence - MDM", course_code="BTAIDS301T"), CAT)
+        self.assertEqual((a.branch, a.subject_name), ("MDM", "Fundamentals of Artificial Intelligence"))

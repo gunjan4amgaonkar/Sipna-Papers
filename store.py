@@ -237,6 +237,26 @@ def regroup_electives(c) -> int:
     for r in old:
         c.run("UPDATE papers SET branch = 'MDM' WHERE id = ?", (r["id"],))
         moved += 1
+    return moved + file_mdm_named(c)
+
+
+def file_mdm_named(c) -> int:
+    """A paper whose subject says it is an MDM subject ('Fundamentals of Artificial Intelligence - MDM'), or is a
+    subject of the MDM list for its own semester, belongs in MDM even if it was uploaded under a department."""
+    import rules
+    moved = 0
+    listed = {sem: [_plain(n) for n in names] for sem, names in rules.MDM_SUBJECTS.items()}
+    rows = c.run("SELECT id, subject_name, semester, branch FROM papers WHERE semester >= 3 "
+                 "AND branch <> 'MDM' AND branch <> 'ASH' AND branch NOT LIKE 'OE-%'")
+    for r in rows:
+        name = r["subject_name"] or ""
+        marked = rules.printed_elective(name) == "MDM"
+        clean = rules.clean_mdm_name(name)
+        p = _plain(clean)
+        in_list = any(len(p) >= 8 and (p == w or p.startswith(w)) for w in listed.get(r["semester"], []))
+        if marked or in_list or rules.is_mdm_only(clean):
+            c.run("UPDATE papers SET branch = 'MDM', subject_name = ? WHERE id = ?", (clean, r["id"]))
+            moved += 1
     return moved
 
 

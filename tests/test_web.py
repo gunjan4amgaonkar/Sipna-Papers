@@ -787,3 +787,16 @@ class MisfiledPapers(WebCase):
         aids = self.c.get("/dept/AIDS/sem/3").get_data(as_text=True)
         self.assertIn("Data Structures", aids)
         self.assertNotIn("Fundamentals of Artificial Intelligence", aids)
+
+
+class MdmNamedPapers(MisfiledPapers):
+    def test_papers_named_with_mdm_suffix_move_and_merge(self):
+        import store
+        self.add("BTAIDS301T", "Fundamentals of Artificial Intelligence - MDM", "AIDS", 3, exam="MSE2")
+        self.add("BTAIDS302T", "Fundamentals of AI (MDM-I)", "AIDS", 3, exam="ESE")
+        with self.app.extensions["db"].session() as c:
+            self.assertEqual(store.regroup_electives(c), 2)
+        sem3 = self.c.get("/dept/MDM/sem/3").get_data(as_text=True)
+        self.assertNotIn("- MDM", sem3)
+        aids = self.c.get("/dept/AIDS/sem/3").get_data(as_text=True)
+        self.assertNotIn("Fundamentals of Artificial", aids)
