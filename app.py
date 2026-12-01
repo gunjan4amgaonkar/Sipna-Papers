@@ -120,6 +120,12 @@ def create_app(overrides: dict | None = None) -> Flask:
         if not sent or not hmac.compare_digest(sent.encode(), session.get("csrf", "").encode()):
             abort(400)
 
+    @app.before_request
+    def team_area_is_optional():
+        # No ADMIN_PASSWORD set = no team area at all: the app runs on its own, with nothing to sign in to.
+        if request.path.startswith("/admin") and not cfg.ADMIN_PASSWORD:
+            abort(404)
+
     def admin_required():
         if not session.get("admin"):
             abort(redirect(url_for("admin_login")))
@@ -513,7 +519,7 @@ def create_app(overrides: dict | None = None) -> Flask:
                 rows = c.run("SELECT subject_code, subject_name, exam_type, semester, branch FROM papers "
                              "WHERE branch = ? ORDER BY semester, subject_name LIMIT 300", (sec,))
             return {"section": sec, "papers": [dict(r) for r in rows]}
-        return {"ok": True, "version": "2026-12-01-inplace3", "moved_at_start": startup["moved"]}
+        return {"ok": True, "version": "2026-12-01-autonomous1", "moved_at_start": startup["moved"]}
 
     @app.get("/sw.js")
     def service_worker():

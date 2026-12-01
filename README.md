@@ -56,7 +56,7 @@ Create a free monitor at uptimerobot.com that opens `https://YOUR-APP.onrender.c
 
 ## 5. Running it day to day
 
-* Team area: `/admin` (there is no link to it in the app; type the address). There is no review queue:
+* Team area: `/admin` (there is no link to it in the app; type the address). It only exists while `ADMIN_PASSWORD` is set in Render: delete that variable (after you pass out) and the area disappears, and the app keeps running by itself. There is no review queue:
   every upload is either filed automatically or refused. Use it only to edit or delete a published paper.
 * Share the link in the college groups. Install it on a phone: browser menu > "Add to Home screen".
 

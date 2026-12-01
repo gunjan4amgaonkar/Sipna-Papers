@@ -319,11 +319,10 @@ class Admin(WebCase):
     def test_no_admin_password_means_nobody_gets_in(self):
         app = create_app({"SQLITE_PATH": self.path, "SECRET_KEY": "s" * 40, "ADMIN_PASSWORD": "", "SEED_ON_START": False})
         c = app.test_client()
-        page = c.get("/admin/login").get_data(as_text=True)
-        token = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
-        r = c.post("/admin/login", data={"csrf": token, "password": ""})
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(c.get("/admin").status_code, 302)
+        self.assertEqual(c.get("/admin/login").status_code, 404)     # the team area does not exist without a password
+        self.assertEqual(c.post("/admin/login", data={"password": ""}).status_code, 404)
+        self.assertEqual(c.get("/admin").status_code, 404)
+        self.assertEqual(c.get("/").status_code, 200)
 
 
 class Startup(unittest.TestCase):
