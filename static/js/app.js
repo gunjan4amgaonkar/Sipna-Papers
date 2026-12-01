@@ -446,8 +446,17 @@
       button.disabled = false; button.textContent = "Upload paper";
       warning.hidden = false; warning.textContent = msg;
     }
-    var fancy = window.SpScene && window.SpScene(cv, { startClock: 0, isDone: function () { return finished; }, onEnd: go,
-      onFrame: percent, cancel: function () { return cancelled; } });
+    var sceneOpts = { startClock: 0, isDone: function () { return finished; }, onEnd: go,
+      onFrame: percent, cancel: function () { return cancelled; }, thumb: null };
+    // the saucer beams up the very photo that was picked (a plain sheet for a PDF)
+    var first = held[0];
+    if (first && /^image\//.test(first.type || "") && window.URL && URL.createObjectURL) {
+      var img = new Image(), url = URL.createObjectURL(first);
+      img.onload = function () { sceneOpts.thumb = img; URL.revokeObjectURL(url); };
+      img.onerror = function () { URL.revokeObjectURL(url); };
+      img.src = url;
+    }
+    var fancy = window.SpScene && window.SpScene(cv, sceneOpts);
     var tick = null;
     if (!fancy) { stage.classList.add("plain"); tick = window.setInterval(percent, 200); }
     function finish() { finished = true; if (tick) window.clearInterval(tick); percent(); if (!fancy || document.hidden) go(); }

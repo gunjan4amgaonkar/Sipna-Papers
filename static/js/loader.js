@@ -15,6 +15,16 @@
     var dpr = Math.min(2, window.devicePixelRatio || 1), W = 0, H = 0;
     function size() { var r = cv.getBoundingClientRect(); W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0); }
     size(); window.addEventListener("resize", size);
+  function sheet(cx, cy, rot, sc) {
+    var im = opts.thumb, iw = im && (im.naturalWidth || im.width), ih = im && (im.naturalHeight || im.height);
+    if (!iw || !ih) return paper(cx, cy, rot, sc);
+    var k = Math.min(64 / iw, 84 / ih), w = iw * k, h = ih * k, b = 3;
+    x.save(); x.translate(cx, cy); x.rotate(rot); x.scale(sc, sc);
+    x.shadowColor = "rgba(0,0,0,.4)"; x.shadowBlur = 10; x.shadowOffsetY = 4; x.fillStyle = "#fff";
+    x.fillRect(-w / 2 - b, -h / 2 - b, w + 2 * b, h + 2 * b);
+    x.shadowColor = "transparent"; x.drawImage(im, -w / 2, -h / 2, w, h);
+    x.restore();
+  }
   function paper(cx, cy, rot, sc) {
     x.save(); x.translate(cx, cy); x.rotate(rot); x.scale(sc, sc);
     x.shadowColor = "rgba(0,0,0,.35)"; x.shadowBlur = 8; x.shadowOffsetY = 4; x.fillStyle = "#fff";
@@ -23,18 +33,6 @@
     x.fillStyle = "#3C3489"; x.fillRect(-12, -18, 16, 3); x.strokeStyle = "#5F5E5A"; x.lineWidth = 1.2;
     for (var i = 0; i < 5; i++) { x.beginPath(); x.moveTo(-12, -8 + i * 6); x.lineTo(-12 + (i % 3 == 2 ? 12 : 24), -8 + i * 6); x.stroke(); }
     x.restore();
-  }
-  function stars(t) { for (var i = 0; i < 46; i++) { x.globalAlpha = .4 + .6 * Math.abs(Math.sin(t / 500 + i)); x.fillStyle = "#fff"; x.fillRect((i * 83) % W, (i * 47) % (H * .62), 1.6, 1.6); } x.globalAlpha = 1; }
-  function fw(cx, cy, t, life, n, R, hue) {
-    if (t < 0 || t > life) return;
-    var k = t / life, e = eo(k);
-    for (var i = 0; i < n; i++) {
-      var a = i / n * 6.28, r = R * (.6 + (i % 3) * .2) * e;
-      x.globalAlpha = Math.max(0, 1 - k * k); x.fillStyle = cols[(i + hue) % 8];
-      x.beginPath(); x.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r + k * k * 40, 2.6 - k * 1.4, 0, 6.28); x.fill();
-    }
-    x.globalAlpha = 1;
-    if (k < .12) { x.fillStyle = "rgba(255,255,255," + (1 - k / .12) * .5 + ")"; x.beginPath(); x.arc(cx, cy, R * .5, 0, 6.28); x.fill(); }
   }
   function check(cx, cy, k, R) {
     if (k <= 0) return; k = Math.min(1, k);
@@ -56,13 +54,6 @@
     var t = clock, rt = now, gy = H * .82, cx = W / 2, uy = 56;
     if (opts.onFrame) opts.onFrame();
     var g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#05041a"); g.addColorStop(1, "#1c2a5c"); x.fillStyle = g; x.fillRect(0, 0, W, H);
-    stars(rt);
-    x.fillStyle = "#D3D1C7"; x.beginPath(); x.arc(W * .14, H * .17, 17, 0, 6.28); x.fill();
-    x.fillStyle = "#B4B2A9"; x.beginPath(); x.arc(W * .14 - 5, H * .17 + 3, 4, 0, 6.28); x.arc(W * .14 + 6, H * .17 - 4, 3, 0, 6.28); x.fill();
-    x.fillStyle = "#173404"; x.beginPath(); x.moveTo(0, H); x.lineTo(0, gy); x.quadraticCurveTo(W * .5, gy - 34, W, gy); x.lineTo(W, H); x.fill();
-    x.fillStyle = "#8a4a2a"; x.fillRect(W * .16, gy - 30, 34, 26); x.fillStyle = "#D85A30"; x.beginPath(); x.moveTo(W * .16 - 4, gy - 30); x.lineTo(W * .16 + 17, gy - 48); x.lineTo(W * .16 + 38, gy - 30); x.fill();
-    x.fillStyle = "#FAC775"; x.fillRect(W * .16 + 12, gy - 22, 9, 9);
-    x.fillStyle = "#3B6D11"; x.fillRect(W * .84, gy - 38, 5, 32); x.beginPath(); x.arc(W * .84 + 2, gy - 46, 16, 0, 6.28); x.fill();
     var ux = -999, wob = Math.sin(rt / 160) * 4;
     if (t < 900) ux = -60 + (cx + 60) * eo(t / 900);
     else if (t < 2700) ux = cx + Math.sin(rt / 300) * 6;
@@ -77,10 +68,10 @@
       var u = cl((t - 1200 - delay) / 1500), e = eio(u);
       if (t > 2400) return;
       var yy = o.y - (o.y - uy - 34) * e, xx = o.x + (ux - o.x) * e, r = Math.sin(rt / 110) * .25 * e + e * rot * (t >= HOLD && !done ? 0 : 1);
-      paper(xx, yy, r, sc * (1 - e * .55));
+      sheet(xx, yy, r, sc * (1 - e * .55));
     }
-    lift({ x: cx - 10, y: gy - 18 }, 0, 6, 1, true);
-    if (t >= 2400 && t < 2700 && ux > -900) paper(ux, uy + 24, 0, .3);
+    lift({ x: cx, y: gy - 30 }, 0, 6, 1, true);
+    if (t >= 2400 && t < 2700 && ux > -900) sheet(ux, uy + 24, 0, .3);
     if (ux > -900) {
       x.save(); x.translate(ux, uy + wob);
       x.fillStyle = "#B4B2A9"; x.beginPath(); x.ellipse(0, 6, 46, 13, 0, 0, 6.28); x.fill();
@@ -90,9 +81,6 @@
       x.restore();
     }
     if (t > 2600 && t < 3000) { x.fillStyle = "rgba(255,255,255," + (1 - (t - 2600) / 400) * .5 + ")"; x.fillRect(0, 0, W, H); }
-    fw(cx, H * .35, t - 3300, 1300, 40, 80, 0);
-    fw(W * .25, H * .3, t - 3500, 1200, 30, 55, 3);
-    fw(W * .75, H * .28, t - 3650, 1200, 30, 55, 5);
     check(cx, H * .42, (t - 3300) / 350, 32);
     if (t > 4500) { if (opts.onEnd) opts.onEnd(); return; }
     requestAnimationFrame(frame);
