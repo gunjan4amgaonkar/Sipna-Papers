@@ -323,12 +323,14 @@
       name.textContent = f.type === "application/pdf" ? "PDF" : "Photo";
       var size = document.createElement("span"); size.className = "f-size"; size.textContent = mb(f.size);
       name.appendChild(size);
-      li.appendChild(ico); li.appendChild(name);
+      var wrap = document.createElement("span"); wrap.className = "f-wrap"; wrap.appendChild(ico);
+      li.appendChild(wrap); li.appendChild(name);
       if (canSet) {
+        // the remove button sits on the top-left corner of the file's icon
         var x = document.createElement("button");
         x.type = "button"; x.className = "f-x"; x.textContent = "×"; x.setAttribute("aria-label", "Remove this file");
         x.addEventListener("click", function () { held.splice(idx, 1); syncInput(); render(); buzz(8); });
-        li.appendChild(x);
+        wrap.appendChild(x);
       }
       list.appendChild(li);
     });
