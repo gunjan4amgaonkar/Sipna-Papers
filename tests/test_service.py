@@ -628,7 +628,7 @@ class ElectiveManual(unittest.TestCase):
             self.assertEqual(out.kind, "published", out.message)
         with self.db.session() as c:
             rows = c.run("SELECT branch, semester, subject_code FROM papers ORDER BY id")
-        self.assertEqual([(r["branch"], r["semester"]) for r in rows], [("OE-IT", 3), ("MDM-AIDS", 3)])
+        self.assertEqual([(r["branch"], r["semester"]) for r in rows], [("OE-IT", 3), ("MDM", 3)])
         self.assertTrue(rows[0]["subject_code"].startswith("BTALOE"))      # the catalog code, not a made-up one
 
     def test_unknown_elective_gets_a_code_without_a_hyphen(self):

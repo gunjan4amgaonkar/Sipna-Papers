@@ -233,6 +233,8 @@ def quick_add(db, cfg, files, ip_hash: str, form, catalog=None, ai_extract=None)
     afterwards. Returns None when the reader must be used instead, else (Outcome, check) where `check` is an
     optional function to run in the background."""
     need = ("year", "branch", "exam_type", "season", "exam_year", "subject_name")
+    if (form.get("kind") or "") == "MDM":
+        need = tuple(k for k in need if k != "branch")      # MDM is one list per semester: no department
     if not all((form.get(k) or "").strip() for k in need):
         return None
     files = [(n, b) for n, b in files if b]
@@ -444,7 +446,9 @@ def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dic
         return None, "Choose Regular subject, Open Elective or MDM.", values
     if kind and year == 1:
         return None, "First year has no open electives or MDM. They start from semester 3 (2nd year).", values
-    if branch not in rules.DEPARTMENT_NAMES or (year == 1) != (branch == "ASH"):
+    if kind == "MDM":
+        branch = "MDM"      # MDM has one list per semester: the student's department does not matter
+    elif branch not in rules.DEPARTMENT_NAMES or (year == 1) != (branch == "ASH"):
         return None, ("First year papers belong to Applied Science & Humanities. Choose your department."
                       if year == 1 else "Choose your department."), values
     if exam not in rules.EXAM_LABEL:
@@ -461,8 +465,8 @@ def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dic
         semester = 1 if group == "CHEMISTRY" else 2     # first year: the group decides, not the season
     else:
         semester = 2 * year - 1 if season == "WINTER" else 2 * year   # winter exams are odd semesters
-    if kind:
-        branch = rules.elective_section(kind, branch)   # electives are filed by the department that offers them
+    if kind == "OE":
+        branch = rules.elective_section(kind, branch)   # open electives are filed by the department that offers them
     code = catalog_module.load().code_for(name, branch, semester) or rules.manual_code(branch, semester, name)
 
     with db.session() as c:

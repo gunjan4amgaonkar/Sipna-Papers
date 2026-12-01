@@ -33,14 +33,40 @@ ELECTIVE_DEPARTMENTS = DEPARTMENTS[:-1]   # electives start in semester 3: no fi
 # What the department pickers, the home page and the department list use (OE and MDM sit before first year).
 BRANCHES = DEPARTMENTS[:-1] + ELECTIVE_KINDS + DEPARTMENTS[-1:]
 # Every place a paper can be filed: the sections above plus one page per department inside OE and MDM.
+# Only open electives have a page per department. MDM is a single list per semester (3 to 8), whatever
+# department the student belongs to.
+HUB_ELECTIVES = ("OE",)
 SUB_SECTIONS = [(f"{kind}-{dept}", f"{kname} - {dname}")
-                for kind, kname in ELECTIVE_KINDS for dept, dname in ELECTIVE_DEPARTMENTS]
+                for kind, kname in ELECTIVE_KINDS if kind in HUB_ELECTIVES for dept, dname in ELECTIVE_DEPARTMENTS]
+
+# MDM subjects of the time-table (Term Work in semester 8 has no paper). They are listed even before any
+# paper is uploaded, so students see what exists and what is still missing.
+MDM_SUBJECTS = {
+    3: ["Web Security and Mobile Security", "Data Structure", "Cloud Infrastructure and Services",
+        "Fundamentals of Civil Engineering", "Water Supply Engineering", "Manufacturing Processes",
+        "Basics of Thermal Engineering", "Basic Digital Communication", "Sensors and Transducers",
+        "Fundamentals of Artificial Intelligence", "Programming with Python"],
+    4: ["Risk Analysis and Assessment", "Operating System", "Cloud Computing Tools and Techniques",
+        "Building Construction", "Waste Water Engineering", "Advance Manufacturing Processes", "Energy Conversion",
+        "Data & Wireless Communications", "Microprocessor and Microcontroller", "Introduction to Machine Learning",
+        "Fundamentals of Data Science"],
+    5: ["Secure Communication and Cryptography", "Database Management System", "Cloud Security and Audit",
+        "Building Planning & CAD", "Air & Noise Pollution Engineering", "Metrology & Quality Control",
+        "Renewable Energy Technologies", "Mobile Computing", "Introduction to Embedded System",
+        "Statistical Analysis and Data Computing", "Introduction to Artificial Intelligence"],
+    6: ["Secure Coding and Vulnerabilities", "System Analysis and Software Testing",
+        "Cloud Application Development and Management", "Concrete Technology", "Waste Management",
+        "Productivity Techniques", "Automobile Engineering and EV", "5G & 6G Communications", "IoT & Applications",
+        "Artificial Intelligence in Practice", "Basics of Machine Learning"],
+    7: [],
+    8: [],
+}
 ALL_SECTIONS = BRANCHES + SUB_SECTIONS
 BRANCH_NAMES = dict(ALL_SECTIONS)
 
 
 def elective_kind_of_section(code) -> str | None:
-    """'OE' for 'OE-IT' (and for the OE page itself), 'MDM' for 'MDM-CSE', else None."""
+    """'OE' for 'OE-IT' (and for the OE page itself), 'MDM' for the MDM section, else None."""
     head = str(code or "").split("-")[0]
     return head if head in ELECTIVE_BRANCHES else None
 
@@ -139,6 +165,8 @@ def elective_branch(code) -> str | None:
     The offering department is read from the department letters of the code. None if it is not an
     elective, or if the letters are not a known department."""
     kind = elective_kind(code)
+    if kind == "MDM":
+        return "MDM"        # one list per semester, whichever department offers the subject
     dept = BRANCH_BY_LETTERS.get(branch_letters(code)) if kind else None
     if dept not in dict(ELECTIVE_DEPARTMENTS):
         dept = None

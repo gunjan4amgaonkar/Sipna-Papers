@@ -160,10 +160,12 @@ def create_app(overrides: dict | None = None) -> Flask:
     @app.get("/dept/<code>")
     def dept(code):
         code = code.upper()
+        if code.startswith("MDM-"):
+            return redirect(url_for("dept", code="MDM"))     # old per-department MDM links
         code = rules.elective_section(*code.split("-", 1)) if "-" in code else code
         if code not in rules.BRANCH_NAMES:
             abort(404)
-        if code in rules.ELECTIVE_BRANCHES:
+        if code in rules.HUB_ELECTIVES:
             # the OE / MDM page: one tile per department that offers electives
             with db.session() as c:
                 counts = store.section_counts(store.branch_counts(c))
@@ -174,7 +176,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     def dept_sem(code, sem):
         code = code.upper()
         code = rules.elective_section(*code.split("-", 1)) if "-" in code else code
-        if code not in rules.BRANCH_NAMES or code in rules.ELECTIVE_BRANCHES or code == "ASH":
+        if code not in rules.BRANCH_NAMES or code in rules.HUB_ELECTIVES or code == "ASH":
             abort(404)
         return _dept_page(code, sem)
 
@@ -205,6 +207,8 @@ def create_app(overrides: dict | None = None) -> Flask:
         for s in subjects:
             if s["semester"] not in shown:
                 shown.append(s["semester"])
+        if code == "MDM":
+            subjects = store.with_listed_subjects(subjects, rules.MDM_SUBJECTS, "MDM")
         by_sem = [(sem, [s for s in subjects if s["semester"] == sem]) for sem in sorted(shown)]
         current = next((t for t in by_sem if t[0] == which), None)
         if which is not None and current is None:
@@ -461,7 +465,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-12-01-loader"}
+        return {"ok": True, "version": "2026-12-01-mdm"}
 
     @app.get("/sw.js")
     def service_worker():

@@ -225,7 +225,14 @@
       kindField.hidden = first || yearSel.value === "";
       if (first && kindSel) kindSel.value = "";
     };
-    if (kindSel) kindSel.addEventListener("change", syncBranch);
+    // MDM is one list per semester, so the department does not matter and is not asked.
+    var branchField = branchSel.closest(".field"), branchWasRequired = branchSel.required;
+    var syncMdm = function () {
+      var mdm = !!kindSel && kindSel.value === "MDM" && kindField && !kindField.hidden;
+      if (branchField) branchField.hidden = mdm;
+      branchSel.required = branchWasRequired && !mdm;
+    };
+    if (kindSel) kindSel.addEventListener("change", function () { syncBranch(); syncMdm(); });
     var groupField = document.getElementById("m-group-field"), groupSel = document.getElementById("m-group");
     var syncGroup = function () {
       if (!groupField) return;
@@ -234,9 +241,10 @@
       if (groupSel) groupSel.required = first;
       if (!first && groupSel) groupSel.value = "";
     };
-    yearSel.addEventListener("change", function () { syncKind(); syncBranch(); syncGroup(); });
+    yearSel.addEventListener("change", function () { syncKind(); syncBranch(); syncGroup(); syncMdm(); });
     syncKind();
     syncBranch();
+    syncMdm();
     syncGroup();
   }
 

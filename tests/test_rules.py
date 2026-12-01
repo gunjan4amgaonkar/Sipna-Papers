@@ -100,7 +100,7 @@ class Analyze(unittest.TestCase):
     def test_department_comes_from_the_subject_list_then_the_code_letters(self):
         self.assertEqual(rules.analyze(meta(), CAT).branch, "IT")
         # open electives and MDM subjects have their own sections, whichever department offers them
-        self.assertEqual(rules.analyze(meta(course_code="BTALMD11AD3T", course_name="Fundamentals of AI"), CAT).branch, "MDM-AIDS")
+        self.assertEqual(rules.analyze(meta(course_code="BTALMD11AD3T", course_name="Fundamentals of AI"), CAT).branch, "MDM")
         self.assertEqual(rules.analyze(meta(course_code="BTALOE03IT3T", course_name="Soft Skills"), CAT).branch, "OE-IT")
         self.assertEqual(rules.analyze(meta(course_code="BTALOE11SH3T", course_name="Quantitative Aptitude"), CAT).branch, None)
         # Engineering Maths III is offered by S&H but taken (and filed) by one department
@@ -238,7 +238,7 @@ if __name__ == "__main__":
 class Electives(unittest.TestCase):
     def test_code_letters_decide_oe_and_mdm_but_only_from_semester_three(self):
         self.assertEqual(rules.elective_branch("BTALOE03IT3T"), "OE-IT")
-        self.assertEqual(rules.elective_branch("BTALMD21AD5T"), "MDM-AIDS")
+        self.assertEqual(rules.elective_branch("BTALMD21AD5T"), "MDM")
         self.assertIsNone(rules.elective_branch("BTALOE03IT1T"))     # first year has no electives
         self.assertIsNone(rules.elective_branch("BTITPC07IT3T"))
         self.assertIsNone(rules.elective_branch(None))

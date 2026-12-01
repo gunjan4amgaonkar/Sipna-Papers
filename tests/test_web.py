@@ -469,22 +469,41 @@ class ElectiveSections(WebCase):
                                    "exam_type": exam, "season": "WINTER", "exam_year": 2026, "pages": 1},
                                b"%PDF-1.4 x", f"h{code}{exam}")
 
-    def test_hub_pages_list_every_department(self):
-        for code, title in (("OE", "Open Electives (OE)"), ("MDM", "Multidisciplinary Minor (MDM)")):
-            html = self.c.get(f"/dept/{code}").get_data(as_text=True)
-            self.assertIn(title, html)
-            for dept in ("CSE", "ENTC", "IT", "CIVIL", "MECH", "AIDS"):
-                self.assertIn(f'href="/dept/{code}-{dept}"', html)
+    def test_oe_hub_lists_every_department(self):
+        html = self.c.get("/dept/OE").get_data(as_text=True)
+        self.assertIn("Open Electives (OE)", html)
+        for dept in ("CSE", "ENTC", "IT", "CIVIL", "MECH", "AIDS"):
+            self.assertIn(f'href="/dept/OE-{dept}"', html)
 
     def test_department_pages_show_semesters_three_to_eight_only(self):
-        for sec in ("OE-IT", "MDM-CIVIL", "oe-cse"):
+        for sec in ("OE-IT", "oe-cse", "MDM"):
             html = self.c.get(f"/dept/{sec}").get_data(as_text=True)
             for sem in ("Semester III", "Semester VIII"):
                 self.assertIn(sem, html)
             self.assertNotIn("Chemistry Group", html)
         self.assertEqual(self.c.get("/dept/OE-XYZ").status_code, 404)
 
-    def test_existing_oe_and_mdm_papers_move_into_their_department(self):
+    def test_mdm_has_no_departments_but_lists_its_subjects_per_semester(self):
+        landing = self.c.get("/dept/MDM").get_data(as_text=True)
+        self.assertNotIn("/dept/MDM-", landing)
+        self.assertIn("/dept/MDM/sem/3", landing)
+        sem3 = self.c.get("/dept/MDM/sem/3").get_data(as_text=True)
+        for name in ("Web Security and Mobile Security", "Data Structure", "Programming with Python"):
+            self.assertIn(name, sem3)
+        self.assertEqual(sem3.count('not uploaded yet"'), 11 * 3)               # MSE 1, MSE 2, ESE for each subject
+        self.assertIn("Operating System", self.c.get("/dept/MDM/sem/4").get_data(as_text=True))
+        self.assertNotIn("Operating System", sem3)
+        self.assertEqual(self.c.get("/dept/MDM-IT").status_code, 302)  # old links go to the MDM page
+        self.assertEqual(self.c.get("/dept/MDM/sem/9").status_code, 404)
+
+    def test_an_mdm_paper_fills_its_listed_subject_instead_of_adding_another(self):
+        self.add("BTALMD11AD3T", "Fundamentals of Artificial Intelligence", "MDM", 3)
+        sem3 = self.c.get("/dept/MDM/sem/3").get_data(as_text=True)
+        self.assertEqual(sem3.count("Fundamentals of Artificial Intelligence"), 1)
+        self.assertIn("slot-on", sem3)
+        self.assertEqual(sem3.count('not uploaded yet"'), 10 * 3 + 2)
+
+    def test_existing_oe_and_mdm_papers_move_to_their_section(self):
         import store
         self.add("BTALOE03IT3T", "Soft Skills and Presentation Skills", "IT", 3)
         self.add("BTALMD11AD3T", "Fundamentals of Artificial Intelligence", "AIDS", 3)
@@ -498,8 +517,8 @@ class ElectiveSections(WebCase):
         oe_it = dept_all(self.c, "OE-IT")
         self.assertIn("Soft Skills and Presentation Skills", oe_it)
         self.assertNotIn("Fundamentals of Artificial", oe_it)
-        mdm_ai = dept_all(self.c, "MDM-AIDS")
-        self.assertIn("Fundamentals of Artificial Intelligence", mdm_ai)
+        mdm = self.c.get("/dept/MDM/sem/3").get_data(as_text=True)
+        self.assertIn("slot-on", mdm)
         self.assertIn("1 paper", self.c.get("/dept/OE").get_data(as_text=True))
         self.assertEqual(self.c.get("/subject/BTALOE03IT3T").status_code, 200)
 

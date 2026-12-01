@@ -1,6 +1,7 @@
 """Every database query the app makes, in one place. `c` is a db.Conn."""
 from __future__ import annotations
 
+import re
 import time
 
 from db import IntegrityViolation  # noqa: F401  (re-exported for callers)
@@ -69,7 +70,7 @@ def search_papers(c, query: str, limit: int = 200) -> list[dict]:
         return []
     where, params = [], []
     for column, key in (("exam_type", "exam"), ("season", "season"), ("exam_year", "year"), ("branch", "branch")):
-        if q[key] and column == "branch" and q[key] in ("OE", "MDM"):
+        if q[key] and column == "branch" and q[key] == "OE":
             where.append("p.branch LIKE ?")
             params.append(q[key] + "-%")
         elif q[key]:
@@ -95,6 +96,25 @@ def group_subjects(rows: list[dict]) -> list[dict]:
         s["exams"][r["exam_type"]].append(r)
         s["count"] += 1
     return sorted(subjects.values(), key=lambda s: (s["semester"], s["name"].lower(), s["code"]))
+
+
+def _plain(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(name).lower().replace("&", "and"))
+
+
+def with_listed_subjects(subjects: list[dict], listed: dict, branch: str) -> list[dict]:
+    """Add the subjects of a fixed list ({semester: [names]}) that have no paper yet, as cards with every exam
+    still empty and no code. A listed name that matches an uploaded subject of that semester is not added twice."""
+    out = list(subjects)
+    for sem, names in listed.items():
+        have = [_plain(s["name"]) for s in subjects if s["semester"] == sem]
+        for name in names:
+            want = _plain(name)
+            if any(h == want or (min(len(h), len(want)) >= 8 and (h.startswith(want) or want.startswith(h))) for h in have):
+                continue
+            out.append({"code": None, "name": name, "semester": sem, "branch": branch,
+                        "exams": {"MSE1": [], "MSE2": [], "ESE": []}, "count": 0})
+    return sorted(out, key=lambda s: (s["semester"], s["name"].lower(), s["code"] or ""))
 
 
 def semesters_for_branch(branch: str) -> list[int]:
@@ -200,8 +220,8 @@ def set_state(c, key: str, value: str) -> None:
 
 
 def regroup_electives(c) -> int:
-    """File every open-elective and MDM paper (course code letters OE / MD, semester 3+) in the page of the
-    department that offers it: 'OE-IT', 'MDM-AIDS' ... Papers already in the right place are left alone, so
+    """File every open-elective paper (course code letters OE, semester 3+) in the page of the department that
+    offers it ('OE-IT' ...) and every MDM paper (letters MD) in the single MDM section. Papers already in the right place are left alone, so
     this is safe to run on every start."""
     import rules
     moved = 0
@@ -212,13 +232,18 @@ def regroup_electives(c) -> int:
         if target and r["branch"] != target:
             c.run("UPDATE papers SET branch = ? WHERE id = ?", (target, r["id"]))
             moved += 1
+    # MDM used to have a page per department ('MDM-IT'); it is now one list per semester
+    old = c.run("SELECT id FROM papers WHERE branch LIKE 'MDM-%'")
+    for r in old:
+        c.run("UPDATE papers SET branch = 'MDM' WHERE id = ?", (r["id"],))
+        moved += 1
     return moved
 
 
 def section_counts(counts: dict) -> dict:
     """branch_counts plus a total for the OE and MDM pages (the sum of their department pages)."""
     out = dict(counts)
-    for kind in ("OE", "MDM"):
+    for kind in ("OE",):
         out[kind] = sum(n for code, n in counts.items() if code.startswith(kind + "-"))
     return out
 

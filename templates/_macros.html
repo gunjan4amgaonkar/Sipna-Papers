@@ -20,9 +20,9 @@
     {% for s in subjects %}
       <li class="subj" data-filter-item data-text="{{ s.name|lower }}">
         <div class="subj-main">
-          <a class="subj-title" href="{{ url_for('subject', code=s.code) }}">{{ s.name }}</a>
+          {% if s.code %}<a class="subj-title" href="{{ url_for('subject', code=s.code) }}">{{ s.name }}</a>{% else %}<span class="subj-title">{{ s.name }}</span>{% endif %}
           <span class="subj-sub">
-            <button class="code-chip" type="button" data-copy="{{ s.code }}" aria-label="Copy course code {{ s.code }}">{{ s.code }}</button>
+            {% if s.code %}<button class="code-chip" type="button" data-copy="{{ s.code }}" aria-label="Copy course code {{ s.code }}">{{ s.code }}</button>{% endif %}
             {% if show_branch %}<span class="dot">{{ BRANCH_NAMES[s.branch] }} · {{ semester_label(s.semester) }}</span>{% endif %}
           </span>
         </div>
