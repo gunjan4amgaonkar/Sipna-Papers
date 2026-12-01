@@ -335,6 +335,7 @@
     } catch (e) { canSet = false; }
   }
 
+  var wasReady = false;
   function render() {
     list.textContent = "";
     var total = 0;
@@ -364,6 +365,14 @@
     warning.textContent = problems.join(" ");
     button.disabled = problems.length > 0 || preparing > 0;
     button.textContent = preparing > 0 ? "Preparing your photo…" : "Upload paper";
+    // the Upload button blinks as soon as there is something to upload, and comes into view if it was below the screen
+    var ready = held.length > 0 && !button.disabled;
+    button.classList.toggle("blink", ready);
+    if (ready && !wasReady && !reduceMotion) {
+      var rc = button.getBoundingClientRect();
+      if (rc.bottom > window.innerHeight - 90) { try { button.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {} }
+    }
+    wasReady = ready;
     meter.hidden = held.length === 0;
     meter.classList.toggle("over", total > MAX_TOTAL);
     meterFill.style.width = Math.min(100, Math.round((total / MAX_TOTAL) * 100)) + "%";
