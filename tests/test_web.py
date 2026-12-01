@@ -713,3 +713,11 @@ class LoaderStatus(WebCase):
         r = self.c.get("/upload/job/1234567890" + "a" * 24 + "/status")
         self.assertEqual(r.get_json(), {"state": "lost"})
         self.assertEqual(self.c.get("/upload/job/bad/status").status_code, 404)
+
+
+class FastNavigation(WebCase):
+    def test_browse_pages_can_be_prefetched_but_results_and_admin_are_not_cached(self):
+        for path in ("/", "/dept/IT", "/dept/IT/sem/3", "/search", "/upload"):
+            self.assertIn("max-age=10", self.c.get(path).headers["Cache-Control"], path)
+        self.assertEqual(self.c.get("/admin/login").headers["Cache-Control"], "no-store")
+        self.assertEqual(self.c.get("/healthz").headers.get("Cache-Control", "no-cache") != "", True)

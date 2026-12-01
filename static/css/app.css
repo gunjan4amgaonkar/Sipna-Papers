@@ -167,18 +167,15 @@ h2 { font-size: 1.3rem; font-weight: 800; }
 
 /* entrance animation: pure CSS, staggered, never hides content if animations are off */
 @media (prefers-reduced-motion: no-preference) {
-  .pop { animation: pop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
-  .pop:nth-child(2) { animation-delay: 0.06s; } .pop:nth-child(3) { animation-delay: 0.12s; }
-  .pop:nth-child(4) { animation-delay: 0.18s; } .pop:nth-child(5) { animation-delay: 0.24s; }
-  .tiles li, .cards > li { animation: pop 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
-  .tiles li:nth-child(2), .cards > li:nth-child(2) { animation-delay: 0.05s; }
-  .tiles li:nth-child(3), .cards > li:nth-child(3) { animation-delay: 0.1s; }
-  .tiles li:nth-child(4), .cards > li:nth-child(4) { animation-delay: 0.15s; }
-  .tiles li:nth-child(5), .cards > li:nth-child(5) { animation-delay: 0.2s; }
-  .tiles li:nth-child(n+6), .cards > li:nth-child(n+6) { animation-delay: 0.25s; }
+  .pop { animation: pop 0.2s ease-out both; }
+  .tiles li, .cards > li { animation: pop 0.2s ease-out both; }
+  .tiles li:nth-child(n+2), .cards > li:nth-child(n+2) { animation-delay: 0.02s; }
+  .tiles li:nth-child(n+4), .cards > li:nth-child(n+4) { animation-delay: 0.04s; }
 }
-@keyframes pop { from { opacity: 0; transform: translateY(16px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @view-transition { navigation: auto; }
+::view-transition-group(root) { animation-duration: 0.14s; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.14s; }
 
 /* ------------------------------------------------------------ hero + search */
 .hero { padding: 20px 0 4px; }
@@ -546,3 +543,9 @@ form.report { display: inline; margin: 0 0 0 8px; }
 .ring-fg { stroke: #7c5cff; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; filter: drop-shadow(0 0 6px rgba(124, 92, 255, 0.55)); }
 .ring-pct { position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.1rem; color: var(--muted); font-weight: 700; }
 .ring-pct b { font-size: 2.1rem; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 1px; }
+
+/* instant tap feedback while the next page loads */
+.navbar { position: fixed; top: 0; left: 0; height: 3px; width: 0; z-index: 9999; background: var(--grad); box-shadow: 0 0 10px rgba(124, 92, 255, 0.8); opacity: 0; pointer-events: none; }
+.navbar.on { opacity: 1; width: 85%; transition: width 6s cubic-bezier(0.1, 0.8, 0.2, 1); }
+a:active, .tile:active, .semrow:active, .semchip:active, .subj:active { opacity: 0.85; }
+.tile:active, .semrow:active { transform: scale(0.97); transition: transform 0.06s; }

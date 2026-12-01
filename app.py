@@ -29,6 +29,7 @@ from seed import seed_if_needed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CODE_RE = re.compile(r"^[A-Z0-9]{6,40}$")
+BROWSE_PAGES = {"home", "dept", "dept_sem", "dept_term", "upload", "search"}
 JOB_RE = re.compile(r"^[0-9]{10}[A-Za-z0-9_-]{20,48}$")
 JOB_LOST_AFTER = 600      # seconds: a job that has not finished by then was lost (the server restarted)
 
@@ -39,6 +40,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         setattr(cfg, k, v)
 
     app = Flask(__name__, static_folder=os.path.join(HERE, "static"), template_folder=os.path.join(HERE, "templates"))
+    app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 31536000      # static files carry ?v=N in their URL, so they can be kept
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
     flask_wsgi = app.wsgi_app
 
@@ -138,7 +140,13 @@ def create_app(overrides: dict | None = None) -> Flask:
             resp.headers["Content-Security-Policy"] = (
                 "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; "
                 "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
-            resp.headers["Cache-Control"] = "no-store" if request.path.startswith("/admin") else "no-cache"
+            if request.path.startswith("/admin"):
+                resp.headers["Cache-Control"] = "no-store"
+            elif request.method == "GET" and resp.status_code == 200 and request.endpoint in BROWSE_PAGES:
+                # a few seconds is enough for a prefetched page to open instantly; new papers show within 10 s
+                resp.headers["Cache-Control"] = "private, max-age=10"
+            else:
+                resp.headers["Cache-Control"] = "no-cache"
         return resp
 
     # ------------------------------------------------------------------ public pages
@@ -465,7 +473,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-12-01-mdm"}
+        return {"ok": True, "version": "2026-12-01-smooth"}
 
     @app.get("/sw.js")
     def service_worker():

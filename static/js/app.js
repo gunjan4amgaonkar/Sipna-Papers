@@ -68,6 +68,43 @@
     if (e.target.closest && e.target.closest(".tile, .slot-on, .chip, .semchip, .seg-item, .btn, .btn-small, .tab, .code-chip")) buzz(6);
   });
 
+
+  // ---------------------------------------------------------------- fast navigation: tap feedback + prefetch
+  (function () {
+    var bar = document.createElement("div");
+    bar.className = "navbar"; bar.setAttribute("aria-hidden", "true");
+    document.body.appendChild(bar);
+    function local(a) {
+      if (!a || !a.href || a.target === "_blank" || a.hasAttribute("download")) return false;
+      var u = new URL(a.href, location.href);
+      if (u.origin !== location.origin || /^\/(paper|admin|static)\b/.test(u.pathname)) return false;
+      if (u.pathname === location.pathname && u.search === location.search) return false;
+      return true;
+    }
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest && e.target.closest("a");
+      if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0 || !local(a)) return;
+      requestAnimationFrame(function () { bar.classList.add("on"); });
+    });
+    window.addEventListener("pageshow", function () { bar.classList.remove("on"); });
+    var done = {};
+    function prefetch(a) {
+      if (!local(a) || done[a.href] || (navigator.connection && navigator.connection.saveData)) return;
+      done[a.href] = 1;
+      var l = document.createElement("link");
+      l.rel = "prefetch"; l.href = a.href; l.as = "document";
+      document.head.appendChild(l);
+    }
+    ["pointerdown", "touchstart", "mouseover"].forEach(function (ev) {
+      document.addEventListener(ev, function (e) { prefetch(e.target.closest && e.target.closest("a")); }, { passive: true });
+    });
+    // Warm up the main buttons and the first links on the page once the browser is idle.
+    var idle = window.requestIdleCallback || function (f) { return setTimeout(f, 800); };
+    idle(function () {
+      $$(".tab, .nav-link, .semrow, .semchip, .tile").slice(0, 14).forEach(prefetch);
+    });
+  })();
+
   // ---------------------------------------------------------------- count-up numbers
   $$("[data-count]").forEach(function (el) {
     var target = parseInt(el.getAttribute("data-count"), 10);
