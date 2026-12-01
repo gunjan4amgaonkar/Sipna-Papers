@@ -101,10 +101,12 @@
 
   <div id="busy" class="busy" hidden role="status">
     <div class="busy-card">
+      <div class="scene" aria-hidden="true"><canvas></canvas><span class="scene-pct"><b data-pct>0</b>%</span></div>
       <div class="scan" aria-hidden="true"><i></i></div>
       <p><strong>Adding your paper…</strong></p>
       <p class="muted">Please keep this page open for a moment.</p>
     </div>
   </div>
 </form>
+<script src="{{ url_for('static', filename='js/loader.js') }}?v=2" defer></script>
 {% endblock %}

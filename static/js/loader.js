@@ -1,48 +1,20 @@
-// "Reading your paper" page: a flying saucer beams the paper up while the AI reads it.
-// The animation waits (the paper hovers in the beam) until the paper is really filed, then flies off with fireworks.
+// Flying saucer scene, used on the upload page (while the photo is sent) and on the "reading your paper" page.
 (function () {
-  var box = document.querySelector(".loader-card");
-  if (!box) return;
-  var statusUrl = box.getAttribute("data-job"), nextUrl = box.getAttribute("data-next");
-  var cv = box.querySelector("canvas"), pctEl = box.querySelector("[data-pct]");
-  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var ctx = cv && cv.getContext ? cv.getContext("2d") : null;
-  var fancy = !!ctx && !reduce;
-  var done = false, fails = 0, shown = 0, started = Date.now(), leaving = false;
-
-  function go() { if (!leaving) { leaving = true; location.replace(nextUrl); } }
-  function percent() {                         // an estimate: quick at first, waits near 92% for the real result
-    var s = (Date.now() - started) / 1000, p = done ? 100 : 92 * (1 - Math.exp(-s / 5));
-    shown = Math.max(shown, Math.round(p));
-    if (pctEl) pctEl.textContent = shown;
-    return shown;
-  }
-  function poll() {
-    if (done) return;
-    fetch(statusUrl, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
-      fails = 0;
-      if (j.state === "working") { setTimeout(poll, 1000); return; }
-      done = true;
-      if (!fancy || document.hidden) go();       // no animation to finish: show the result now
-    }).catch(function () { fails++; if (fails > 5) go(); else setTimeout(poll, 2000); });
-  }
-  document.addEventListener("visibilitychange", function () { if (document.hidden && done) go(); });
-
-  if (!fancy) {                                  // reduced motion / no canvas: a plain percentage
-    box.classList.add("plain");
-    setInterval(percent, 200);
-    setTimeout(poll, 800);
-    return;
-  }
-
-  var dpr = Math.min(2, window.devicePixelRatio || 1), W = 0, H = 0, x = ctx;
   var cols = ["#7F77DD", "#1D9E75", "#D85A30", "#D4537E", "#378ADD", "#EF9F27", "#97C459", "#F5C4B3"];
-  function size() { var r = cv.getBoundingClientRect(); W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0); }
-  size(); window.addEventListener("resize", size);
+  var HOLD = 2300;
+  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function eo(v) { v = Math.max(0, Math.min(1, v)); return 1 - Math.pow(1 - v, 3); }
   function ei(v) { v = Math.max(0, Math.min(1, v)); return v * v * v; }
   function eio(v) { v = Math.max(0, Math.min(1, v)); return v < .5 ? 2 * v * v : 1 - Math.pow(-2 * v + 2, 2) / 2; }
   function cl(v) { return Math.max(0, Math.min(1, v)); }
+
+  // scene(canvas, { startClock, isDone(), onEnd(), onFrame() }) -> true when it could start
+  function scene(cv, opts) {
+    var x = cv && cv.getContext ? cv.getContext("2d") : null;
+    if (!x || reduce) return false;
+    var dpr = Math.min(2, window.devicePixelRatio || 1), W = 0, H = 0;
+    function size() { var r = cv.getBoundingClientRect(); W = r.width; H = r.height; cv.width = W * dpr; cv.height = H * dpr; x.setTransform(dpr, 0, 0, dpr, 0, 0); }
+    size(); window.addEventListener("resize", size);
   function paper(cx, cy, rot, sc) {
     x.save(); x.translate(cx, cy); x.rotate(rot); x.scale(sc, sc);
     x.shadowColor = "rgba(0,0,0,.35)"; x.shadowBlur = 8; x.shadowOffsetY = 4; x.fillStyle = "#fff";
@@ -85,12 +57,12 @@
 
   // The story clock. It runs in real time, waits at HOLD while the paper is being read, and runs faster
   // when the result is already there. After the check mark the page moves on to the result.
-  var HOLD = 2300, clock = 0, last = performance.now(), flashAt = null;
+  var clock = opts.startClock || 0, last = performance.now(), flashAt = null;
   function frame(now) {
     var dt = Math.min(80, now - last); last = now;
-    if (!done && clock >= HOLD) clock = HOLD; else clock += dt * (done && clock < 2700 ? 2 : 1);
+    var done = opts.isDone(); if (!done && clock >= HOLD) clock = HOLD; else clock += dt * (done && clock < 2700 ? 2 : 1);
     var t = clock, rt = now, gy = H * .82, cx = W / 2, uy = 56;
-    percent();
+    if (opts.onFrame) opts.onFrame();
     var g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#05041a"); g.addColorStop(1, "#1c2a5c"); x.fillStyle = g; x.fillRect(0, 0, W, H);
     stars(rt);
     x.fillStyle = "#D3D1C7"; x.beginPath(); x.arc(W * .14, H * .17, 17, 0, 6.28); x.fill();
@@ -131,9 +103,42 @@
     fw(W * .25, H * .3, t - 3500, 1200, 30, 55, 3);
     fw(W * .75, H * .28, t - 3650, 1200, 30, 55, 5);
     check(cx, H * .42, (t - 3300) / 350, 32);
-    if (t > 4500) { go(); return; }
+    if (t > 4500) { if (opts.onEnd) opts.onEnd(); return; }
     requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+    requestAnimationFrame(frame);
+    return true;
+  }
+  window.SpScene = scene;
+})();
+
+// "Reading your paper" page: keeps the scene going until the paper is filed, then opens the result.
+(function () {
+  var box = document.querySelector(".loader-card");
+  if (!box) return;
+  var statusUrl = box.getAttribute("data-job"), nextUrl = box.getAttribute("data-next");
+  var cv = box.querySelector("canvas"), pctEl = box.querySelector("[data-pct]");
+  var done = false, fails = 0, shown = 0, leaving = false, sent = 0;
+  try { sent = parseInt(sessionStorage.getItem("sp-up") || "0", 10) || 0; sessionStorage.removeItem("sp-up"); } catch (e) {}
+  var gone = sent && Date.now() - sent < 60000 ? Date.now() - sent : 0;       // time already spent sending
+  var started = Date.now() - gone;
+  function go() { if (!leaving) { leaving = true; location.replace(nextUrl); } }
+  function percent() {
+    var s = (Date.now() - started) / 1000, p = done ? 100 : 92 * (1 - Math.exp(-s / 5));
+    shown = Math.max(shown, Math.round(p));
+    if (pctEl) pctEl.textContent = shown;
+  }
+  var fancy = window.SpScene && window.SpScene(cv, { startClock: Math.min(2300, gone), isDone: function () { return done; }, onEnd: go, onFrame: percent });
+  function poll() {
+    if (done) return;
+    fetch(statusUrl, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
+      fails = 0;
+      if (j.state === "working") { setTimeout(poll, 1000); return; }
+      done = true;
+      if (!fancy || document.hidden) go();
+    }).catch(function () { fails++; if (fails > 5) go(); else setTimeout(poll, 2000); });
+  }
+  document.addEventListener("visibilitychange", function () { if (document.hidden && done) go(); });
+  if (!fancy) { box.classList.add("plain"); setInterval(percent, 200); }
   setTimeout(poll, 800);
 })();

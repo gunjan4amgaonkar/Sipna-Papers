@@ -428,6 +428,13 @@
       button.disabled = true;
       button.textContent = "Uploading...";
       busy.hidden = false;
+      // the flying saucer starts at once; the "reading" page carries on from the same moment
+      try { sessionStorage.setItem("sp-up", String(Date.now())); } catch (err) {}
+      var cvs = busy.querySelector("canvas"), began = Date.now(), pct = busy.querySelector("[data-pct]");
+      if (window.SpScene && cvs && window.SpScene(cvs, { startClock: 0, isDone: function () { return false; },
+          onFrame: function () { if (pct) pct.textContent = Math.round(92 * (1 - Math.exp(-(Date.now() - began) / 5000))); } })) {
+        busy.classList.add("scene-on");
+      }
     }, 0);
   });
 })();

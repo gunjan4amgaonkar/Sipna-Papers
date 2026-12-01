@@ -755,3 +755,10 @@ class LoaderPageScript(WebCase):
         self.assertIsNone(re.search(r"<script(?![^>]*\bsrc=)[^>]*>", src))      # CSP: script-src 'self'
         self.assertIn("js/loader.js", src)
         self.assertEqual(self.c.get("/static/js/loader.js").status_code, 200)
+
+
+class SaucerOnUploadPage(WebCase):
+    def test_upload_overlay_has_the_scene_and_its_script(self):
+        html = self.c.get("/upload").get_data(as_text=True)
+        self.assertIn('class="scene"', html)
+        self.assertIn("js/loader.js", html)
