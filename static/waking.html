@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07070f">
+  <title>Waking up - Sipna Papers</title>
+  <link rel="stylesheet" href="/static/css/waking.css?v=1">
+</head>
+<body>
+  <main class="wake" role="status" aria-live="polite">
+    <div class="sky" aria-hidden="true">
+      <svg class="saucer" viewBox="0 0 120 70" width="132" height="77">
+        <ellipse cx="60" cy="40" rx="50" ry="14" fill="#B4B2A9"/>
+        <path d="M38 38a22 17 0 0 1 44 0z" fill="#7F77DD"/>
+        <ellipse cx="53" cy="28" rx="6" ry="4" fill="#fff" fill-opacity=".4"/>
+        <circle cx="26" cy="43" r="3.2" fill="#D4537E"/><circle cx="41" cy="46" r="3.2" fill="#EF9F27"/>
+        <circle cx="60" cy="47" r="3.2" fill="#97C459"/><circle cx="79" cy="46" r="3.2" fill="#378ADD"/>
+        <circle cx="94" cy="43" r="3.2" fill="#D85A30"/>
+      </svg>
+      <span class="beam"></span>
+      <img class="mark" src="/static/icons/logo.svg" alt="" width="64" height="64">
+    </div>
+    <h1>Waking the app up</h1>
+    <p class="sub">Sipna Papers was resting. It opens by itself in a moment.</p>
+    <p class="slow" id="slow" hidden>Taking a bit longer than usual. Hang on, it is still starting.</p>
+  </main>
+  <script src="/static/js/waking.js?v=1" defer></script>
+</body>
+</html>

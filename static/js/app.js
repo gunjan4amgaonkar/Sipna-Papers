@@ -222,6 +222,20 @@
     if (msg && !window.confirm(msg)) e.preventDefault();
   });
 
+  // ---------------------------------------------------------------- a just-added paper glows on its subject page
+  (function () {
+    var qs = new URLSearchParams(location.search), exam = qs.get("new"), awake = qs.has("awake");
+    if (exam || awake) {
+      qs.delete("new"); qs.delete("awake");
+      var clean = location.pathname + (qs.toString() ? "?" + qs.toString() : "") + location.hash;
+      try { history.replaceState(null, "", clean); } catch (e) {}
+    }
+    if (!exam || !/^[A-Z0-9]{3,5}$/.test(exam)) return;
+    var sec = document.getElementById(exam);
+    var first = sec && sec.querySelector("li.paper");
+    if (first) { first.classList.add("just-added"); window.setTimeout(function () { first.classList.remove("just-added"); }, 6000); }
+  })();
+
   // ---------------------------------------------------------------- confetti when a paper is published
   var party = $("[data-celebrate]");
   if (party && !reduceMotion) {

@@ -149,7 +149,7 @@ def process_bundle(db, norm, segments, leading: int, catalog, known) -> Outcome:
             continue
         added += 1
         items.append({"status": "added", "text": f"Added: {label} ({where.lower()})",
-                      "link": f"/subject/{a.subject_code}", "link_text": "Open"})
+                      "link": f"/subject/{a.subject_code}?new={a.exam_type}#{a.exam_type}", "link_text": "Open"})
     waiting = sum(1 for i in items if i["status"] == "needs_details")
     n = len(segments)
     if added:
@@ -412,7 +412,7 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, 
     label = f"{a.subject_name} - {rules.EXAM_LABEL[a.exam_type]} - {rules.SEASON_LABEL[a.season]} {a.exam_year}"
     return Outcome("published", "Paper added - thank you!",
                    f"{label} is now available under {rules.BRANCH_NAMES[a.branch]}.",
-                   f"/subject/{a.subject_code}", "See it in the app")
+                   f"/subject/{a.subject_code}?new={a.exam_type}#{a.exam_type}", "See it in the app")
 
 
 def _ask_student(db, norm, ai_was_unavailable: bool) -> Outcome:
@@ -492,7 +492,7 @@ def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dic
     label = f"{name} - {rules.EXAM_LABEL[exam]} - {rules.SEASON_LABEL[season]} {exam_year}"
     return Outcome("published", "Paper added - thank you!",
                    f"{label} is now available under {rules.BRANCH_NAMES[branch]}.",
-                   f"/subject/{code}", "See it in the app"), None, values
+                   f"/subject/{code}?new={exam}#{exam}", "See it in the app"), None, values
 
 
 # --------------------------------------------------------------------------- admin forms
