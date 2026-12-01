@@ -427,7 +427,7 @@ class AsyncUpload(unittest.TestCase):
             r, html = self.wait_for_result(location)
         self.assertEqual(r.status_code, 200)
         self.assertEqual(html.count("Added:"), 3, html)
-        self.assertRegex(html, r"KB received · prepared .* s · AI .* s · waited .* s · total .* s")   # where the seconds went
+        self.assertNotIn("KB received", html)   # the makers' timing line is never shown to students
 
     def test_waiting_page_refreshes_itself_and_unknown_jobs_are_gone(self):
         import app as app_module

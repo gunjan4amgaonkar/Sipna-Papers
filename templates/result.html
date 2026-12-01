@@ -19,7 +19,6 @@
     {% endfor %}
   </ul>
   {% endif %}
-  {% if o.timing %}<p class="help" style="opacity:.55;font-size:.8em">{{ o.timing }}</p>{% endif %}
   <div class="result-actions">
     {% if o.link and not o.items %}<a class="btn" href="{{ o.link }}">{{ o.link_text or 'Continue' }}</a>{% endif %}
     <a class="btn btn-quiet" href="{{ url_for('upload') }}">{{ 'Upload another paper' if o.kind != 'rejected' else 'Try again' }}</a>
