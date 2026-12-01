@@ -91,14 +91,15 @@ def create_app(overrides: dict | None = None) -> Flask:
     if cfg.SEED_ON_START:
         seed_if_needed(db)
     app.extensions["db"] = db
-    startup = {"moved": None}
+    startup = {"moved": None, "error": None}
     try:
         with db.session() as c:
             moved = store.regroup_electives(c) + store.fix_misfiled(c)
         startup["moved"] = moved
         if moved:
             logging.getLogger("sipna").info("Moved %d open-elective / MDM paper(s) into their own sections", moved)
-    except Exception:
+    except Exception as exc:
+        startup["error"] = (type(exc).__name__ + ": " + str(exc))[:240]
         app.logger.exception("Could not regroup the elective papers")
     if cfg.DATABASE_URL:      # wake the hosted database now, so the first student does not wait for it
         threading.Thread(target=lambda: db.connect().close(), daemon=True).start()
@@ -507,7 +508,7 @@ def create_app(overrides: dict | None = None) -> Flask:
                 rows = c.run("SELECT subject_code, subject_name, exam_type, semester, branch FROM papers "
                              "WHERE branch = ? ORDER BY semester, subject_name LIMIT 300", (sec,))
             return {"section": sec, "papers": [dict(r) for r in rows]}
-        return {"ok": True, "version": "2026-12-01-blink1", "moved_at_start": startup["moved"]}
+        return {"ok": True, "version": "2026-12-01-pgfix1", "moved_at_start": startup["moved"], "startup_error": startup["error"]}
 
     @app.get("/sw.js")
     def service_worker():

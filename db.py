@@ -40,7 +40,8 @@ class Conn:
         self.pool = pool       # Postgres connections go back here instead of being closed
 
     def _sql(self, sql: str) -> str:
-        return sql.replace("?", "%s") if self.is_pg else sql
+        # psycopg reads every % in a query as a placeholder, so a literal % (LIKE 'BT%') must be written %%
+        return sql.replace("%", "%%").replace("?", "%s") if self.is_pg else sql
 
     def run(self, sql: str, params=()) -> list[dict]:
         """Run a statement; returns rows (as dicts) when it produces any, else []."""

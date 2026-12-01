@@ -790,3 +790,12 @@ class InPlaceUploadScene(WebCase):
         js = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static", "js", "app.js"), encoding="utf-8").read()
         self.assertNotIn("name.textContent = f.name", js)
         self.assertIn("inPlaceUpload", js)
+
+
+class PostgresPercentSigns(unittest.TestCase):
+    def test_a_literal_percent_sign_is_escaped_for_postgres_only(self):
+        from db import Conn
+        pg, lite = Conn(None, True), Conn(None, False)
+        sql = "SELECT 1 FROM papers WHERE subject_code LIKE 'BT%' AND id = ?"
+        self.assertEqual(pg._sql(sql), "SELECT 1 FROM papers WHERE subject_code LIKE 'BT%%' AND id = %s")
+        self.assertEqual(lite._sql(sql), sql)
