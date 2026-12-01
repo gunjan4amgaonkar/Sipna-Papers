@@ -93,10 +93,7 @@ button { font-family: inherit; }
 }
 .top-row { display: flex; align-items: center; gap: 10px; min-height: 60px; }
 .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); margin-right: auto; }
-.logo {
-  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px; background: var(--grad); color: #fff;
-  font-weight: 900; font-size: 0.95rem; letter-spacing: -0.02em; box-shadow: var(--glow); transform: rotate(-6deg);
-}
+.logo { display: block; width: 38px; height: 38px; border-radius: 9px; box-shadow: var(--glow); transform: rotate(-6deg); }
 .brand-name { font-size: 1.15rem; font-weight: 600; letter-spacing: -0.02em; }
 .brand-name b { font-weight: 900; }
 .nav { display: none; align-items: center; gap: 4px; }
@@ -552,7 +549,9 @@ h2 { font-size: 1.3rem; font-weight: 800; }
 
 /* the paper-reading scene plays inside the box where the paper was added */
 .dz-stage { margin: 0; }
-.dz-stage canvas { height: min(54vh, 360px); }
+.dz-stage { background: none; box-shadow: none; overflow: visible; }
+.dz-stage canvas { height: 280px; color: var(--ink); }
+.dz-stage .scene-pct { color: var(--ink); opacity: .8; }
 .field.uploading .dropzone, .field.uploading .file-list, .field.uploading .meter, .field.uploading > .help { display: none !important; }
 .dz-stage.plain { height: 120px; display: grid; place-items: center; }
 .dz-stage.plain canvas { display: none; }
