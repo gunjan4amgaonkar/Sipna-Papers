@@ -91,9 +91,11 @@ def create_app(overrides: dict | None = None) -> Flask:
     if cfg.SEED_ON_START:
         seed_if_needed(db)
     app.extensions["db"] = db
+    startup = {"moved": None}
     try:
         with db.session() as c:
             moved = store.regroup_electives(c) + store.fix_misfiled(c)
+        startup["moved"] = moved
         if moved:
             logging.getLogger("sipna").info("Moved %d open-elective / MDM paper(s) into their own sections", moved)
     except Exception:
@@ -505,7 +507,13 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.args.get("db"):
             with db.session() as c:
                 c.one("SELECT 1 AS ok")
-        return {"ok": True, "version": "2026-12-01-mdmdetect3"}
+        if request.args.get("papers"):       # which papers sit in a section (public paper details only)
+            sec = request.args.get("papers", "")[:12]
+            with db.session() as c:
+                rows = c.run("SELECT subject_code, subject_name, exam_type, semester, branch FROM papers "
+                             "WHERE branch = ? ORDER BY semester, subject_name LIMIT 300", (sec,))
+            return {"section": sec, "papers": [dict(r) for r in rows]}
+        return {"ok": True, "version": "2026-12-01-mdmdetect4", "moved_at_start": startup["moved"]}
 
     @app.get("/sw.js")
     def service_worker():
