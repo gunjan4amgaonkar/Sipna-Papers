@@ -633,5 +633,411 @@
   "branches": [
    "MECH"
   ]
+ },
+ "BTADPC14AD5T": {
+  "name": "Statistical Analysis and Computing",
+  "semester": 5,
+  "branches": [
+   "AIDS"
+  ]
+ },
+ "BTADPC15AD5T": {
+  "name": "Computer Organization and Design",
+  "semester": 5,
+  "branches": [
+   "AIDS"
+  ]
+ },
+ "BTADPC16AD5T": {
+  "name": "Data Base Management System",
+  "semester": 5,
+  "branches": [
+   "AIDS"
+  ]
+ },
+ "BTADPE03AD5T": {
+  "name": "Techniques of Data Mining",
+  "semester": 5,
+  "branches": [
+   "AIDS"
+  ]
+ },
+ "BTALMD13AD5T": {
+  "name": "Statistical Analysis and Data Computing",
+  "semester": 5,
+  "branches": [
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALMD13CS5T": {
+  "name": "Secure Communication and Cryptography",
+  "semester": 5,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALMD13ET5T": {
+  "name": "Mobile Computing",
+  "semester": 5,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALMD13IT5T": {
+  "name": "Cloud Security and Audit",
+  "semester": 5,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "MECH"
+  ]
+ },
+ "BTALMD23AD5T": {
+  "name": "Introduction to Artificial Intelligence",
+  "semester": 5,
+  "branches": [
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALMD23CE5T": {
+  "name": "Air & Noise Pollution Engineering",
+  "semester": 5,
+  "branches": [
+   "AIDS",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALMD23CS5T": {
+  "name": "Database Management System",
+  "semester": 5,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALMD23IT5T": {
+  "name": "Database management System",
+  "semester": 5,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "MECH"
+  ]
+ },
+ "BTALOE24CS5T": {
+  "name": "Fundamentals of Business Analytics",
+  "semester": 5,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE25CS5T": {
+  "name": "Fundamentals of Stock Market",
+  "semester": 5,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE26IT5T": {
+  "name": "Intellectual Property Rights",
+  "semester": 5,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE27IT5T": {
+  "name": "Product Design in startup & Innovation",
+  "semester": 5,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE28ET5T": {
+  "name": "Drone Regulation and Application",
+  "semester": 5,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE29ET5T": {
+  "name": "Customer Relationship Management",
+  "semester": 5,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE31CE5T": {
+  "name": "Environmental Policies & Governance",
+  "semester": 5,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE33ME5T": {
+  "name": "Total Quality Management",
+  "semester": 5,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTALOE36AD5T": {
+  "name": "Teamwork and Collaboration",
+  "semester": 5,
+  "branches": [
+   "AIDS",
+   "CIVIL",
+   "CSE",
+   "ENTC",
+   "IT",
+   "MECH"
+  ]
+ },
+ "BTCEPC14CE5T": {
+  "name": "Design of Concrete Structures",
+  "semester": 5,
+  "branches": [
+   "CIVIL"
+  ]
+ },
+ "BTCEPC16CE5T": {
+  "name": "Building Planning & CAD",
+  "semester": 5,
+  "branches": [
+   "CIVIL"
+  ]
+ },
+ "BTCEPC18CE5T": {
+  "name": "Fluid Mechanics",
+  "semester": 5,
+  "branches": [
+   "CIVIL"
+  ]
+ },
+ "BTCEPE03CE5T": {
+  "name": "Solid Waste Management",
+  "semester": 5,
+  "branches": [
+   "CIVIL"
+  ]
+ },
+ "BTCEPE04CE5T": {
+  "name": "Highway Construction & Management",
+  "semester": 5,
+  "branches": [
+   "CIVIL"
+  ]
+ },
+ "BTCSPC14CS5T": {
+  "name": "Theory of Computation",
+  "semester": 5,
+  "branches": [
+   "CSE"
+  ]
+ },
+ "BTCSPC15CS5T": {
+  "name": "Database Management System",
+  "semester": 5,
+  "branches": [
+   "CSE"
+  ]
+ },
+ "BTCSPC17CS5T": {
+  "name": "Computer Organization and Architecture",
+  "semester": 5,
+  "branches": [
+   "CSE"
+  ]
+ },
+ "BTCSPE01CS5T": {
+  "name": "Cryptography & Network Security",
+  "semester": 5,
+  "branches": [
+   "CSE"
+  ]
+ },
+ "BTCSPE03CS5T": {
+  "name": "Internet of Things",
+  "semester": 5,
+  "branches": [
+   "CSE"
+  ]
+ },
+ "BTCSPE05CS5T": {
+  "name": "Natural Language Processing",
+  "semester": 5,
+  "branches": [
+   "CSE"
+  ]
+ },
+ "BTETPC14ET5T": {
+  "name": "Microprocessor & Microcontrollers",
+  "semester": 5,
+  "branches": [
+   "ENTC"
+  ]
+ },
+ "BTETPC16ET5T": {
+  "name": "Digital Signal Processing",
+  "semester": 5,
+  "branches": [
+   "ENTC"
+  ]
+ },
+ "BTETPC18ET5T": {
+  "name": "Power Electronics",
+  "semester": 5,
+  "branches": [
+   "ENTC"
+  ]
+ },
+ "BTETPE01ET5T": {
+  "name": "Fiber Optic Communication",
+  "semester": 5,
+  "branches": [
+   "ENTC"
+  ]
+ },
+ "BTETPE03ET5T": {
+  "name": "AI With Python",
+  "semester": 5,
+  "branches": [
+   "ENTC"
+  ]
+ },
+ "BTITPC14IT5T": {
+  "name": "Compiler Design",
+  "semester": 5,
+  "branches": [
+   "IT"
+  ]
+ },
+ "BTITPC16IT5T": {
+  "name": "Cloud Computing",
+  "semester": 5,
+  "branches": [
+   "IT"
+  ]
+ },
+ "BTITPC18IT5T": {
+  "name": "Artificial Intelligence",
+  "semester": 5,
+  "branches": [
+   "IT"
+  ]
+ },
+ "BTITPE01IT5T": {
+  "name": "Data Science",
+  "semester": 5,
+  "branches": [
+   "IT"
+  ]
+ },
+ "BTITPE05IT5T": {
+  "name": "Advance Java Script Programming with Framework",
+  "semester": 5,
+  "branches": [
+   "IT"
+  ]
+ },
+ "BTMEPC14ME5T": {
+  "name": "Metrology & Quality Control",
+  "semester": 5,
+  "branches": [
+   "MECH"
+  ]
+ },
+ "BTMEPC16ME5T": {
+  "name": "Heat Transfer",
+  "semester": 5,
+  "branches": [
+   "MECH"
+  ]
+ },
+ "BTMEPC18ME5T": {
+  "name": "Fluid Mechanics & Hydraulic Machines",
+  "semester": 5,
+  "branches": [
+   "MECH"
+  ]
+ },
+ "BTMEPE01ME5T": {
+  "name": "Power Plant Engineering",
+  "semester": 5,
+  "branches": [
+   "MECH"
+  ]
+ },
+ "BTMEPE02ME5T": {
+  "name": "Advance Manufacturing Techniques",
+  "semester": 5,
+  "branches": [
+   "MECH"
+  ]
  }
 }

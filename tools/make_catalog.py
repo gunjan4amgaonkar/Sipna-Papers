@@ -34,8 +34,9 @@ DEPT_WORDS = [  # checked in this order against the heading line only
 ]
 ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8}
 DAY_DATE = re.compile(r"^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)\s+\d{1,2}-\d{1,2}-\d{4}\s*", re.I)
-NOISE = re.compile(r"^(open elective\s*-?\s*[ivx]*|multidisciplinary minor\s*-?\s*[ivx]*|"
-                   r"time:.*|saturday:.*|day\s+date.*|page \d+ of \d+|scoet/coe.*|date:.*|controller of examination.*)$", re.I)
+NOISE = re.compile(r"^(open elective\s*[-\u2013\u2014]?\s*[ivx]*|multidisciplinary minor\s*[-\u2013\u2014]?\s*[ivx]*|"
+                   r"pec\s*[-\u2013\u2014]?\s*\d*\s*:?|note\b.*|"
+                   r"time:.*|saturday:.*|day\s+date.*|page \d+ of \d+|scoet/coe.*|date:.*|controller\s*of examination.*)$", re.I)
 
 
 def page_department(text: str, semester=None):
@@ -59,7 +60,8 @@ def page_semester(text: str):
 
 
 def tidy_name(name: str) -> str:
-    name = re.sub(r"\s+", " ", name).strip(" -:")
+    name = re.sub(r"\s+", " ", name.replace("*", " ")).strip(" -:")
+    name = re.sub(r"^PEC\s*-?\s*\d*\s*:\s*", "", name, flags=re.I)         # "PEC-1: Data Science" -> "Data Science"
     name = re.sub(r"\s*\((?:[A-Z]{2,6})\)\s*$", "", name)      # "(MIS)" at the end
     name = re.sub(r"\s*-\s*(?=[IVX]+\b)", "-", name) if re.search(r"\s-\s[IVX]+$", name) else name
     return name

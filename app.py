@@ -258,6 +258,8 @@ def create_app(overrides: dict | None = None) -> Flask:
                 shown.append(s["semester"])
         if code == "MDM":
             subjects = store.with_listed_subjects(subjects, rules.MDM_SUBJECTS, "MDM")
+        else:
+            subjects = store.with_listed_subjects(subjects, catalog_module.load().listed_for(code), code)
         by_sem = [(sem, [s for s in subjects if s["semester"] == sem]) for sem in sorted(shown)]
         current = next((t for t in by_sem if t[0] == which), None)
         if which is not None and current is None:
@@ -508,7 +510,7 @@ def create_app(overrides: dict | None = None) -> Flask:
                 rows = c.run("SELECT subject_code, subject_name, exam_type, semester, branch FROM papers "
                              "WHERE branch = ? ORDER BY semester, subject_name LIMIT 300", (sec,))
             return {"section": sec, "papers": [dict(r) for r in rows]}
-        return {"ok": True, "version": "2026-12-02-small2", "moved_at_start": startup["moved"], "startup_error": startup["error"]}
+        return {"ok": True, "version": "2026-12-02-sem5", "moved_at_start": startup["moved"], "startup_error": startup["error"]}
 
     @app.get("/sw.js")
     def service_worker():

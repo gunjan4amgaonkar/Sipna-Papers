@@ -810,3 +810,44 @@ class OpeningAnimation(unittest.TestCase):
         self.assertIn("prefers-reduced-motion", js)
         base = open(os.path.join(os.path.dirname(__file__), "..", "templates", "base.html"), encoding="utf-8").read()
         self.assertIn("js/intro.js", base)
+
+
+class SemesterFiveSubjects(MisfiledPapers):
+    def test_every_department_lists_its_semester_5_subjects_with_codes(self):
+        it = self.c.get("/dept/IT/sem/5").get_data(as_text=True)
+        for name, code in [("Compiler Design", "BTITPC14IT5T"), ("Cloud Computing", "BTITPC16IT5T"),
+                           ("Artificial Intelligence", "BTITPC18IT5T"), ("Data Science", "BTITPE01IT5T"),
+                           ("Advance Java Script Programming with Framework", "BTITPE05IT5T")]:
+            self.assertIn(name, it)
+            self.assertIn(code, it)
+        self.assertNotIn("Theory of Computation", it)            # a CSE subject
+        self.assertIn("Theory of Computation", self.c.get("/dept/CSE/sem/5").get_data(as_text=True))
+        self.assertIn("Heat Transfer", self.c.get("/dept/MECH/sem/5").get_data(as_text=True))
+        self.assertIn("Techniques of Data Mining", self.c.get("/dept/AIDS/sem/5").get_data(as_text=True))
+
+    def test_open_electives_sit_under_the_department_that_offers_them(self):
+        et = self.c.get("/dept/OE-ENTC/sem/5").get_data(as_text=True)
+        self.assertIn("Drone Regulation and Application", et)
+        self.assertIn("Customer Relationship Management", et)
+        self.assertNotIn("Intellectual Property Rights", et)
+        self.assertIn("Intellectual Property Rights", self.c.get("/dept/OE-IT/sem/5").get_data(as_text=True))
+        self.assertIn("Teamwork and Collaboration", self.c.get("/dept/OE-AIDS/sem/5").get_data(as_text=True))
+        self.assertIn("Total Quality Management", self.c.get("/dept/OE-MECH/sem/5").get_data(as_text=True))
+        self.assertIn("Environmental Policies", self.c.get("/dept/OE-CIVIL/sem/5").get_data(as_text=True))
+        self.assertIn("Fundamentals of Stock Market", self.c.get("/dept/OE-CSE/sem/5").get_data(as_text=True))
+
+    def test_mdm_semester_5_has_exactly_the_time_table_subjects(self):
+        import rules
+        self.assertEqual(len(rules.MDM_SUBJECTS[5]), 7)
+        html = self.c.get("/dept/MDM/sem/5").get_data(as_text=True)
+        for name in rules.MDM_SUBJECTS[5]:
+            self.assertIn(name.replace("&", "&amp;"), html)
+        self.assertNotIn("Metrology", html)
+
+    def test_a_department_subject_with_an_mdm_name_stays_in_its_department(self):
+        import store
+        self.add("BTCSPC15CS5T", "Database Management System", "CSE", 5, exam="MSE1")
+        with self.app.extensions["db"].session() as c:
+            store.regroup_electives(c)
+        self.assertIn('<a class="slot slot-on', self.c.get("/dept/CSE/sem/5").get_data(as_text=True))
+        self.assertNotIn('<a class="slot slot-on', self.c.get("/dept/MDM/sem/5").get_data(as_text=True))

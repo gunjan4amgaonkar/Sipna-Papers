@@ -103,16 +103,23 @@ def _plain(name: str) -> str:
 
 
 def with_listed_subjects(subjects: list[dict], listed: dict, branch: str) -> list[dict]:
-    """Add the subjects of a fixed list ({semester: [names]}) that have no paper yet, as cards with every exam
-    still empty and no code. A listed name that matches an uploaded subject of that semester is not added twice."""
+    """Add the subjects of a fixed list ({semester: [name or (name, code)]}) that have no paper yet, as cards with
+    every exam still empty. A listed subject that matches an uploaded one of that semester (same code, or same
+    name) is not added twice. A listed code is shown on the card (`listed_code`) but the card only links to
+    the subject page once a paper exists."""
     out = list(subjects)
     for sem, names in listed.items():
-        have = [_plain(s["name"]) for s in subjects if s["semester"] == sem]
-        for name in names:
+        mine = [s for s in subjects if s["semester"] == sem]
+        have = [_plain(s["name"]) for s in mine]
+        have_codes = {s["code"] for s in mine if s.get("code")}
+        for item in names:
+            name, code = item if isinstance(item, tuple) else (item, None)
             want = _plain(name)
+            if code and code in have_codes:
+                continue
             if any(h == want or (min(len(h), len(want)) >= 8 and (h.startswith(want) or want.startswith(h))) for h in have):
                 continue
-            out.append({"code": None, "name": name, "semester": sem, "branch": branch,
+            out.append({"code": None, "listed_code": code, "name": name, "semester": sem, "branch": branch,
                         "exams": {"MSE1": [], "MSE2": [], "ESE": []}, "count": 0})
     return sorted(out, key=lambda s: (s["semester"], s["name"].lower(), s["code"] or ""))
 
@@ -228,15 +235,21 @@ def file_mdm_named(c) -> int:
     import rules
     moved = 0
     listed = {sem: [_plain(n) for n in names] for sem, names in rules.MDM_SUBJECTS.items()}
-    rows = c.run("SELECT id, subject_name, semester, branch FROM papers WHERE semester >= 3 "
+    import catalog as catalog_module
+    known = catalog_module.load()
+    rows = c.run("SELECT id, subject_name, subject_code, semester, branch FROM papers WHERE semester >= 3 "
                  "AND branch <> 'MDM' AND branch <> 'ASH' AND branch NOT LIKE 'OE-%'")
     for r in rows:
+        entry = known.find(r["subject_code"])
+        own = bool(entry and not rules.elective_kind(r["subject_code"]) and r["branch"] in entry.get("branches", []))
         name = r["subject_name"] or ""
         marked = rules.printed_elective(name) == "MDM"
         clean = rules.clean_mdm_name(name)
         p = _plain(clean)
         in_list = any(len(p) >= 8 and (p == w or p.startswith(w)) for w in listed.get(r["semester"], []))
-        if marked or in_list or rules.is_mdm_only(clean):
+        # a department's own subject (CSE Database Management System, code BTCSPC15CS5T) is never an MDM paper
+        # just because an MDM subject has the same name
+        if marked or ((in_list or rules.is_mdm_only(clean)) and not own):
             c.run("UPDATE papers SET branch = 'MDM', subject_name = ? WHERE id = ?", (clean, r["id"]))
             moved += 1
     return moved + one_code_per_mdm_subject(c)

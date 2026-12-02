@@ -51,6 +51,34 @@ class Catalog:
                 return e.get("same_as") or code
         return fallback
 
+    def listed_for(self, section: str) -> dict:
+        """{semester: [(name, code), ...]} of the subjects a page should show even before any paper exists:
+        a department page lists that department's own subjects (compulsory and professional electives),
+        an open-elective page (OE-IT) lists the electives that department offers (letters of the code).
+        One course that has several codes is listed once."""
+        import rules
+        kind = rules.elective_kind_of_section(section)
+        out: dict = {}
+        seen = set()
+        for code, e in self.entries.items():
+            sem = e.get("semester")
+            if not isinstance(sem, int) or sem < 3:
+                continue
+            if kind == "OE":
+                if rules.elective_kind(code) != "OE" or rules.elective_branch(code) != section:
+                    continue
+            elif kind:
+                continue            # MDM has its own fixed list in rules.MDM_SUBJECTS
+            else:
+                if rules.elective_kind(code) or section not in e.get("branches", []):
+                    continue
+            shared = e.get("same_as") or code
+            if (sem, shared) in seen:
+                continue
+            seen.add((sem, shared))
+            out.setdefault(sem, []).append((e["name"], shared))
+        return out
+
     def names(self):
         """Subject names for the suggestion list on the manual form."""
         return sorted({e["name"] for e in self.entries.values() if e.get("name")})
