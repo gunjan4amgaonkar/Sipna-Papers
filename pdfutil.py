@@ -60,6 +60,17 @@ def is_meta(name: str) -> bool:
     return name.lower().endswith(".sp.meta")
 
 
+def is_marker(name: str) -> bool:
+    """Starts a new upload inside one request (each PDF is its own upload); its content is the label to show."""
+    return name.lower().endswith(".sp.grp")
+
+
+def counts_as_file(name: str) -> bool:
+    """False for the helper parts of a browser-built page; those pages are limited by MAX_PAGES instead."""
+    n = name.lower()
+    return not (is_ai_copy(n) or is_meta(n) or is_marker(n) or _G4_NAME.match(n))
+
+
 def _g4_tiff(data: bytes, w: int, h: int) -> bytes:
     """Wrap a raw G4 stream in a tiny TIFF so Pillow (libtiff) can decode it to prove it is a real page."""
     entries = [(256, 4, w), (257, 4, h), (258, 3, 1), (259, 3, 4), (262, 3, 0), (273, 4, 8 + 2 + 9 * 12 + 4),
@@ -286,10 +297,10 @@ def build_pdf(pages: list[tuple]) -> bytes:
 
 def normalize_files(files: list[tuple[str, bytes]]) -> Normalized:
     """files = [(filename, bytes), ...] in the order the student chose them."""
-    files = [(n, b) for n, b in files if b and not is_meta(n)]
+    files = [(n, b) for n, b in files if b and not is_meta(n) and not is_marker(n)]
     if not files:
         raise UploadError("Please choose a file to upload.")
-    if len([1 for n, _ in files if not is_ai_copy(n)]) > MAX_FILES:
+    if len([1 for n, _ in files if counts_as_file(n)]) > MAX_FILES:
         raise UploadError(f"Please upload at most {MAX_FILES} files at once.")
     pages, ai_pages = [], []    # each page is shrunk right away and the big image is dropped
     i = 0

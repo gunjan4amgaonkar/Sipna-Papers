@@ -188,16 +188,33 @@ def process_many(db, cfg, files, ip_hash: str, **kw) -> Outcome:
     together are the pages of one upload, in the order chosen. One group behaves exactly like process_upload.
     With more groups, one line per paper is shown and one problem never stops the others."""
     files = [(n, b) for n, b in files if b]
-    groups = [[f] for f in files if _is_pdf(f[1])]
-    photos = [f for f in files if not _is_pdf(f[1])]
-    if photos:
-        groups.append(photos)
-    if len(groups) <= 1 or len([1 for n, _ in files if not pdfutil.is_ai_copy(n) and not pdfutil.is_meta(n)]) > pdfutil.MAX_FILES:
+    labels = None
+    if any(pdfutil.is_marker(n) for n, _ in files):         # pages built in the browser: a marker starts each upload
+        groups, labels, cur = [], [], None
+        for n, b in files:
+            if pdfutil.is_marker(n):
+                cur = []
+                groups.append(cur)
+                label = b.decode("utf-8", "ignore").strip()[:80]
+                labels.append(label if label != "-" else "")
+            elif cur is not None:
+                cur.append((n, b))
+        keep = [i for i, g in enumerate(groups) if g]
+        groups, labels = [groups[i] for i in keep], [labels[i] for i in keep]
+    else:
+        groups = [[f] for f in files if _is_pdf(f[1])]
+        photos = [f for f in files if not _is_pdf(f[1])]
+        if photos:
+            groups.append(photos)
+    if len(groups) <= 1 or len([1 for n, _ in files if pdfutil.counts_as_file(n)]) > pdfutil.MAX_FILES:
         return process_upload(db, cfg, files, ip_hash, **kw)
 
     items = []
-    for group in groups:
-        name = group[0][0] or "file" if len(group) == 1 else f"{len(group)} photos"
+    for gi, group in enumerate(groups):
+        if labels is not None:
+            name = labels[gi] or f"{sum(1 for n, _ in group if pdfutil._G4_NAME.match(n.lower()))} photos"
+        else:
+            name = group[0][0] or "file" if len(group) == 1 else f"{len(group)} photos"
         try:
             out = process_upload(db, cfg, group, ip_hash, **kw)
         except Exception:   # one file must never stop the rest
@@ -238,6 +255,8 @@ def quick_add(db, cfg, files, ip_hash: str, form, catalog=None, ai_extract=None)
         need = tuple(k for k in need if k != "branch")      # OE and MDM are one list per semester: no department
     if not all((form.get(k) or "").strip() for k in need):
         return None
+    if any(pdfutil.is_marker(n) for n, _ in files):
+        return None                                         # several uploads in one request: the normal path splits them
     files = [(n, b) for n, b in files if b]
     if not files or (len(files) > 1 and any(_is_pdf(b) for _, b in files)):
         return None

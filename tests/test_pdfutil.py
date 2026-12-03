@@ -215,3 +215,11 @@ def test_an_ai_tag_in_the_original_is_still_seen_when_the_browser_builds_the_pag
     parts = [("pg-1200x1700.sp.g4", g4), ("pg.sp.ai", ai), ("pg.sp.meta", head[:262144])]
     assert aicheck.hard_evidence(parts)
     assert pdfutil.normalize_files(parts).pages == 1      # the extra part never becomes a page
+
+
+def test_a_pdf_built_in_the_browser_can_have_more_pages_than_the_file_limit():
+    g4, ai = _browser_page()
+    parts = [("grp.sp.grp", b"paper.pdf")]
+    for _ in range(pdfutil.MAX_FILES + 5):
+        parts += [("pg-1200x1700.sp.g4", g4), ("pg.sp.ai", ai)]
+    assert pdfutil.normalize_files(parts).pages == pdfutil.MAX_FILES + 5

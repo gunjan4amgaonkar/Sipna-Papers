@@ -440,7 +440,7 @@
     if (k === 1) return src;
     var c = document.createElement("canvas");
     c.width = Math.max(1, Math.round(src.width * k)); c.height = Math.max(1, Math.round(src.height * k));
-    var x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(src, 0, 0, c.width, c.height);
+    var x = c.getContext("2d", { willReadFrequently: true }); x.imageSmoothingQuality = "high"; x.drawImage(src, 0, 0, c.width, c.height);
     return c;
   }
   function buildPage(g4, src) {
@@ -456,7 +456,60 @@
     return null;                                              // not plain text (a photo or diagram): the server handles it
   }
 
+  // A PDF is read here too (Mozilla's PDF.js, loaded only when a PDF is picked): each page is drawn, cleaned and built
+  // into the same finished page, so the server never has to draw PDF pages on its slow free CPU.
+  var pdfPromise = null;
+  function pdfLib() {
+    if (!pdfPromise) pdfPromise = import("/static/js/vendor/pdf.min.js?v=1").then(function (m) {
+      m.GlobalWorkerOptions.workerSrc = "/static/js/vendor/pdf.worker.min.js?v=1"; return m;
+    }).catch(function () { return null; });
+    return pdfPromise;
+  }
+  function preparePdf(file) {
+    return new Promise(function (resolve) {
+      if (!file || file.type !== "application/pdf" || !window.HTMLCanvasElement || file.size > 40 * 1024 * 1024) return resolve(file);
+      var done = false, timer = window.setTimeout(function () { give(file); }, 90000);
+      function give(f) { if (done) return; done = true; window.clearTimeout(timer); resolve(f); }
+      Promise.all([pdfLib(), g4lib()]).then(function (libs) {
+        var pdfjs = libs[0], g4 = libs[1];
+        if (!pdfjs || !g4) return give(file);
+        var task = null;
+        return file.arrayBuffer().then(function (buf) { task = pdfjs.getDocument({ data: new Uint8Array(buf) }); return task.promise; }).then(function (doc) {
+          if (doc.numPages > 15) { task.destroy(); return give(file); }
+          var out = [];
+          function next(i) {
+            if (i > doc.numPages) return Promise.resolve(out);
+            return doc.getPage(i).then(function (pg) {
+              var v0 = pg.getViewport({ scale: 1 }), k = WORK_EDGE / Math.max(v0.width, v0.height), vp = pg.getViewport({ scale: k });
+              var c = document.createElement("canvas"); c.width = Math.max(1, Math.round(vp.width)); c.height = Math.max(1, Math.round(vp.height));
+              var x = c.getContext("2d", { willReadFrequently: true }); x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height);
+              return pg.render({ canvasContext: x, viewport: vp }).promise.then(function () {
+                pg.cleanup();
+                cleanGray(x, c.width, c.height);
+                var page = buildPage(g4, c);
+                if (!page) { if (window.console) console.info("PDF page " + i + " is not plain text"); return null; }   // a picture page: the server handles this PDF
+                return toBlob(scaled(c, AI_EDGE), 0.55).then(function (ai) {
+                  if (!ai) return null;
+                  out.push({ g4: page, ai: ai });
+                  return next(i + 1);
+                });
+              });
+            });
+          }
+          return next(1).then(function (r) {
+            task.destroy();
+            if (!r || !r.length) return give(file);
+            file.spPages = r;
+            file.spSaved = { from: file.size, to: r.reduce(function (n, p) { return n + p.g4.data.length + p.ai.size; }, 0) };
+            give(file);
+          });
+        });
+      }).catch(function (e) { if (window.console) console.info("PDF not prepared here", e); give(file); });
+    });
+  }
+
   function prepare(file) {
+    if (file && file.type === "application/pdf") return preparePdf(file);
     return new Promise(function (resolve) {
       if (!file || !IMG_TYPE.test(file.type) || !window.HTMLCanvasElement) return resolve(file);
       var url = URL.createObjectURL(file), im = new Image(), done = false;
@@ -469,7 +522,7 @@
           var k = Math.min(1, WORK_EDGE / Math.max(im.naturalWidth, im.naturalHeight));
           var src = document.createElement("canvas");
           src.width = Math.max(1, Math.round(im.naturalWidth * k)); src.height = Math.max(1, Math.round(im.naturalHeight * k));
-          var ctx = src.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, src.width, src.height);
+          var ctx = src.getContext("2d", { willReadFrequently: true }); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, src.width, src.height);
           ctx.drawImage(im, 0, 0, src.width, src.height);
           cleanGray(ctx, src.width, src.height);
           // 2. the finished page, built here
@@ -510,6 +563,13 @@
   // fills in the form. Failures are ignored: the normal upload still works.
   function readAhead(f) {
     try {
+      if (f && f.spPages && window.fetch && window.FormData) {              // a PDF: the first pages are what the reader looks at
+        f.spPages.slice(0, 3).forEach(function (p) {
+          var one = new FormData(); one.append("file", p.ai, "pg.sp.ai");
+          window.fetch("/upload/precheck", { method: "POST", body: one, credentials: "same-origin" }).catch(function () {});
+        });
+        return;
+      }
       if (!f || !IMG_TYPE.test(f.type) || !window.fetch || !window.FormData) return;
       var fd = new FormData();
       if (f.spAI) fd.append("file", f.spAI, "pg.sp.ai"); else fd.append("file", f, f.name);
@@ -559,13 +619,23 @@
   // Photos built in this browser are sent as the finished page plus the AI copy; anything else goes as the original file.
   function buildForm() {
     var fd = new FormData(form);
-    if (held.length && held.every(function (f) { return f.spG4 && f.spAI; })) {
+    var ready = function (f) { return f.spPages || (f.spG4 && f.spAI); };
+    if (held.length && held.every(ready)) {
       fd.delete("files");
-      held.forEach(function (f) {
-        fd.append("files", new Blob([f.spG4.data], { type: "application/octet-stream" }), "pg-" + f.spG4.w + "x" + f.spG4.h + ".sp.g4");
-        fd.append("files", f.spAI, "pg.sp.ai");
-        fd.append("files", f.slice(0, 262144), "pg.sp.meta");      // the original's tags, so AI-made pictures are still caught
-      });
+      var pdfs = held.filter(function (f) { return f.spPages; }), photos = held.filter(function (f) { return !f.spPages; });
+      var multi = pdfs.length + (photos.length ? 1 : 0) > 1;
+      var add = function (list, label) {
+        if (multi) fd.append("files", new Blob([label]), "grp.sp.grp");           // each PDF is its own upload
+        list.forEach(function (f) {
+          (f.spPages || [{ g4: f.spG4, ai: f.spAI, meta: f }]).forEach(function (p) {
+            fd.append("files", new Blob([p.g4.data], { type: "application/octet-stream" }), "pg-" + p.g4.w + "x" + p.g4.h + ".sp.g4");
+            fd.append("files", p.ai, "pg.sp.ai");
+            if (p.meta) fd.append("files", p.meta.slice(0, 262144), "pg.sp.meta");   // the original's tags, so AI-made pictures are still caught
+          });
+        });
+      };
+      pdfs.forEach(function (f) { add([f], f.name || "PDF"); });
+      if (photos.length) add(photos, "-");
     }
     return fd;
   }
