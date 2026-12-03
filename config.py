@@ -27,6 +27,11 @@ class Config:
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
     GEMINI_MODELS = [m.strip() for m in os.environ.get("GEMINI_MODELS", "").split(",") if m.strip()]
 
+    # Optional: address of your own ai-image-detector server (`aidetect api`), e.g. https://my-detector.hf.space
+    # Empty = not used. It can only reject together with the Gemini reader's own "looks generated" (see aicheck.py).
+    AI_DETECTOR_URL = os.environ.get("AI_DETECTOR_URL", "").strip()
+    AI_DETECTOR_MIN = float(os.environ.get("AI_DETECTOR_MIN", "0.9") or 0.9)
+
     MAX_UPLOAD_MB = _int("MAX_UPLOAD_MB", 40)
     UPLOADS_PER_HOUR_PER_IP = _int("UPLOADS_PER_HOUR_PER_IP", 40)
     UPLOADS_PER_HOUR_TOTAL = _int("UPLOADS_PER_HOUR_TOTAL", 300)
