@@ -2,7 +2,7 @@
 // The saucer arrives above the picked files, lights them with a beam and takes them in; when the paper is filed
 // it flies off and a tick stays. The canvas has no background of its own, so it sits on the card.
 (function () {
-  var HOLD = 2300, SPEED = 1.8;                  // the whole story runs 1.8x faster; faster still once the paper is filed
+  var HOLD = 2300, SPEED = 2.1;                  // the whole story runs 2.1x faster (the grab is over in about a second); faster still once the paper is filed
   var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var cols = ["#7F77DD", "#1D9E75", "#D85A30", "#D4537E", "#378ADD", "#EF9F27", "#97C459", "#F5C4B3"];
   function cl(v) { return Math.max(0, Math.min(1, v)); }
@@ -80,14 +80,29 @@
       var n = items.length, gap = 74, x0 = cx - (n - 1) * gap / 2, chips = [];
       for (var k = 0; k < n; k++) chips.push({ x: x0 + k * gap, y: chipY });
 
-      // the light
-      var beam = t > 800 && t < 2650 ? eo((t - 800) / 350) * (t > 2300 ? 1 - cl((t - 2300) / 350) : 1) : 0;
+      // the light: a wide, bright beam with a hot white core, a pool of light under the files and rising sparks
+      var beam = t > 800 && t < 2650 ? eo((t - 800) / 250) * (t > 2300 ? 1 - cl((t - 2300) / 350) : 1) : 0;
       if (beam) {
-        var spread = Math.max(52, (n - 1) * gap / 2 + 44) * beam;
-        var bg2 = x.createLinearGradient(0, uy + 20, 0, chipY + 40); bg2.addColorStop(0, "rgba(200,170,255," + (.5 + .08 * Math.sin(rt / 80)) + ")"); bg2.addColorStop(1, "rgba(255,120,200,.10)");
-        x.fillStyle = bg2; x.beginPath(); x.moveTo(ux - 22, uy + 20); x.lineTo(ux + 22, uy + 20); x.lineTo(cx + spread, chipY + 40); x.lineTo(cx - spread, chipY + 40); x.fill();
-        for (var i = 0; i < 12; i++) { var sy = chipY + 40 - ((rt / 5 + i * 37) % (chipY + 40 - uy - 20)); var fr = (sy - uy) / (chipY + 40 - uy);
-          x.fillStyle = "rgba(255,255,255,.7)"; x.fillRect(cx + Math.sin(i * 5) * spread * fr * .9, sy, 2, 2); }
+        var spread = Math.max(Math.min(W * .46, 170), (n - 1) * gap / 2 + 78) * beam, fl = .9 + .1 * Math.sin(rt / 60);
+        var floorY = chipY + 44;
+        // pool of light where the files sit
+        var pool = x.createRadialGradient(cx, floorY, 4, cx, floorY, spread * 1.25);
+        pool.addColorStop(0, "rgba(255,255,255," + (.85 * fl * beam) + ")"); pool.addColorStop(.35, "rgba(190,150,255," + (.6 * beam) + ")"); pool.addColorStop(1, "rgba(255,110,190,0)");
+        x.save(); x.translate(cx, floorY); x.scale(1, .28); x.translate(-cx, -floorY); x.fillStyle = pool; x.beginPath(); x.arc(cx, floorY, spread * 1.25, 0, 6.28); x.fill(); x.restore();
+        // the wide cone
+        var bg2 = x.createLinearGradient(0, uy + 16, 0, floorY);
+        bg2.addColorStop(0, "rgba(255,255,255," + (.97 * fl) + ")"); bg2.addColorStop(.35, "rgba(205,175,255," + (.75 * fl) + ")"); bg2.addColorStop(1, "rgba(255,115,195,.42)");
+        x.fillStyle = bg2; x.beginPath(); x.moveTo(ux - 30, uy + 16); x.lineTo(ux + 30, uy + 16); x.lineTo(cx + spread, floorY); x.lineTo(cx - spread, floorY); x.closePath(); x.fill();
+        // the hot core
+        var core = x.createLinearGradient(0, uy + 16, 0, floorY);
+        core.addColorStop(0, "rgba(255,255,255,.95)"); core.addColorStop(1, "rgba(255,255,255,.35)");
+        x.fillStyle = core; x.beginPath(); x.moveTo(ux - 14, uy + 16); x.lineTo(ux + 14, uy + 16); x.lineTo(cx + spread * .45, floorY); x.lineTo(cx - spread * .45, floorY); x.closePath(); x.fill();
+        // bright edges
+        x.strokeStyle = "rgba(255,255,255," + (.8 * fl) + ")"; x.lineWidth = 2; x.beginPath();
+        x.moveTo(ux - 30, uy + 16); x.lineTo(cx - spread, floorY); x.moveTo(ux + 30, uy + 16); x.lineTo(cx + spread, floorY); x.stroke();
+        for (var i = 0; i < 26; i++) { var sy = floorY - ((rt / 3 + i * 29) % (floorY - uy - 16)); var fr = (sy - uy) / (floorY - uy);
+          x.fillStyle = "rgba(255,255,255,.95)"; var sz = 2 + (i % 3); x.fillRect(cx + Math.sin(i * 5) * spread * fr * .92, sy, sz, sz); }
+        if (t < 1100) { x.fillStyle = "rgba(235,220,255," + (.5 * (1 - (t - 800) / 300) * beam) + ")"; x.fillRect(0, 0, W, H); }   // the flash as the light switches on
       }
 
       // the files: icon tile + size, lifted one after another into the saucer
@@ -106,7 +121,7 @@
       // gulp: a soft ring each time a file goes in
       for (var q = 0; q < n; q++) { var gt = (t - (1050 + q * 220 + 1000)) / 450; if (gt > 0 && gt < 1) { x.strokeStyle = "rgba(200,170,255," + (1 - gt) * .8 + ")"; x.lineWidth = 2; x.beginPath(); x.ellipse(ux, uy + 4 + wob, 30 + gt * 34, 9 + gt * 9, 0, 0, 6.28); x.stroke(); } }
 
-      var glow = t > 2250 && t < 2700 ? .35 + .15 * Math.sin(rt / 130) : 0;
+      var glow = beam ? .55 + .2 * Math.sin(rt / 70) : (t > 2250 && t < 2700 ? .35 + .15 * Math.sin(rt / 130) : 0);
       if (t < 3500) saucer(ux, uy + wob, 1.12, rt, glow);
 
       // progress while the paper is read
