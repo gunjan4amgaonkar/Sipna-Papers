@@ -18,7 +18,7 @@
   // browser's own install box when it is ready; otherwise a short sheet shows the two taps this phone or browser needs.
   var installBtn = $("#install-btn"), helpSheet = $("#install-help");
   var asApp = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
-  if (installBtn && asApp) installBtn.hidden = true;
+  if (installBtn) installBtn.hidden = false;                 // always visible, also inside the installed app
   function installHelp() {
     var ua = navigator.userAgent || "", text;
     if (/FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/i.test(ua)) text = "This page is open inside another app. Open it in Chrome (or Safari on iPhone) first, then tap this button again.";
@@ -32,6 +32,7 @@
   if (installBtn) {
     installBtn.addEventListener("click", function () {
       var ev = window.spInstallEvent;
+      if (asApp) return tipUnder("You are using the app already \u2713", 2000);
       if (!ev) return installHelp();
       ev.prompt();
       ev.userChoice.then(function () {}, function () {}).then(function () { window.spInstallEvent = null; });
@@ -41,7 +42,7 @@
     helpSheet.addEventListener("click", function (e) { if (e.target === helpSheet || (e.target.id === "ih-close")) closeHelp(); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeHelp(); });
   }
-  window.addEventListener("appinstalled", function () { if (installBtn) installBtn.hidden = true; closeHelp(); });
+  window.addEventListener("appinstalled", function () { closeHelp(); });
 
   // A short nudge, once per visit: "install the app". It waits until the opening animations are finished.
   function overlayRunning() {
@@ -49,12 +50,28 @@
     for (i = 0; i < cs.length; i++) if (cs[i].style.zIndex === "2147483647") return true;
     return false;
   }
-  function installNudge() {
-    if (!installBtn || installBtn.hidden) return;
-    try { if (sessionStorage.getItem("sp_nudge")) return; sessionStorage.setItem("sp_nudge", "1"); } catch (e) {}
-    toast("Install the app for faster, smoother use", 2000);
+  // A small bubble that sits right under the install icon, with an arrow pointing at it.
+  var tipEl = null, tipTimer = null;
+  function tipUnder(msg, ms) {
+    if (!installBtn) return;
+    if (!tipEl) {
+      tipEl = document.createElement("div"); tipEl.className = "install-tip"; tipEl.setAttribute("role", "status");
+      document.body.appendChild(tipEl);
+    }
+    tipEl.textContent = msg; tipEl.hidden = false;
+    var r = installBtn.getBoundingClientRect(), vw = document.documentElement.clientWidth, w = tipEl.offsetWidth;
+    var center = r.left + r.width / 2, left = Math.max(8, Math.min(vw - w - 8, center - w / 2));
+    tipEl.style.top = Math.round(r.bottom + 12) + "px";
+    tipEl.style.left = Math.round(left) + "px";
+    tipEl.style.setProperty("--arrow", Math.round(center - left) + "px");
     installBtn.classList.add("nudge");
-    window.setTimeout(function () { installBtn.classList.remove("nudge"); }, 2000);
+    window.clearTimeout(tipTimer);
+    tipTimer = window.setTimeout(function () { tipEl.hidden = true; installBtn.classList.remove("nudge"); }, ms || 2000);
+  }
+  function installNudge() {
+    if (!installBtn || asApp) return;
+    try { if (sessionStorage.getItem("sp_nudge")) return; sessionStorage.setItem("sp_nudge", "1"); } catch (e) {}
+    tipUnder("Install the app for faster, smoother use", 2000);
   }
   (function waitQuiet() {
     var quiet = 0, ticks = 0;

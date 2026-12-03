@@ -115,6 +115,15 @@ button { font-family: inherit; }
 }
 .install { color: var(--lime); }
 :root[data-theme="light"] .install { color: var(--green); }
+.install-tip {
+  position: fixed; z-index: 99; max-width: min(260px, calc(100vw - 16px)); padding: 10px 14px; border-radius: 14px;
+  background: var(--ink); color: var(--bg); font-weight: 800; font-size: 0.86rem; line-height: 1.3; text-align: center;
+  box-shadow: var(--shadow); animation: pop 0.25s both;
+}
+.install-tip::before {
+  content: ""; position: absolute; top: -6px; left: var(--arrow, 50%); width: 12px; height: 12px; margin-left: -6px;
+  background: var(--ink); transform: rotate(45deg); border-radius: 3px;
+}
 .install.nudge { animation: nudge-ring 1s ease-out 2; }
 @keyframes nudge-ring { 0% { box-shadow: 0 0 0 0 rgba(150, 120, 255, 0.7); } 100% { box-shadow: 0 0 0 14px rgba(150, 120, 255, 0); } }
 @media (prefers-reduced-motion: reduce) { .install.nudge { animation: none; } }
