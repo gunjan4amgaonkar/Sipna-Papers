@@ -451,7 +451,7 @@
             return toBlob(tmp, q);
           }
           return m.searchTarget(encode, src.width, src.height, {
-            maxBytes: MAX_BYTES, minBytes: MIN_BYTES, minSide: 700, maxUpscale: 1, minQuality: 0.3, maxQuality: 0.9, qualitySteps: 5, maxScaleRounds: 4
+            maxBytes: MAX_BYTES, minBytes: MIN_BYTES, minSide: 700, maxUpscale: 1, minQuality: 0.3, maxQuality: 0.9, qualitySteps: 4, maxScaleRounds: 3
           }).then(function (r) {
             if (!r || !r.blob || r.blob.size >= file.size) return give(file);
             var f = new File([r.blob], file.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg", lastModified: file.lastModified });
@@ -512,6 +512,8 @@
 
   // The paper is sent without leaving the page: the reading scene plays inside the same box the paper was added in,
   // and the result opens when it is filed.
+  // Wake the database while the person is still choosing the details, so the upload itself does not wait for it.
+  try { if (window.fetch) window.fetch("/healthz?db=1", { cache: "no-store", credentials: "same-origin" }).catch(function () {}); } catch (e) {}
   var stage = document.getElementById("dz-stage");
   var JOB_PATH = /^\/upload\/job\/[A-Za-z0-9_-]+$/;
   function inPlaceUpload() {
@@ -544,7 +546,7 @@
     function finish() { finished = true; if (tick) window.clearInterval(tick); percent(); if (!fancy || document.hidden) go(); }
     function poll(url) {
       window.fetch(url + "/status", { cache: "no-store", credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (j) {
-        if (j.state === "working") { window.setTimeout(function () { poll(url); }, 1000); return; }
+        if (j.state === "working") { window.setTimeout(function () { poll(url); }, 300); return; }
         target = url; finish();
       }).catch(function () { window.setTimeout(function () { poll(url); }, 2000); });
     }

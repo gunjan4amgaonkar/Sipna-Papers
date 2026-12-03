@@ -66,7 +66,7 @@
     function frame(now) {
       if (opts.cancel && opts.cancel()) return;
       var dt = Math.min(80, now - last); last = now;
-      var done = opts.isDone(); if (!done && clock >= HOLD) clock = HOLD; else clock += dt * SPEED * (done && clock < 2700 ? 2.2 : 1);
+      var done = opts.isDone(); if (!done && clock >= HOLD) clock = HOLD; else clock += dt * SPEED * (done && clock < 2700 ? 3.2 : 1);
       var t = clock, rt = now, cx = W / 2, uyRest = Math.min(64, H * .24), chipY = H * .66;
       if (opts.onFrame) opts.onFrame();
       x.clearRect(0, 0, W, H);
@@ -132,7 +132,7 @@
         x.fillStyle = pg; rr(bx, by, Math.max(5, bw * Math.min(1, p)), 5, 3); x.fill(); x.globalAlpha = 1;
       }
       check(cx, H * .45, (t - 3250) / 350, 30);
-      if (t > 4300) { if (opts.onEnd) opts.onEnd(); return; }
+      if (t > 3900) { if (opts.onEnd) opts.onEnd(); return; }
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
