@@ -29,13 +29,24 @@
     if (helpSheet) { helpSheet.hidden = false; var c = $("#ih-close"); if (c) c.focus(); }
   }
   function closeHelp() { if (helpSheet) helpSheet.hidden = true; }
+  function startInstall(ev) {
+    try {
+      ev.prompt();                                           // the browser's own one-tap confirm; no page can skip it
+      ev.userChoice.then(function () {}, function () {}).then(function () { window.spInstallEvent = null; });
+    } catch (e) { window.spInstallEvent = null; installHelp(); }
+  }
   if (installBtn) {
     installBtn.addEventListener("click", function () {
-      var ev = window.spInstallEvent;
       if (asApp) return tipUnder("You are using the app already \u2713", 3000);
-      if (!ev) return installHelp();
-      ev.prompt();
-      ev.userChoice.then(function () {}, function () {}).then(function () { window.spInstallEvent = null; });
+      if (window.spInstallEvent) return startInstall(window.spInstallEvent);
+      // the browser has not said "ready" yet: give it a moment before showing the manual steps
+      tipUnder("Getting the app ready\u2026", 1800);
+      var tries = 0;
+      (function wait() {
+        if (window.spInstallEvent) { hideTip(); return startInstall(window.spInstallEvent); }
+        if (++tries >= 9) { hideTip(); return installHelp(); }
+        window.setTimeout(wait, 200);
+      })();
     });
   }
   if (helpSheet) {
@@ -70,6 +81,7 @@
   }
   // Shown every time the site is opened (not again for each page you open inside it). Inside the installed app it
   // says thanks instead, so it is always there to see.
+  function hideTip() { window.clearTimeout(tipTimer); if (tipEl) tipEl.hidden = true; if (installBtn) installBtn.classList.remove("nudge"); }
   function installNudge() {
     if (!installBtn) return;
     try { if (document.referrer && new URL(document.referrer).host === location.host) return; } catch (e) {}
