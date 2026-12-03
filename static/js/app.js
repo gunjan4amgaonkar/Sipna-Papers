@@ -19,14 +19,13 @@
   var installBtn = $("#install-btn"), helpSheet = $("#install-help");
   var asApp = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
   if (installBtn) installBtn.hidden = false;                 // always visible, also inside the installed app
+  // No instruction sheet: when the browser is not ready to install, a short bubble under the icon says so.
   function installHelp() {
     var ua = navigator.userAgent || "", text;
-    if (/FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/i.test(ua)) text = "This page is open inside another app. Open it in Chrome (or Safari on iPhone) first, then tap this button again.";
-    else if (/iPhone|iPad|iPod/i.test(ua)) text = "In Safari, tap the Share button, then choose \u201cAdd to Home Screen\u201d.";
-    else if (/Android/i.test(ua)) text = "Tap the browser menu (the three dots), then choose \u201cInstall app\u201d or \u201cAdd to Home screen\u201d.";
-    else text = "Click the install icon at the right end of the address bar, or open the browser menu and choose \u201cInstall Sipna Papers\u201d.";
-    var t = $("#ih-text"); if (t) t.textContent = text;
-    if (helpSheet) { helpSheet.hidden = false; var c = $("#ih-close"); if (c) c.focus(); }
+    if (/FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/i.test(ua)) text = "Open this page in Chrome to install";
+    else if (/iPhone|iPad|iPod/i.test(ua)) text = "Share \u25B8 Add to Home Screen";
+    else text = "Almost ready \u2014 tap again in a moment";
+    tipUnder(text, 3000);
   }
   function closeHelp() { if (helpSheet) helpSheet.hidden = true; }
   function startInstall(ev) {
@@ -40,11 +39,16 @@
       if (asApp) return tipUnder("You are using the app already \u2713", 3000);
       if (window.spInstallEvent) return startInstall(window.spInstallEvent);
       // the browser has not said "ready" yet: give it a moment before showing the manual steps
-      tipUnder("Getting the app ready\u2026", 1800);
+      tipUnder("Getting the app ready\u2026", 3200);
       var tries = 0;
       (function wait() {
         if (window.spInstallEvent) { hideTip(); return startInstall(window.spInstallEvent); }
-        if (++tries >= 9) { hideTip(); return installHelp(); }
+        if (++tries >= 15) {
+          hideTip();
+          var ua = navigator.userAgent || "";
+          if (/iPhone|iPad|iPod|FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/i.test(ua)) return installHelp();   // no install box exists there
+          return tipUnder("Install box not ready yet. Reload the page and tap again. Already installed? Open Papers from your home screen.", 5000);
+        }
         window.setTimeout(wait, 200);
       })();
     });
