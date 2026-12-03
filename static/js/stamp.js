@@ -1,106 +1,185 @@
-/* "FREE" stamp: plays once, right after the opening animation, first visit only. About 2.6 seconds.
-   A rubber stamp thumps FREE / NO LOGIN onto the screen, papers jump up, the Upload button pulses.
-   It never blocks taps (pointer-events: none) and is skipped when the person asked for reduced motion. */
+/* Paper stamp opening: plays right after the SP intro, before the home page.
+   Three papers (MSE 1, MSE 2, ESE) land one on top of the other, a rubber stamp slams onto the corner,
+   the hit shakes the screen and the whole stack shatters into tiny pieces that fall away to show the home page.
+   No words on the stamp. It never blocks taps (pointer-events: none) and is skipped for reduced motion. */
 (function () {
   "use strict";
-  var KEY = "sp_stamp_seen", DUR = 2600;
+  var KEY = "sp_papers_seen", started = false;
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
   function start() {
-    try { if (localStorage.getItem(KEY)) return; localStorage.setItem(KEY, "1"); } catch (e) { return; }
+    if (started) return; started = true;
+    try { localStorage.setItem(KEY, "1"); } catch (e) {}
     var cv = document.createElement("canvas");
     cv.setAttribute("aria-hidden", "true");
-    var s = cv.style;
-    s.position = "fixed"; s.left = "0"; s.top = "0"; s.width = "100%"; s.height = "100%";
-    s.pointerEvents = "none"; s.zIndex = "2147483646";
+    var st = cv.style;
+    st.position = "fixed"; st.left = "0"; st.top = "0"; st.width = "100%"; st.height = "100%";
+    st.pointerEvents = "none"; st.zIndex = "2147483646";
     document.body.appendChild(cv);
-    var c = cv.getContext("2d"), W = window.innerWidth, H = window.innerHeight, d = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.round(W * d); cv.height = Math.round(H * d);
-    var K = Math.max(1, Math.min(Math.min(W, 520) / 230 * 0.85, 2));
-    var w = W / K, h = H / K, cx = w / 2, iy = Math.max(150, h * 0.42);
-    var COL = ["#7c5cff", "#ff4fa3", "#19d3ff", "#ffc24d", "#b8ff5c", "#ffffff"];
-    var seed = 5;
-    function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
-    var S = [], i;
-    for (i = 0; i < 9; i++) S.push({ a: rnd(), f: rnd(), col: COL[i % 6] });
-    function cl(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
-    function eo(x) { return 1 - Math.pow(1 - x, 3); }
-    function ei(x) { return x * x * x; }
-    function lerp(a, b, k) { return a + (b - a) * k; }
-    function rr(x, y, ww, hh, r) {
-      r = Math.min(r, ww / 2, hh / 2);
-      c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + ww, y, x + ww, y + hh, r); c.arcTo(x + ww, y + hh, x, y + hh, r);
-      c.arcTo(x, y + hh, x, y, r); c.arcTo(x, y, x + ww, y, r); c.closePath();
+    var ctx = cv.getContext("2d"), W = window.innerWidth, H = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+
+    var K = Math.max(0.8, Math.min(Math.min(W, 520) / 380, 1.5));          // scale of the paper scene
+    var PW = 150, PH = 204;
+    var P = [
+      { n: "MSE 1", band: "#19d3ff", r: -0.12, dx: -8, s: 200 },
+      { n: "MSE 2", band: "#ff4fa3", r: 0.09, dx: 7, s: 600 },
+      { n: "ESE", band: "#ffc24d", r: 0, dx: 0, s: 1000 }
+    ];
+    var DROP = 220, WIND = 1300, SLAM = 1480, SHAT = 1660;
+    var TX = PW / 2 - 46, TY = PH / 2 - 34, TR = -0.3;                       // stamp spot, scene units from centre
+    var SX = W / 2 + TX * K, SY = H / 2 + TY * K;                            // same spot on screen
+    var FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+    var raf = 0, t0 = 0, tiles = null, snap = null, done = false;
+
+    function rr(x, y, w, h, r) {
+      ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
     }
-    function sheet(x, y, sz, rot, flip, col, al) {
-      c.save(); c.translate(x, y); c.rotate(rot); c.scale(Math.max(0.06, Math.abs(flip)), 1); c.globalAlpha = al;
-      c.fillStyle = "#f6f5ff"; rr(-sz * 0.36, -sz * 0.5, sz * 0.72, sz, 3); c.fill();
-      c.strokeStyle = "rgba(60,50,120,.35)"; c.lineWidth = 0.8; c.stroke();
-      c.fillStyle = col; c.fillRect(-sz * 0.36, -sz * 0.5, sz * 0.72, sz * 0.14);
-      c.fillStyle = "#9a99b8";
-      for (var j = 0; j < 4; j++) c.fillRect(-sz * 0.26, -sz * 0.24 + j * sz * 0.16, sz * (j === 3 ? 0.3 : 0.52), sz * 0.045);
-      c.restore(); c.globalAlpha = 1;
+    function ease(x) { x = x < 0 ? 0 : x > 1 ? 1 : x; return 1 - Math.pow(1 - x, 3); }
+
+    function bg() {                                                          // screen space, same look as the app
+      ctx.fillStyle = "#07070f"; ctx.fillRect(0, 0, W, H);
+      var g = ctx.createRadialGradient(W * 0.5, 0, 10, W * 0.5, 0, Math.max(W, 380) * 0.9);
+      g.addColorStop(0, "rgba(124,92,255,.35)"); g.addColorStop(1, "rgba(124,92,255,0)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      var g2 = ctx.createRadialGradient(W * 0.9, H, 10, W * 0.9, H, Math.max(W, 380) * 0.8);
+      g2.addColorStop(0, "rgba(255,79,163,.22)"); g2.addColorStop(1, "rgba(255,79,163,0)");
+      ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H);
     }
-    function ring(x, y, r, col, al, lw) {
-      c.strokeStyle = col; c.globalAlpha = al; c.lineWidth = lw; c.beginPath(); c.arc(x, y, r, 0, 6.3); c.stroke(); c.globalAlpha = 1;
+    function paper(p, t) {
+      if (t < p.s) return;
+      var k = ease((t - p.s) / DROP), y = -(1 - k) * (H / K) * 0.9, rot = p.r * (0.4 + 0.6 * k);
+      var se = t - p.s - DROP, bump = se > 0 && se < 110 ? Math.sin(se / 110 * Math.PI) * 3 : 0;
+      ctx.save(); ctx.translate(p.dx, y + bump); ctx.rotate(rot);
+      ctx.shadowColor = "rgba(0,0,0,.55)"; ctx.shadowBlur = 16; ctx.shadowOffsetY = 7;
+      ctx.fillStyle = "#f5f4ff"; rr(-PW / 2, -PH / 2, PW, PH, 9); ctx.fill(); ctx.shadowColor = "transparent";
+      ctx.save(); rr(-PW / 2, -PH / 2, PW, PH, 9); ctx.clip(); ctx.fillStyle = p.band; ctx.fillRect(-PW / 2, -PH / 2, PW, 46); ctx.restore();
+      ctx.fillStyle = "#7c5cff"; rr(PW / 2 - 34, -PH / 2 - 8, 24, 13, 3); ctx.fill();
+      ctx.fillStyle = "#4a7bff"; rr(-PW / 2 - 9, -PH / 2 + 12, 14, 14, 3); ctx.fill();
+      ctx.fillStyle = "#15122e"; ctx.font = "800 22px " + FONT; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+      ctx.fillText(p.n, -PW / 2 + 15, -PH / 2 + 24);
+      ctx.fillStyle = "#bdbad8";
+      [[66, 0.82], [82, 0.7], [98, 0.82], [114, 0.58], [142, 0.82], [158, 0.7]].forEach(function (l) {
+        rr(-PW / 2 + 15, -PH / 2 + l[0], PW * l[1] - 15, 5, 2.5); ctx.fill();
+      });
+      ctx.restore();
     }
-    function pulseUpload() {
-      var els = document.querySelectorAll(".tab-fab, .nav-cta"), j, el, r;
-      for (j = 0; j < els.length; j++) {
-        el = els[j]; r = el.getBoundingClientRect();
-        if (r.width > 0 && el.animate) {
-          el.animate([{ transform: "scale(1)" }, { transform: "scale(1.25)" }, { transform: "scale(1)" }, { transform: "scale(1.15)" }, { transform: "scale(1)" }],
-            { duration: 900, easing: "ease-out" });
+    function mark(t) {                                                       // round seal with a tick, no words
+      if (t < SLAM) return;
+      var a = Math.min(1, (t - SLAM) / 40);
+      ctx.save(); ctx.translate(TX, TY); ctx.rotate(TR); ctx.scale(1.1, 1.1); ctx.globalAlpha = a * 0.97;
+      ctx.strokeStyle = "#e0238a"; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, 30, 0, 7); ctx.stroke();
+      ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, 24, 0, 7); ctx.stroke();
+      ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-12, 1); ctx.lineTo(-3, 11); ctx.lineTo(13, -9); ctx.stroke();
+      ctx.restore();
+    }
+    function tool(t) {
+      if (t < WIND - 120) return;
+      var off = 0;
+      if (t < WIND) off = ease((t - (WIND - 120)) / 120) * 34;
+      else if (t < SLAM) { var q = (t - WIND) / (SLAM - WIND); off = 34 + (1 - q * q * q) * 206; }
+      var press = t >= SLAM ? Math.min(1, (t - SLAM) / 60) : 0;
+      ctx.save(); ctx.translate(TX, TY - off + press * 2); ctx.rotate(TR); ctx.scale(1 + press * 0.04, 1 - press * 0.06);
+      ctx.fillStyle = "#7c5cff"; rr(-62, -16, 124, 16, 6); ctx.fill();
+      ctx.fillStyle = "#5a3fd6"; rr(-62, -5, 124, 5, 2); ctx.fill();
+      ctx.fillStyle = "#a09fc0"; rr(-15, -44, 30, 30, 5); ctx.fill();
+      var g = ctx.createLinearGradient(-30, 0, 30, 0); g.addColorStop(0, "#7c5cff"); g.addColorStop(1, "#ff4fa3");
+      ctx.fillStyle = g; rr(-30, -96, 60, 56, 18); ctx.fill();
+      ctx.restore();
+    }
+    function impact(t) {
+      if (t < SLAM) return;
+      var k = (t - SLAM) / 200; if (k > 1) return;
+      ctx.save(); ctx.strokeStyle = "rgba(255,255,255," + (0.9 * (1 - k)) + ")"; ctx.lineWidth = 4 * (1 - k) + 1;
+      ctx.beginPath(); ctx.arc(TX, TY, 10 + k * 90, 0, 7); ctx.stroke(); ctx.restore();
+    }
+    function scene(t, shake) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      if (shake) { var m = (1 - (t - SLAM) / (SHAT - SLAM)) * 7; ctx.translate((Math.random() - 0.5) * m * 2, (Math.random() - 0.5) * m * 2); }
+      bg();
+      ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(K, K);
+      for (var i = 0; i < P.length; i++) paper(P[i], t);
+      mark(t); tool(t); impact(t);
+      ctx.restore();
+      if (t >= SLAM && t - SLAM < 60) { ctx.fillStyle = "rgba(255,255,255," + (0.3 * (1 - (t - SLAM) / 60)) + ")"; ctx.fillRect(0, 0, W, H); }
+    }
+    function makeTiles() {
+      snap = document.createElement("canvas"); snap.width = cv.width; snap.height = cv.height;
+      var sc = snap.getContext("2d"), px = null;
+      sc.drawImage(cv, 0, 0);
+      try { px = sc.getImageData(0, 0, snap.width, snap.height).data; } catch (e) {}
+      var S = 11; while (Math.ceil(W / S) * Math.ceil(H / S) > 3600) S += 1;
+      tiles = [];
+      var cols = Math.ceil(W / S), rows = Math.ceil(H / S), r, c;
+      for (r = 0; r < rows; r++) for (c = 0; c < cols; c++) {
+        var cx = c * S + S / 2, cy = r * S + S / 2, dx, dy, d, n, near;
+        if (px) {                                                            // only the paper falls, the dark backdrop just vanishes
+          var o = ((Math.min(snap.height - 1, Math.round(cy * dpr)) * snap.width) + Math.min(snap.width - 1, Math.round(cx * dpr))) * 4;
+          if (px[o] + px[o + 1] + px[o + 2] < 150) continue;
         }
+        dx = cx - SX; dy = cy - SY; d = Math.hypot(dx, dy); n = d || 1; near = Math.max(0.3, 1 - d / (520 * K));
+        tiles.push({
+          x: c * S, y: r * S, s: S,
+          vx: dx / n * (120 + Math.random() * 120) * near * K + (Math.random() - 0.5) * 40,
+          vy: dy / n * 70 * K - 140 * Math.max(0.2, 1 - d / (400 * K)) + (Math.random() - 0.5) * 40,
+          vr: (Math.random() - 0.5) * 14, del: d / Math.max(W, 380) * 160 + Math.random() * 50
+        });
       }
     }
-    var t0 = 0, done = false, pulsed = false;
     function end() {
-      if (done) return; done = true;
+      if (done) return; done = true; cancelAnimationFrame(raf);
       if (cv.parentNode) cv.parentNode.removeChild(cv);
     }
     function frame(now) {
       if (done) return;
       if (!t0) t0 = now;
-      var ms = now - t0, t = Math.min(ms, DUR) / 1000;
-      c.setTransform(d, 0, 0, d, 0, 0); c.clearRect(0, 0, W, H);
-      c.setTransform(d * K, 0, 0, d * K, 0, 0);
-      var jolt = t > 0.72 && t < 1.0 ? (1 - (t - 0.72) / 0.28) * 3 : 0;
-      c.save();
-      if (jolt) c.translate((Math.random() - 0.5) * jolt, (Math.random() - 0.5) * jolt);
-      if (t > 0.72) {                                   // the printed ink
-        var ia = 1 - cl((t - 2.1) / 0.5);
-        c.save(); c.translate(cx, iy); c.rotate(-0.14); c.globalAlpha = ia;
-        c.fillStyle = "rgba(255,79,163,.16)"; rr(-62, -30, 124, 60, 8); c.fill();
-        c.strokeStyle = "#ff4fa3"; c.lineWidth = 4; rr(-62, -30, 124, 60, 8); c.stroke();
-        c.fillStyle = "#ff4fa3"; c.font = "800 34px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-        c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("FREE", 0, -3);
-        c.font = "700 11px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"; c.fillText("NO LOGIN", 0, 20);
-        c.restore(); c.globalAlpha = 1;
-        var u = t - 0.72, g = cl(u / 0.5);
-        if (g < 1) ring(cx, iy, 18 + eo(g) * 130, "#ff4fa3", 1 - g, 5);
-        for (i = 0; i < 9; i++) {                       // papers jump and flutter
-          var p = S[i], v = 300 + p.a * 160, x = cx + (p.f - 0.5) * w * 0.95 * eo(cl(u / 1.2)), y = iy + (-v * u + 260 * u * u), al = 1 - cl((u - 1.1) / 0.5);
-          if (al > 0) sheet(x, y, 34, Math.sin(u * 8 + i) * 0.9, Math.cos(u * 7 + i), p.col, al);
+      var t = now - t0;
+      if (t < SHAT) scene(t, t >= SLAM);
+      else {
+        if (!tiles) { scene(SHAT - 1, false); makeTiles(); }
+        var e = (t - SHAT) / 1000, alive = 0, j, q, d, x, y;
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, cv.width, cv.height);
+        for (j = 0; j < tiles.length; j++) {
+          q = tiles[j]; d = e - q.del / 1000;
+          if (d < 0) { alive++; ctx.drawImage(snap, q.x * dpr, q.y * dpr, q.s * dpr, q.s * dpr, q.x * dpr, q.y * dpr, q.s * dpr, q.s * dpr); continue; }
+          x = q.x + q.vx * d; y = q.y + q.vy * d + 1300 * K * d * d * 0.5;
+          if (y > H + 30) continue;
+          alive++;
+          ctx.save(); ctx.translate((x + q.s / 2) * dpr, (y + q.s / 2) * dpr); ctx.rotate(q.vr * d);
+          ctx.globalAlpha = Math.max(0, 1 - d * 0.5);
+          ctx.drawImage(snap, q.x * dpr, q.y * dpr, q.s * dpr, q.s * dpr, -q.s / 2 * dpr, -q.s / 2 * dpr, q.s * dpr, q.s * dpr);
+          ctx.restore();
         }
+        if (!alive) return end();
       }
-      var sy, sc;                                       // the stamp itself
-      if (t < 0.72) { var k = ei(cl((t - 0.1) / 0.62)); sy = lerp(-90, iy - 8, k); sc = lerp(1.5, 1, k); }
-      else if (t < 1.2) { sy = iy - 8; sc = 1; }
-      else { var k2 = eo(cl((t - 1.2) / 0.5)); sy = lerp(iy - 8, -110, k2); sc = 1 + k2 * 0.4; }
-      if (sy > -100) {
-        c.save(); c.translate(cx, sy); c.scale(sc, sc);
-        c.fillStyle = "#c9c7e6"; rr(-16, -78, 32, 52, 10); c.fill();
-        c.fillStyle = "#a5a3cf"; rr(-22, -34, 44, 10, 4); c.fill();
-        c.fillStyle = "#7c5cff"; rr(-52, -26, 104, 26, 6); c.fill();
-        c.restore();
-      }
-      c.restore();
-      if (t > 1.9 && !pulsed) { pulsed = true; pulseUpload(); }
-      if (ms >= DUR) return end();
-      requestAnimationFrame(frame);
+      raf = requestAnimationFrame(frame);
     }
-    setTimeout(end, DUR + 500);
-    requestAnimationFrame(frame);
+    scene(0, false);                                                         // cover the page at once, no flash
+    window.setTimeout(end, 7000);
+    raf = requestAnimationFrame(frame);
   }
-  window.addEventListener("sp-intro-end", start, { once: true });
+
+  function introRunning() {
+    var cs = document.querySelectorAll("canvas"), i;
+    for (i = 0; i < cs.length; i++) if (cs[i].style.zIndex === "2147483647") return true;
+    return false;
+  }
+  function boot() {
+    // Plays every time the SP intro plays. Someone who never saw this opening (and skipped the intro) sees it once.
+    window.addEventListener("sp-intro-end", function () { window.setTimeout(start, 30); }, { once: true });
+    var seen = false;
+    try { seen = !!localStorage.getItem(KEY); } catch (e) { return; }
+    if (seen) return;
+    var waited = 0;
+    (function watch() {
+      if (started) return;
+      if (!introRunning()) return window.setTimeout(start, waited === 0 ? 500 : 120);
+      waited += 100;
+      if (waited > 6000) return start();
+      window.setTimeout(watch, 100);
+    })();
+  }
+  if (document.body) boot(); else document.addEventListener("DOMContentLoaded", boot);
 })();
