@@ -35,9 +35,10 @@ BRANCHES = DEPARTMENTS[:-1] + ELECTIVE_KINDS + DEPARTMENTS[-1:]
 # Every place a paper can be filed: the sections above plus one page per department inside OE and MDM.
 # Only open electives have a page per department. MDM is a single list per semester (3 to 8), whatever
 # department the student belongs to.
-HUB_ELECTIVES = ("OE",)
+HUB_ELECTIVES = ()            # OE and MDM are both a single list per semester (3 to 8): no page per department
+# Older open-elective papers are still filed by the offering department ("OE-IT"); new ones go to "OE". One list is shown.
 SUB_SECTIONS = [(f"{kind}-{dept}", f"{kname} - {dname}")
-                for kind, kname in ELECTIVE_KINDS if kind in HUB_ELECTIVES for dept, dname in ELECTIVE_DEPARTMENTS]
+                for kind, kname in ELECTIVE_KINDS if kind == "OE" for dept, dname in ELECTIVE_DEPARTMENTS]
 
 # MDM subjects of the time-table (Term Work in semester 8 has no paper). They are listed even before any
 # paper is uploaded, so students see what exists and what is still missing.
@@ -226,13 +227,7 @@ def elective_branch(code) -> str | None:
     """The section a course code belongs to when it is an open elective / MDM subject: 'OE-IT', 'MDM-AIDS' ...
     The offering department is read from the department letters of the code. None if it is not an
     elective, or if the letters are not a known department."""
-    kind = elective_kind(code)
-    if kind == "MDM":
-        return "MDM"        # one list per semester, whichever department offers the subject
-    dept = BRANCH_BY_LETTERS.get(branch_letters(code)) if kind else None
-    if dept not in dict(ELECTIVE_DEPARTMENTS):
-        dept = None
-    return elective_section(kind, dept) if kind and dept else None
+    return elective_kind(code)    # "OE" or "MDM": one list per semester, whichever department offers the subject
 
 
 def parse_exam(text) -> str | None:
@@ -500,10 +495,8 @@ def analyze(meta, catalog=None) -> Analysis:
     if a.semester in (1, 2):
         a.branch = "ASH"   # first year: the same subjects for every department
     elif kind:
-        # open electives and MDM have their own sections, with a page per offering department
+        # open electives and MDM each have one section with every semester from 3 to 8
         a.branch = elective_branch(code)
-        if not a.branch:
-            a.issues.append(f"The department letters '{branch_letters(code)}' in the course code are not known yet.")
     elif not entry and code:
         letters = branch_letters(code)
         a.branch = BRANCH_BY_LETTERS.get(letters)

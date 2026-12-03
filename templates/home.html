@@ -48,7 +48,7 @@
         <span class="tile-emoji" aria-hidden="true">{{ EMOJI[code] }}</span>
         <span class="tile-wide-text">
           <span class="tile-code">{{ name }}</span>
-          <span class="tile-name">{{ 'Semester 3 to 8 · pick a department' if code == 'OE' else 'Semester 3 to 8 · all subjects' }}</span>
+          <span class="tile-name">{{ 'Semester 3 to 8 · all subjects' }}</span>
         </span>
         <span class="tile-count {{ 'is-empty' if not counts.get(code) }}">{% if counts.get(code) %}{{ counts[code] }} paper{{ 's' if counts[code] != 1 }}{% else %}Coming soon{% endif %}</span>
       </a>

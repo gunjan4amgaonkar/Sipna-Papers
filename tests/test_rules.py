@@ -101,8 +101,8 @@ class Analyze(unittest.TestCase):
         self.assertEqual(rules.analyze(meta(), CAT).branch, "IT")
         # open electives and MDM subjects have their own sections, whichever department offers them
         self.assertEqual(rules.analyze(meta(course_code="BTALMD11AD3T", course_name="Fundamentals of AI"), CAT).branch, "MDM")
-        self.assertEqual(rules.analyze(meta(course_code="BTALOE03IT3T", course_name="Soft Skills"), CAT).branch, "OE-IT")
-        self.assertEqual(rules.analyze(meta(course_code="BTALOE11SH3T", course_name="Quantitative Aptitude"), CAT).branch, None)
+        self.assertEqual(rules.analyze(meta(course_code="BTALOE03IT3T", course_name="Soft Skills"), CAT).branch, "OE")
+        self.assertEqual(rules.analyze(meta(course_code="BTALOE11SH3T", course_name="Quantitative Aptitude"), CAT).branch, "OE")
         # Engineering Maths III is offered by S&H but taken (and filed) by one department
         self.assertEqual(rules.analyze(meta(course_code="BTADBS07SH3T", course_name="Engineering Mathematics-III"), CAT).branch, "AIDS")
         self.assertEqual(rules.analyze(meta(course_code="BTMEBS07SH3T", course_name="Applied Mathematics"), CAT).branch, "MECH")
@@ -237,7 +237,7 @@ if __name__ == "__main__":
 
 class Electives(unittest.TestCase):
     def test_code_letters_decide_oe_and_mdm_but_only_from_semester_three(self):
-        self.assertEqual(rules.elective_branch("BTALOE03IT3T"), "OE-IT")
+        self.assertEqual(rules.elective_branch("BTALOE03IT3T"), "OE")
         self.assertEqual(rules.elective_branch("BTALMD21AD5T"), "MDM")
         self.assertIsNone(rules.elective_branch("BTALOE03IT1T"))     # first year has no electives
         self.assertIsNone(rules.elective_branch("BTITPC07IT3T"))
@@ -247,12 +247,12 @@ class Electives(unittest.TestCase):
         a = rules.analyze(meta(course_code="BTALOE77CE5T", course_name="Disaster Management",
                                semester_text="SEM-V", term_text="TY-BTECH(SEM-V) MSE-I W-26 WINTER - 2026",
                                exam_text="MSE-I"), CAT)
-        self.assertEqual((a.branch, a.semester), ("OE-CIVIL", 5))
+        self.assertEqual((a.branch, a.semester), ("OE", 5))
         self.assertEqual(a.issues, [])
 
     def test_a_students_own_department_bracket_never_clashes_with_an_elective(self):
         a = rules.analyze(meta(course_code="BTALOE03IT3T", course_name="Soft Skills", branch_text="CIVIL"), CAT)
-        self.assertEqual(a.branch, "OE-IT")
+        self.assertEqual(a.branch, "OE")
         self.assertEqual(a.issues, [])
 
 

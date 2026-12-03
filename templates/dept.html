@@ -23,7 +23,7 @@
 
 {% if kind %}
   <p class="note">{{ 'Open electives' if kind == 'OE' else 'Multidisciplinary minor (MDM) subjects' }} offered by this department, semester 3 to 8. <a href="{{ url_for('dept', code=kind) }}">Other departments</a></p>
-{% elif code not in ('ASH', 'MDM') %}
+{% elif code not in ('ASH', 'MDM', 'OE') %}
   <p class="note">Looking for first year? Those subjects are the same for every branch, so they live under <a href="{{ url_for('dept', code='ASH') }}">First year</a>.</p>
 {% endif %}
 

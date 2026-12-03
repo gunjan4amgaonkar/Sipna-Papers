@@ -65,7 +65,7 @@ class Catalog:
             if not isinstance(sem, int) or sem < 3:
                 continue
             if kind == "OE":
-                if rules.elective_kind(code) != "OE" or rules.elective_branch(code) != section:
+                if section != "OE" or rules.elective_kind(code) != "OE":
                     continue
             elif kind:
                 continue            # MDM has its own fixed list in rules.MDM_SUBJECTS

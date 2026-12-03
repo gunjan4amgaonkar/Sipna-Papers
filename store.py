@@ -26,8 +26,10 @@ def total_papers(c) -> int:
 
 
 def branch_papers(c, branch: str) -> list[dict]:
-    return c.run(f"SELECT {PAPER_COLS} FROM papers p WHERE p.branch = ? "
-                 "ORDER BY p.semester, p.subject_name, p.subject_code, p.exam_type, p.exam_year DESC, p.season", (branch,))
+    """The papers of a section. The OE page is one list of the papers of every OE-<department> section."""
+    where, param = ("(p.branch = 'OE' OR p.branch LIKE ?)", "OE-%") if branch == "OE" else ("p.branch = ?", branch)
+    return c.run(f"SELECT {PAPER_COLS} FROM papers p WHERE {where} "
+                 "ORDER BY p.semester, p.subject_name, p.subject_code, p.exam_type, p.exam_year DESC, p.season", (param,))
 
 
 def subject_papers(c, code: str) -> list[dict]:
@@ -71,7 +73,7 @@ def search_papers(c, query: str, limit: int = 200) -> list[dict]:
     where, params = [], []
     for column, key in (("exam_type", "exam"), ("season", "season"), ("exam_year", "year"), ("branch", "branch")):
         if q[key] and column == "branch" and q[key] == "OE":
-            where.append("p.branch LIKE ?")
+            where.append("(p.branch = 'OE' OR p.branch LIKE ?)")
             params.append(q[key] + "-%")
         elif q[key]:
             where.append(f"p.{column} = ?")
@@ -152,7 +154,18 @@ def update_paper(c, paper_id: int, f: dict) -> None:
            f["exam_year"], paper_id))
 
 
+def mark_unverified(c, paper_id: int) -> None:
+    """The reader suspects this picture was made by an AI. The paper stays; students see a small tag."""
+    set_state(c, f"unverified:{paper_id}", "1")
+
+
+def unverified_ids(c) -> set:
+    rows = c.run("SELECT key FROM app_state WHERE key LIKE 'unverified:%'")
+    return {int(r["key"].split(":", 1)[1]) for r in rows if r["key"].split(":", 1)[1].isdigit()}
+
+
 def delete_paper(c, paper_id: int) -> None:
+    c.run("DELETE FROM app_state WHERE key = ?", (f"unverified:{paper_id}",))
     c.run("DELETE FROM paper_reports WHERE paper_id = ?", (paper_id,))
     c.run("DELETE FROM paper_files WHERE paper_id = ?", (paper_id,))
     c.run("DELETE FROM papers WHERE id = ?", (paper_id,))
@@ -218,6 +231,8 @@ def regroup_electives(c) -> int:
                  "AND subject_code LIKE 'BT%' AND semester >= 3 AND substr(subject_code, 5, 2) IN ('OE', 'MD')")
     for r in rows:
         target = rules.elective_branch(r["subject_code"])
+        if target == "OE" and r["branch"].startswith("OE-"):
+            continue        # filed by department before: left where it is, the OE page shows both
         if target and r["branch"] != target:
             c.run("UPDATE papers SET branch = ? WHERE id = ?", (target, r["id"]))
             moved += 1
@@ -238,7 +253,7 @@ def file_mdm_named(c) -> int:
     import catalog as catalog_module
     known = catalog_module.load()
     rows = c.run("SELECT id, subject_name, subject_code, semester, branch FROM papers WHERE semester >= 3 "
-                 "AND branch <> 'MDM' AND branch <> 'ASH' AND branch NOT LIKE 'OE-%'")
+                 "AND branch <> 'MDM' AND branch <> 'OE' AND branch <> 'ASH' AND branch NOT LIKE 'OE-%'")
     for r in rows:
         entry = known.find(r["subject_code"])
         own = bool(entry and not rules.elective_kind(r["subject_code"]) and r["branch"] in entry.get("branches", []))
@@ -297,8 +312,7 @@ def fix_misfiled(c) -> int:
 def section_counts(counts: dict) -> dict:
     """branch_counts plus a total for the OE and MDM pages (the sum of their department pages)."""
     out = dict(counts)
-    for kind in ("OE",):
-        out[kind] = sum(n for code, n in counts.items() if code.startswith(kind + "-"))
+    out["OE"] = counts.get("OE", 0) + sum(n for code, n in counts.items() if code.startswith("OE-"))   # old per-department pages
     return out
 
 

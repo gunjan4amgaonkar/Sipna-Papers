@@ -628,7 +628,7 @@ class ElectiveManual(unittest.TestCase):
             self.assertEqual(out.kind, "published", out.message)
         with self.db.session() as c:
             rows = c.run("SELECT branch, semester, subject_code FROM papers ORDER BY id")
-        self.assertEqual([(r["branch"], r["semester"]) for r in rows], [("OE-IT", 3), ("MDM", 3)])
+        self.assertEqual([(r["branch"], r["semester"]) for r in rows], [("OE", 3), ("MDM", 3)])
         self.assertTrue(rows[0]["subject_code"].startswith("BTALOE"))      # the catalog code, not a made-up one
 
     def test_unknown_elective_gets_a_code_without_a_hyphen(self):
@@ -637,7 +637,7 @@ class ElectiveManual(unittest.TestCase):
         self.assertIsNone(err)
         with self.db.session() as c:
             r = c.run("SELECT branch, subject_code FROM papers")[0]
-        self.assertEqual(r["branch"], "OE-CIVIL")
+        self.assertEqual(r["branch"], "OE")
         self.assertRegex(r["subject_code"], r"^[A-Z0-9]{6,40}$")
 
     def test_regular_subject_cannot_use_ash_after_first_year(self):
@@ -786,3 +786,73 @@ class InstantAdd(unittest.TestCase):
         self.assertEqual(service.verify_filed(self.db, Cfg(), pid, b"x", ai_extract=self.boom), "unchecked")
         with self.db.session() as c:
             self.assertEqual(c.run("SELECT exam_type FROM papers")[0]["exam_type"], "MSE1")
+
+
+class AiMadePictures(unittest.TestCase):
+    def setUp(self):
+        import io
+        self.io = io
+        self.db, self.path = temp_db()
+        self.cfg = Cfg()
+
+    def _png(self, **text):
+        from PIL import Image
+        from PIL.PngImagePlugin import PngInfo
+        info = PngInfo()
+        for k, v in text.items():
+            info.add_text(k, v)
+        buf = self.io.BytesIO()
+        Image.new("RGB", (900, 1200), "white").save(buf, "PNG", pnginfo=info)
+        return buf.getvalue()
+
+    def test_a_file_that_names_its_generator_is_refused(self):
+        import aicheck
+        self.assertIsNotNone(aicheck.hard_evidence([("a.png", self._png(parameters="Steps: 20, Model: Stable Diffusion XL"))]))
+        out = service.process_upload(self.db, self.cfg, [("a.png", self._png(Software="Midjourney"))], "ip",
+                             ai_extract=fake_ai(helpers.good_meta()))
+        self.assertEqual(out.kind, "rejected")
+        self.assertIn("made by AI", out.message)
+
+    def test_ordinary_photos_scans_and_camera_c2pa_are_never_refused(self):
+        import aicheck
+        self.assertIsNone(aicheck.hard_evidence([("p.jpg", make_photo())]))
+        self.assertIsNone(aicheck.hard_evidence([("p.png", self._png(Software="CamScanner"))]))
+        self.assertIsNone(aicheck.hard_evidence([("p.pdf", helpers.make_pdf_bytes())]))
+        marked = b"\xff\xd8\xff\xe1 c2pa captured with camera " + b"\0" * 20
+        self.assertIsNone(aicheck.hard_evidence([("p.jpg", marked)]))
+
+    def test_one_signal_alone_never_rejects_two_must_agree(self):
+        import aicheck
+        sure = lambda data, url: 0.97
+        unsure = lambda data, url: 0.4
+        self.assertTrue(aicheck.two_signals({"looks_generated": True}, b"x", "http://d", 0.9, ask=sure))
+        self.assertFalse(aicheck.two_signals({"looks_generated": True}, b"x", "http://d", 0.9, ask=unsure))
+        self.assertFalse(aicheck.two_signals({"looks_generated": False}, b"x", "http://d", 0.9, ask=sure))
+        self.assertFalse(aicheck.two_signals({"looks_generated": True}, b"x", "", 0.9, ask=sure))      # no detector set
+        self.assertFalse(aicheck.two_signals({"looks_generated": True}, b"x", "http://d", 0.9, ask=lambda d, u: None))
+
+    def test_an_honest_paper_the_reader_calls_generated_is_still_added_without_a_detector(self):
+        out = service.process_upload(self.db, self.cfg, [("a.jpg", make_photo())], "ip",
+                             ai_extract=fake_ai(helpers.good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory",
+                                                      exam="ESE (W-2026)", term="ESE (W-2026)", looks_generated=True)))
+        self.assertEqual(out.kind, "published", out.message)
+
+
+class UnverifiedTag(AiMadePictures):
+    def _publish(self, **extra):
+        meta = helpers.good_meta(code="BTITPC02IT3T", name="Discrete Structures & Graph Theory",
+                                 exam="ESE (W-2026)", term="ESE (W-2026)", **extra)
+        return service.process_upload(self.db, self.cfg, [("a.jpg", make_photo())], "ip", ai_extract=fake_ai(meta))
+
+    def test_a_paper_the_reader_doubts_is_kept_and_tagged(self):
+        self.assertEqual(self._publish(looks_generated=True).kind, "published")
+        with self.db.session() as c:
+            p = store.paper_by_key(c, "BTITPC02IT3T", "ESE", "WINTER", 2026)
+            self.assertIn(p["id"], store.unverified_ids(c))
+            store.delete_paper(c, p["id"])
+            self.assertNotIn(p["id"], store.unverified_ids(c))
+
+    def test_an_ordinary_paper_gets_no_tag(self):
+        self.assertEqual(self._publish(looks_generated=False).kind, "published")
+        with self.db.session() as c:
+            self.assertEqual(store.unverified_ids(c), set())

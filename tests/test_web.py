@@ -468,19 +468,23 @@ class ElectiveSections(WebCase):
                                    "exam_type": exam, "season": "WINTER", "exam_year": 2026, "pages": 1},
                                b"%PDF-1.4 x", f"h{code}{exam}")
 
-    def test_oe_hub_lists_every_department(self):
+    def test_oe_is_one_list_with_semesters_three_to_eight_and_no_departments(self):
         html = self.c.get("/dept/OE").get_data(as_text=True)
         self.assertIn("Open Electives (OE)", html)
-        for dept in ("CSE", "ENTC", "IT", "CIVIL", "MECH", "AIDS"):
-            self.assertIn(f'href="/dept/OE-{dept}"', html)
+        self.assertNotIn("/dept/OE-", html)
+        for sem in range(3, 9):
+            self.assertIn(f"/dept/OE/sem/{sem}", html)
+        self.assertEqual(self.c.get("/dept/OE-IT").status_code, 302)        # old per-department links
+        self.assertEqual(self.c.get("/dept/OE-IT/sem/5").status_code, 302)
+        self.assertEqual(self.c.get("/dept/OE/sem/9").status_code, 404)
 
     def test_department_pages_show_semesters_three_to_eight_only(self):
-        for sec in ("OE-IT", "oe-cse", "MDM"):
+        for sec in ("OE", "oe", "MDM"):
             html = self.c.get(f"/dept/{sec}").get_data(as_text=True)
             for sem in ("Semester III", "Semester VIII"):
                 self.assertIn(sem, html)
             self.assertNotIn("Chemistry Group", html)
-        self.assertEqual(self.c.get("/dept/OE-XYZ").status_code, 404)
+        self.assertEqual(self.c.get("/dept/OE-XYZ").status_code, 302)       # goes to the OE list, which has no such page
 
     def test_mdm_has_no_departments_but_lists_its_subjects_per_semester(self):
         landing = self.c.get("/dept/MDM").get_data(as_text=True)
@@ -513,12 +517,12 @@ class ElectiveSections(WebCase):
         it = dept_all(self.c, "IT")
         self.assertIn("Computer Architecture", it)
         self.assertNotIn("Soft Skills", it)
-        oe_it = dept_all(self.c, "OE-IT")
+        oe_it = dept_all(self.c, "OE")
         self.assertIn("Soft Skills and Presentation Skills", oe_it)
         self.assertNotIn("Fundamentals of Artificial", oe_it)
         mdm = self.c.get("/dept/MDM/sem/3").get_data(as_text=True)
         self.assertIn("slot-on", mdm)
-        self.assertIn("1 paper", self.c.get("/dept/OE").get_data(as_text=True))
+        self.assertIn("<b>1</b> paper", self.c.get("/dept/OE").get_data(as_text=True))
         self.assertEqual(self.c.get("/subject/BTALOE03IT3T").status_code, 200)
 
     def test_home_page_has_a_tile_for_each_section(self):
@@ -532,7 +536,7 @@ class ElectiveSections(WebCase):
                          term="SY-BTECH(SEM-III) MSE-I W-26 WINTER - 2026", branch_text="CIVIL")
         r = self.upload(meta)
         self.assertIn("Open Electives (OE)", r.get_data(as_text=True))
-        self.assertIn("Soft Skills", dept_all(self.c, "OE-IT"))
+        self.assertIn("Soft Skills", dept_all(self.c, "OE"))
 
 
 class NoReportButton(WebCase):
@@ -678,13 +682,13 @@ class SemesterPages(WebCase):
         self.assertNotIn("Computer Architecture", self.c.get("/dept/IT/sem/4").get_data(as_text=True))
 
     def test_bad_semester_pages_are_404(self):
-        for p in ["/dept/IT/sem/1", "/dept/IT/sem/9", "/dept/NOPE/sem/3", "/dept/OE/sem/3", "/dept/ASH/sem/1",
+        for p in ["/dept/IT/sem/1", "/dept/IT/sem/9", "/dept/NOPE/sem/3", "/dept/ASH/sem/1",
                   "/dept/ASH/term/autumn"]:
             self.assertEqual(self.c.get(p).status_code, 404, p)
 
     def test_elective_sections_and_first_year_pages_work(self):
-        self.assertEqual(self.c.get("/dept/OE-IT/sem/5").status_code, 200)
-        self.assertIn("/dept/OE-IT/sem/6", self.c.get("/dept/OE-IT").get_data(as_text=True))
+        self.assertEqual(self.c.get("/dept/OE/sem/5").status_code, 200)
+        self.assertIn("/dept/OE/sem/6", self.c.get("/dept/OE").get_data(as_text=True))
         self.assertEqual(self.c.get("/dept/ASH/term/winter").status_code, 200)
         self.assertIn("/dept/ASH/term/summer", self.c.get("/dept/ASH").get_data(as_text=True))
 
@@ -825,16 +829,17 @@ class SemesterFiveSubjects(MisfiledPapers):
         self.assertIn("Heat Transfer", self.c.get("/dept/MECH/sem/5").get_data(as_text=True))
         self.assertIn("Techniques of Data Mining", self.c.get("/dept/AIDS/sem/5").get_data(as_text=True))
 
-    def test_open_electives_sit_under_the_department_that_offers_them(self):
-        et = self.c.get("/dept/OE-ENTC/sem/5").get_data(as_text=True)
-        self.assertIn("Drone Regulation and Application", et)
-        self.assertIn("Customer Relationship Management", et)
-        self.assertNotIn("Intellectual Property Rights", et)
-        self.assertIn("Intellectual Property Rights", self.c.get("/dept/OE-IT/sem/5").get_data(as_text=True))
-        self.assertIn("Teamwork and Collaboration", self.c.get("/dept/OE-AIDS/sem/5").get_data(as_text=True))
-        self.assertIn("Total Quality Management", self.c.get("/dept/OE-MECH/sem/5").get_data(as_text=True))
-        self.assertIn("Environmental Policies", self.c.get("/dept/OE-CIVIL/sem/5").get_data(as_text=True))
-        self.assertIn("Fundamentals of Stock Market", self.c.get("/dept/OE-CSE/sem/5").get_data(as_text=True))
+    def test_every_open_elective_of_the_time_table_is_on_the_one_oe_page(self):
+        html = self.c.get("/dept/OE/sem/5").get_data(as_text=True)
+        for name, code in [("Fundamentals of Business Analytics", "BTALOE24CS5T"), ("Fundamentals of Stock Market", None),
+                           ("Intellectual Property Rights", None), ("Product Design", None),
+                           ("Teamwork and Collaboration", None), ("Drone Regulation and Application", None),
+                           ("Customer Relationship Management", None), ("Total Quality Management", None),
+                           ("Environmental Policies", None)]:
+            self.assertIn(name, html)
+            if code:
+                self.assertIn(code, html)
+        self.assertEqual(html.count('not uploaded yet"'), 9 * 3)
 
     def test_mdm_semester_5_has_exactly_the_time_table_subjects(self):
         import rules
@@ -851,3 +856,14 @@ class SemesterFiveSubjects(MisfiledPapers):
             store.regroup_electives(c)
         self.assertIn('<a class="slot slot-on', self.c.get("/dept/CSE/sem/5").get_data(as_text=True))
         self.assertNotIn('<a class="slot slot-on', self.c.get("/dept/MDM/sem/5").get_data(as_text=True))
+
+
+class OldOpenElectivePapersStay(ElectiveSections):
+    def test_a_paper_filed_by_department_before_is_not_moved_and_still_shows(self):
+        import store
+        self.add("BTALOE03IT3T", "Soft Skills and Presentation Skills", "OE-IT", 3)
+        with self.app.extensions["db"].session() as c:
+            store.regroup_electives(c)
+            self.assertEqual(c.one("SELECT branch FROM papers WHERE subject_code = 'BTALOE03IT3T'")["branch"], "OE-IT")
+        self.assertIn("slot-on", self.c.get("/dept/OE/sem/3").get_data(as_text=True))
+        self.assertEqual(self.c.get("/subject/BTALOE03IT3T").status_code, 200)

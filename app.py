@@ -209,9 +209,8 @@ def create_app(overrides: dict | None = None) -> Flask:
     @app.get("/dept/<code>")
     def dept(code):
         code = code.upper()
-        if code.startswith("MDM-"):
-            return redirect(url_for("dept", code="MDM"))     # old per-department MDM links
-        code = rules.elective_section(*code.split("-", 1)) if "-" in code else code
+        if code.startswith("MDM-") or code.startswith("OE-"):
+            return redirect(url_for("dept", code=code.split("-")[0]))     # old per-department links
         if code not in rules.BRANCH_NAMES:
             abort(404)
         if code in rules.HUB_ELECTIVES:
@@ -224,7 +223,8 @@ def create_app(overrides: dict | None = None) -> Flask:
     @app.get("/dept/<code>/sem/<int:sem>")
     def dept_sem(code, sem):
         code = code.upper()
-        code = rules.elective_section(*code.split("-", 1)) if "-" in code else code
+        if code.startswith("MDM-") or code.startswith("OE-"):
+            return redirect(url_for("dept_sem", code=code.split("-")[0], sem=sem))
         if code not in rules.BRANCH_NAMES or code in rules.HUB_ELECTIVES or code == "ASH":
             abort(404)
         return _dept_page(code, sem)
@@ -258,7 +258,7 @@ def create_app(overrides: dict | None = None) -> Flask:
                 shown.append(s["semester"])
         if code == "MDM":
             subjects = store.with_listed_subjects(subjects, rules.MDM_SUBJECTS, "MDM")
-        else:
+        else:   # a department, or OE (every open elective of the time-table)
             subjects = store.with_listed_subjects(subjects, catalog_module.load().listed_for(code), code)
         by_sem = [(sem, [s for s in subjects if s["semester"] == sem]) for sem in sorted(shown)]
         current = next((t for t in by_sem if t[0] == which), None)
@@ -273,9 +273,10 @@ def create_app(overrides: dict | None = None) -> Flask:
             abort(404)
         with db.session() as c:
             rows = store.subject_papers(c, code)
+            unverified = store.unverified_ids(c)
         if not rows:
             abort(404)
-        return render_template("subject.html", s=store.group_subjects(rows)[0])
+        return render_template("subject.html", s=store.group_subjects(rows)[0], unverified=unverified)
 
     def _pdf(paper_id: int, download: bool):
         with db.session() as c:
@@ -510,7 +511,7 @@ def create_app(overrides: dict | None = None) -> Flask:
                 rows = c.run("SELECT subject_code, subject_name, exam_type, semester, branch FROM papers "
                              "WHERE branch = ? ORDER BY semester, subject_name LIMIT 300", (sec,))
             return {"section": sec, "papers": [dict(r) for r in rows]}
-        return {"ok": True, "version": "2026-12-02-sem5", "moved_at_start": startup["moved"], "startup_error": startup["error"]}
+        return {"ok": True, "version": "2026-12-03-oeone2", "moved_at_start": startup["moved"], "startup_error": startup["error"]}
 
     @app.get("/sw.js")
     def service_worker():
@@ -644,10 +645,9 @@ def create_app(overrides: dict | None = None) -> Flask:
         """Build every browse page once after a start, so the first students get them instantly."""
         try:
             time.sleep(3)
-            paths = ["/", "/search", "/upload"] + [f"/dept/{c}" for c in rules.BRANCH_NAMES if c not in ("OE-IT",) and "-" not in c]
+            paths = ["/", "/search", "/upload"] + [f"/dept/{c}" for c in rules.BRANCH_NAMES if "-" not in c]
             paths += [f"/dept/{c}/sem/{n}" for c in rules.BRANCH_NAMES if c != "ASH" and c not in rules.HUB_ELECTIVES
                       for n in range(3, 9)] + ["/dept/ASH/term/winter", "/dept/ASH/term/summer"]
-            paths += [f"/dept/OE-{d}" for d, _ in rules.ELECTIVE_DEPARTMENTS]
             client = app.test_client()
             for path in paths:
                 client.get(path)
