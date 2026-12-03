@@ -1,11 +1,17 @@
 /* Opening animation: 3 seconds, first visit only. Paper sheets spiral in, burst into the logo, iris opens to the app. */
 (function () {
   "use strict";
-  var KEY = "sp_intro_seen";
-  try { if (localStorage.getItem(KEY)) return; } catch (e) { return; }
+  var KEY = "sp_intro_seen", LAST = "sp_last_visit", AWAY = 30 * 24 * 3600 * 1000;   // plays on the first visit, and again after 30 days away
+  var now = Date.now(), seen = false, last = 0;
+  try {
+    seen = !!localStorage.getItem(KEY);
+    last = parseInt(localStorage.getItem(LAST) || "0", 10) || 0;
+    localStorage.setItem(LAST, String(now));            // every visit moves the "last seen" date forward
+  } catch (e) { return; }
+  if (seen && (!last || now - last < AWAY)) return;     // seen before and visited recently: no intro
   if (/[?&](awake|new)=/.test(location.search)) return;
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  try { localStorage.setItem(KEY, "1"); } catch (e) {}
+  try { localStorage.setItem(KEY, "1"); localStorage.removeItem("sp_stamp_seen"); } catch (e) {}   // the stamp replays with the intro
 
   var TOTAL = 3000, FLY = 1200, BURST = 1150, LOGO0 = 1150, TXT0 = 1550, IRIS0 = 2350;
   var cv = document.createElement("canvas");
