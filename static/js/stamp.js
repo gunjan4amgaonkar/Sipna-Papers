@@ -26,7 +26,7 @@
       { n: "MSE 2", band: "#ff4fa3", r: 0.09, dx: 7, s: 600 },
       { n: "ESE", band: "#ffc24d", r: 0, dx: 0, s: 1000 }
     ];
-    var DROP = 220, WIND = 1300, SLAM = 1480, SHAT = 1660;
+    var DROP = 220, WIND = 1300, SLAM = 1480, LIFT = 1560, SHAT = 1960;   // the mark stays readable from the hit until the shatter
     var TX = PW / 2 - 46, TY = PH / 2 - 34, TR = -0.3;                       // stamp spot, scene units from centre
     var SX = W / 2 + TX * K, SY = H / 2 + TY * K;                            // same spot on screen
     var FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
@@ -65,14 +65,14 @@
       });
       ctx.restore();
     }
-    function mark(t) {                                                       // round seal with a tick, no words
+    function mark(t) {                                                       // the stamp prints the word SIPNA
       if (t < SLAM) return;
       var a = Math.min(1, (t - SLAM) / 40);
-      ctx.save(); ctx.translate(TX, TY); ctx.rotate(TR); ctx.scale(1.1, 1.1); ctx.globalAlpha = a * 0.97;
-      ctx.strokeStyle = "#e0238a"; ctx.lineCap = "round"; ctx.lineJoin = "round";
-      ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, 30, 0, 7); ctx.stroke();
-      ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, 24, 0, 7); ctx.stroke();
-      ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-12, 1); ctx.lineTo(-3, 11); ctx.lineTo(13, -9); ctx.stroke();
+      ctx.save(); ctx.translate(TX, TY); ctx.rotate(TR); ctx.scale(1.05, 1.05); ctx.globalAlpha = a * 0.97;
+      ctx.strokeStyle = "#e0238a"; ctx.fillStyle = "#e0238a"; ctx.lineJoin = "round";
+      ctx.lineWidth = 4; rr(-58, -22, 116, 44, 9); ctx.stroke();
+      ctx.lineWidth = 1.4; rr(-53, -17, 106, 34, 6); ctx.stroke();
+      ctx.font = "800 25px " + FONT; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("SIPNA", 0, 1.5);
       ctx.restore();
     }
     function tool(t) {
@@ -80,8 +80,9 @@
       var off = 0;
       if (t < WIND) off = ease((t - (WIND - 120)) / 120) * 34;
       else if (t < SLAM) { var q = (t - WIND) / (SLAM - WIND); off = 34 + (1 - q * q * q) * 206; }
-      var press = t >= SLAM ? Math.min(1, (t - SLAM) / 60) : 0;
-      ctx.save(); ctx.translate(TX, TY - off + press * 2); ctx.rotate(TR); ctx.scale(1 + press * 0.04, 1 - press * 0.06);
+      var press = t >= SLAM ? Math.min(1, (t - SLAM) / 60) : 0, al = 1;
+      if (t >= LIFT) { var lk = Math.min(1, (t - LIFT) / 200); off = ease(lk) * 700; al = 1 - lk; if (al <= 0) return; }   // lifts away so the word shows
+      ctx.save(); ctx.globalAlpha = al; ctx.translate(TX, TY - off + press * 2); ctx.rotate(TR); ctx.scale(1 + press * 0.04, 1 - press * 0.06);
       ctx.fillStyle = "#7c5cff"; rr(-62, -16, 124, 16, 6); ctx.fill();
       ctx.fillStyle = "#5a3fd6"; rr(-62, -5, 124, 5, 2); ctx.fill();
       ctx.fillStyle = "#a09fc0"; rr(-15, -44, 30, 30, 5); ctx.fill();
@@ -97,7 +98,7 @@
     }
     function scene(t, shake) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
-      if (shake) { var m = (1 - (t - SLAM) / (SHAT - SLAM)) * 7; ctx.translate((Math.random() - 0.5) * m * 2, (Math.random() - 0.5) * m * 2); }
+      if (shake && t - SLAM < 180) { var m = (1 - (t - SLAM) / 180) * 7; ctx.translate((Math.random() - 0.5) * m * 2, (Math.random() - 0.5) * m * 2); }
       bg();
       ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(K, K);
       for (var i = 0; i < P.length; i++) paper(P[i], t);
