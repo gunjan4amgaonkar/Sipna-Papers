@@ -17,7 +17,7 @@ import time
 import requests
 
 API = "https://generativelanguage.googleapis.com/v1beta"
-HEDGE_AFTER = 2.5          # seconds before a second model is asked at the same time
+HEDGE_AFTER = 1.4          # seconds before a second model is asked at the same time
 CALL_TIMEOUT = 9          # one model must answer within this many seconds
 TOTAL_BUDGET = 10         # all models together, per reading (an upload can read twice)
 AI_EDGE = 1700            # the AI only needs to read the header, so smaller images are enough

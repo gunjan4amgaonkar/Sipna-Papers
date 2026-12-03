@@ -116,7 +116,7 @@ class SmallPages(unittest.TestCase):
         im.save(b, "JPEG", quality=85)
         return b.getvalue()
 
-    def test_a_text_page_is_stored_under_30_kb_and_still_opens(self):
+    def test_a_text_page_is_stored_small_and_still_opens(self):
         out = pdfutil.normalize_files([("a.jpg", self._text_page()), ("b.jpg", self._text_page())])
         for blob in out.page_blobs:
             self.assertLessEqual(len(blob[0]), pdfutil.TARGET_BYTES)
@@ -125,6 +125,29 @@ class SmallPages(unittest.TestCase):
         self.assertEqual(len(doc), 2)
         grey = doc[0].render(scale=0.5).to_pil().convert("L")
         self.assertGreater(sum(grey.getdata()) / (grey.size[0] * grey.size[1]), 200)   # white paper, dark ink
+
+    def test_pages_stay_sharp_not_shrunk_to_a_blur(self):
+        out = pdfutil.normalize_files([("a.jpg", self._text_page())])
+        blob = out.page_blobs[0]
+        self.assertGreaterEqual(max(blob[1], blob[2]), 1900)          # about 230 dpi: crisp when read on a phone
+        self.assertLessEqual(len(blob[0]), pdfutil.TARGET_BYTES)
+
+    def test_a_photo_cleaned_by_the_upload_page_is_not_cleaned_twice(self):
+        raw = self._text_page()
+        a = pdfutil.normalize_files([("a.jpg", raw)]).page_blobs[0]
+        b = pdfutil.normalize_files([("a.sp.jpg", raw)]).page_blobs[0]
+        self.assertEqual(b[3], "g4")
+        self.assertLessEqual(len(b[0]), pdfutil.TARGET_BYTES)
+        self.assertGreaterEqual(max(b[1], b[2]), 1900)
+        self.assertNotEqual(a[0], b[0])      # the second one skipped the server's own cleaning
+
+    def test_a_small_photo_is_never_enlarged(self):
+        from PIL import Image, ImageDraw
+        im = Image.new("RGB", (900, 1200), "white")
+        ImageDraw.Draw(im).text((60, 80), "Small photo", fill="black")
+        b = io.BytesIO(); im.save(b, "JPEG", quality=85)
+        blob = pdfutil.normalize_files([("s.jpg", b.getvalue())]).page_blobs[0]
+        self.assertLessEqual(max(blob[1], blob[2]), 1200)
 
     def test_splitting_keeps_the_small_pages(self):
         out = pdfutil.normalize_files([("a.jpg", self._text_page()), ("b.jpg", self._text_page())])

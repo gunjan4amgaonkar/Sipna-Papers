@@ -15,16 +15,16 @@ from PIL import Image, ImageFilter, ImageOps, UnidentifiedImageError
 
 MAX_FILES = 8
 MAX_PAGES = 15
-LONG_EDGE = 1900          # pixels of the longest side when a page is first read
+LONG_EDGE = 2400          # pixels of the longest side when a page is first read
 MIN_BYTES = 10_000        # a page smaller than this has room to be sharper, so a bigger version is tried first
-TARGET_BYTES = 30_000     # every stored page is squeezed to fit under this size when it can
+TARGET_BYTES = 45_000     # a stored page may use up to this much; sharpness comes first, plain pages are far smaller
 # Tried in order, best-looking first: (longest side in pixels, JPEG quality). The first one that fits wins.
 # Used only for pages that are not plain text (diagrams, photos); text pages are stored as 1-bit fax-style images.
 LADDER = [(1400, 58), (1400, 48), (1280, 46), (1280, 38)]
-BW_EDGES = (1900, 1650, 1450, 1250)   # tried sharpest first; the first that fits 10-30 KB wins
+BW_EDGES = (2400, 2100, 1900, 1650, 1450)   # tried sharpest first; the first that fits the size limit wins (never enlarged)
 BW_EDGE = 1650            # a 1-bit page this tall is about 200 dpi, sharp and easy to read
 BW_THRESHOLD = 150        # grey level (after cleaning) below which a pixel is ink
-AI_EDGE, AI_QUALITY = 1400, 60   # the copy the AI reads; never stored
+AI_EDGE, AI_QUALITY = 1200, 55   # the copy the AI reads; never stored. Smaller = faster to send and read
 MAX_PIXELS = 80_000_000   # refuse absurdly large images (decompression bombs)
 AI_MAX_PAGES = 3          # pages shown to the AI reader
 
@@ -87,7 +87,7 @@ def _to_g4(img: Image.Image, edge: int = BW_EDGE) -> tuple[bytes, int, int]:
     return buf.getvalue()[start:start + count], bw.size[0], bw.size[1]
 
 
-def _to_page(img: Image.Image):
+def _to_page(img: Image.Image, preclean: bool = False):
     """Returns (jpeg for the AI, stored page) where stored page = (bytes, width, height, "g4" | "jpeg")."""
     img = ImageOps.exif_transpose(img)
     if img.mode in ("RGBA", "LA", "P"):
@@ -99,10 +99,11 @@ def _to_page(img: Image.Image):
     if max(w, h) > LONG_EDGE:
         k = LONG_EDGE / max(w, h)
         img = img.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
-    img = _clean_gray(img)
+    img = ImageOps.grayscale(img) if preclean else _clean_gray(img)   # the browser already cleaned its own photos
     ai = _encode(img, AI_EDGE, AI_QUALITY)
     g4 = None
-    for edge in BW_EDGES:               # sharpest page that still fits under 30 KB (pages stay between 10 and 30 KB)
+    long_side = max(img.size)
+    for edge in sorted({min(e, long_side) for e in BW_EDGES}, reverse=True):   # sharpest page that fits the size limit
         try:
             cand = _to_g4(img, edge)
         except Exception:  # pragma: no cover - libtiff missing: fall back to grey JPEG below
@@ -233,8 +234,9 @@ def normalize_files(files: list[tuple[str, bytes]]) -> Normalized:
     pages, ai_pages = [], []    # each page is shrunk right away and the big image is dropped
     for _name, data in files:
         source = _pdf_pages(data) if data[:5] == b"%PDF-" else _image_pages(data)
+        pre = _name.lower().endswith(".sp.jpg") and data[:5] != b"%PDF-"     # made by our own upload page
         for img in source:
-            ai, stored = _to_page(img)
+            ai, stored = _to_page(img, pre)
             ai_pages.append(ai[0])
             pages.append(stored)
             img.close()
