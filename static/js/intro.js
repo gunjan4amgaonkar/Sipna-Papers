@@ -147,13 +147,21 @@
       }
       acc += cw;
     }
-    var tg = clamp((t - TXT0 - 520) / 300);
-    if (tg > 0) {
-      ctx.globalAlpha = tg * 0.85; ctx.fillStyle = "#a09fc0";
-      ctx.font = "600 " + Math.max(13, fs * 0.38) + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("Every paper. Free. No login.", cx, ty + fs * 0.95);
-      ctx.textAlign = "start";
+    // name, letter by letter, with a short glitch as each lands
+    var fs = Math.max(26, Math.min(48, W * 0.09));
+    ctx.font = "800 " + fs + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+    ctx.textBaseline = "middle";
+    var tw = ctx.measureText(word).width, x0 = cx - tw / 2, ty = cy + box / 2 + fs * 1.15, acc = 0;
+    for (i = 0; i < word.length; i++) {
+      var ch = word.charAt(i), cw = ctx.measureText(ch).width;
+      var lk = clamp((t - TXT0 - i * 38) / 260);
+      if (lk > 0 && ch !== " ") {
+        var off = (1 - easeOut(lk)) * 46, gl = lk < 1 ? (Math.random() - 0.5) * 8 : 0;
+        ctx.globalAlpha = lk;
+        if (lk < 1) { ctx.fillStyle = "#19d3ff"; ctx.fillText(ch, x0 + acc + gl + 2, ty - off); ctx.fillStyle = "#ff4fa3"; ctx.fillText(ch, x0 + acc - gl - 2, ty - off); }
+        ctx.fillStyle = "#f5f4ff"; ctx.fillText(ch, x0 + acc, ty - off);
+      }
+      acc += cw;
     }
     ctx.globalAlpha = 1;
     ctx.restore();
