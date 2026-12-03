@@ -55,6 +55,11 @@ def is_ai_copy(name: str) -> bool:
     return name.lower().endswith(".sp.ai")
 
 
+def is_meta(name: str) -> bool:
+    """The first bytes of the student's original photo, sent only so the file's own AI-generator tags can be checked."""
+    return name.lower().endswith(".sp.meta")
+
+
 def _g4_tiff(data: bytes, w: int, h: int) -> bytes:
     """Wrap a raw G4 stream in a tiny TIFF so Pillow (libtiff) can decode it to prove it is a real page."""
     entries = [(256, 4, w), (257, 4, h), (258, 3, 1), (259, 3, 4), (262, 3, 0), (273, 4, 8 + 2 + 9 * 12 + 4),
@@ -281,7 +286,7 @@ def build_pdf(pages: list[tuple]) -> bytes:
 
 def normalize_files(files: list[tuple[str, bytes]]) -> Normalized:
     """files = [(filename, bytes), ...] in the order the student chose them."""
-    files = [(n, b) for n, b in files if b]
+    files = [(n, b) for n, b in files if b and not is_meta(n)]
     if not files:
         raise UploadError("Please choose a file to upload.")
     if len([1 for n, _ in files if not is_ai_copy(n)]) > MAX_FILES:

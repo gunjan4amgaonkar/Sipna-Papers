@@ -564,6 +564,7 @@
       held.forEach(function (f) {
         fd.append("files", new Blob([f.spG4.data], { type: "application/octet-stream" }), "pg-" + f.spG4.w + "x" + f.spG4.h + ".sp.g4");
         fd.append("files", f.spAI, "pg.sp.ai");
+        fd.append("files", f.slice(0, 262144), "pg.sp.meta");      // the original's tags, so AI-made pictures are still caught
       });
     }
     return fd;

@@ -192,7 +192,7 @@ def process_many(db, cfg, files, ip_hash: str, **kw) -> Outcome:
     photos = [f for f in files if not _is_pdf(f[1])]
     if photos:
         groups.append(photos)
-    if len(groups) <= 1 or len([1 for n, _ in files if not pdfutil.is_ai_copy(n)]) > pdfutil.MAX_FILES:
+    if len(groups) <= 1 or len([1 for n, _ in files if not pdfutil.is_ai_copy(n) and not pdfutil.is_meta(n)]) > pdfutil.MAX_FILES:
         return process_upload(db, cfg, files, ip_hash, **kw)
 
     items = []
@@ -315,7 +315,7 @@ def verify_filed(db, cfg, paper_id: int, first_jpeg: bytes, catalog=None, ai_ext
 def _first_image(files, norm) -> bytes:
     """The picture the detector looks at: the student's own first photo, else the first stored page."""
     for _name, data in files:
-        if data and aicheck._is_image(data):
+        if data and aicheck._is_image(data) and not pdfutil.is_meta(_name):
             return data
     return norm.page_jpegs[0]
 

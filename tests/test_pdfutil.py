@@ -205,3 +205,13 @@ def test_a_broken_browser_page_is_refused():
         pdfutil.normalize_files([("pg-1200x1700.sp.g4", g4)])
     with pytest.raises(pdfutil.UploadError):
         pdfutil.normalize_files([("pg-5000x5000.sp.g4", g4), ("pg.sp.ai", ai)])
+
+
+def test_an_ai_tag_in_the_original_is_still_seen_when_the_browser_builds_the_page():
+    import aicheck
+    g4, ai = _browser_page()
+    tagged = make_photo()
+    head = tagged[:2] + b"\xff\xe1" + (len(b"digitalsourcetype/trainedalgorithmicmedia") + 2).to_bytes(2, "big") + b"digitalsourcetype/trainedalgorithmicmedia" + tagged[2:]
+    parts = [("pg-1200x1700.sp.g4", g4), ("pg.sp.ai", ai), ("pg.sp.meta", head[:262144])]
+    assert aicheck.hard_evidence(parts)
+    assert pdfutil.normalize_files(parts).pages == 1      # the extra part never becomes a page
