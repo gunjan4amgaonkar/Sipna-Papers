@@ -429,10 +429,10 @@
 
   // The stored page is built right here (1-bit fax-style G4, the same sharp page the server used to make slowly) together
   // with the small copy the AI reads, so the upload is only ~100 KB and the server just files it.
-  var G4_EDGES = [2400, 2100, 1900, 1650, 1450], G4_MAX = 45000, G4_INK = 150, AI_EDGE = 1200;
+  var G4_INK = 150, AI_EDGE = 1200;
   var g4Promise = null;
   function g4lib() {
-    if (!g4Promise) g4Promise = import("/static/js/g4.js?v=1").catch(function () { return null; });
+    if (!g4Promise) g4Promise = import("/static/js/jb2.js?v=1").catch(function () { return null; });
     return g4Promise;
   }
   function scaled(src, edge) {
@@ -443,17 +443,22 @@
     var x = c.getContext("2d", { willReadFrequently: true }); x.imageSmoothingQuality = "high"; x.drawImage(src, 0, 0, c.width, c.height);
     return c;
   }
-  function buildPage(g4, src) {
-    var tried = {}, i, best = null;
-    for (i = 0; i < G4_EDGES.length; i++) {
-      var c = scaled(src, G4_EDGES[i]), key = c.width + "x" + c.height;
-      if (tried[key]) continue; tried[key] = 1;
+  // The sharpest black-and-white page that fits in about 30 KB: start at the full working size and, if it is bigger,
+  // step down to the size that should fit (the coded size follows the pixel count closely, so two or three tries do it).
+  var PAGE_GOAL = 30000, PAGE_LIMIT = 60000, PAGE_MIN_EDGE = 1400;
+  function buildPage(jb, src) {
+    var edge = WORK_EDGE, last = null, tries = 0;
+    while (tries++ < 4) {
+      var c = scaled(src, edge);
       var d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, n = c.width * c.height, px = new Uint8Array(n), j;
-      for (j = 0; j < n; j++) px[j] = d[j * 4] >= G4_INK ? 1 : 0;
-      best = { data: g4.encodeG4(px, c.width, c.height), w: c.width, h: c.height };
-      if (best.data.length <= G4_MAX) return best;
+      for (j = 0; j < n; j++) px[j] = d[j * 4] < G4_INK ? 1 : 0;
+      last = { data: jb.encodeJB2(px, c.width, c.height), w: c.width, h: c.height };
+      if (last.data.length <= PAGE_GOAL) return last;
+      var next = Math.max(PAGE_MIN_EDGE, Math.floor(Math.max(c.width, c.height) * PAGE_GOAL / last.data.length * 0.97 / 50) * 50);
+      if (next >= Math.max(c.width, c.height)) break;
+      edge = next;
     }
-    return null;                                              // not plain text (a photo or diagram): the server handles it
+    return last && last.data.length <= PAGE_LIMIT ? last : null;     // not plain text (a photo or diagram): the server handles it
   }
 
   // A PDF is read here too (Mozilla's PDF.js, loaded only when a PDF is picked): each page is drawn, cleaned and built
@@ -628,7 +633,7 @@
         if (multi) fd.append("files", new Blob([label]), "grp.sp.grp");           // each PDF is its own upload
         list.forEach(function (f) {
           (f.spPages || [{ g4: f.spG4, ai: f.spAI, meta: f }]).forEach(function (p) {
-            fd.append("files", new Blob([p.g4.data], { type: "application/octet-stream" }), "pg-" + p.g4.w + "x" + p.g4.h + ".sp.g4");
+            fd.append("files", new Blob([p.g4.data], { type: "application/octet-stream" }), "pg-" + p.g4.w + "x" + p.g4.h + ".sp.jb2");
             fd.append("files", p.ai, "pg.sp.ai");
             if (p.meta) fd.append("files", p.meta.slice(0, 262144), "pg.sp.meta");   // the original's tags, so AI-made pictures are still caught
           });

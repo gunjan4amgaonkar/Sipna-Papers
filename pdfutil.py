@@ -46,8 +46,8 @@ class Normalized:
     sha256: str
 
 
-_G4_NAME = re.compile(r"^pg-(\d{3,4})x(\d{3,4})\.sp\.g4$")
-PREBUILT_MAX_BYTES = 120_000      # a page the browser built; far above TARGET_BYTES, only a sanity limit
+_G4_NAME = re.compile(r"^pg-(\d{3,4})x(\d{3,4})\.sp\.(g4|jb2)$")     # a finished page made in the browser
+PREBUILT_MAX_BYTES = 120_000      # only a sanity limit; the browser aims for 30 KB a page
 AI_COPY_MAX_BYTES = 400_000
 
 
@@ -58,6 +58,14 @@ def is_ai_copy(name: str) -> bool:
 def is_meta(name: str) -> bool:
     """The first bytes of the student's original photo, sent only so the file's own AI-generator tags can be checked."""
     return name.lower().endswith(".sp.meta")
+
+
+def _jb2_stream(coded: bytes, w: int, h: int) -> bytes:
+    """The embedded JBIG2 stream for one page: a page-information segment and one generic-region segment. The headers are
+    written here, never taken from the upload, so a student's file can only ever contribute the coded picture data."""
+    page = struct.pack(">IBBBI", 0, 48, 0, 1, 19) + struct.pack(">IIIIBH", w, h, 0, 0, 0, 0)
+    region = (struct.pack(">IIIIB", w, h, 0, 0, 0) + b"\x00" + struct.pack(">bbbbbbbb", 3, -1, -3, -1, 2, -2, -2, -2) + coded)
+    return page + struct.pack(">IBBBI", 1, 38, 0, 1, len(region)) + region
 
 
 def is_marker(name: str) -> bool:
@@ -98,10 +106,16 @@ def check_ai_copy(data: bytes) -> bytes:
     return data
 
 
-def check_prebuilt_page(data: bytes, w: int, h: int) -> tuple:
+def check_prebuilt_page(data: bytes, w: int, h: int, kind: str = "g4") -> tuple:
     """A page the upload screen built in the browser: accept it only if it is a small, real, readable 1-bit page."""
     if not (300 <= w <= 3200 and 300 <= h <= 3200) or not data or len(data) > PREBUILT_MAX_BYTES:
         raise UploadError("One of the files is not a valid photo.")
+    if kind == "jb2":
+        # JBIG2 picture data always ends with the 0xFF 0xAC marker. The headers are added by us (see _jb2_stream), so
+        # whatever the bytes are they can only decode to some black-and-white picture, never to anything else.
+        if len(data) < 16 or data[-2:] != b"\xff\xac":
+            raise UploadError("One of the files is not a valid photo.")
+        return (data, w, h, "jb2")
     tail = int.from_bytes(data[-5:], "big")      # a complete stream ends with the end-of-block marker (then padding)
     if not any((tail >> k) & 0xFFFFFF == 0x001001 for k in range(8)):
         raise UploadError("One of the files is not a valid photo.")
@@ -272,7 +286,11 @@ def build_pdf(pages: list[tuple]) -> bytes:
         ).encode())
         stream = f"q {pw} 0 0 {ph} 0 0 cm /Im0 Do Q".encode()
         add(content_no, b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
-        if kind == "g4":
+        if kind == "jb2":
+            data = _jb2_stream(data, w, h)
+            head = (f"<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceGray "
+                    f"/BitsPerComponent 1 /Filter /JBIG2Decode /Length {len(data)} >>\nstream\n").encode()
+        elif kind == "g4":
             head = (f"<< /Type /XObject /Subtype /Image /Width {w} /Height {h} /ColorSpace /DeviceGray "
                     f"/BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns {w} /Rows {h} /BlackIs1 true >> "
                     f"/Length {len(data)} >>\nstream\n").encode()
@@ -313,7 +331,7 @@ def normalize_files(files: list[tuple[str, bytes]]) -> Normalized:
             if i < len(files) and is_ai_copy(files[i][0]):
                 ai = check_ai_copy(files[i][1])
                 i += 1
-            pages.append(check_prebuilt_page(data, int(built.group(1)), int(built.group(2))))
+            pages.append(check_prebuilt_page(data, int(built.group(1)), int(built.group(2)), built.group(3)))
             if ai is None:
                 raise UploadError("One of the files is not a valid photo.")
             ai_pages.append(ai)

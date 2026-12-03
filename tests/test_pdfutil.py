@@ -223,3 +223,45 @@ def test_a_pdf_built_in_the_browser_can_have_more_pages_than_the_file_limit():
     for _ in range(pdfutil.MAX_FILES + 5):
         parts += [("pg-1200x1700.sp.g4", g4), ("pg.sp.ai", ai)]
     assert pdfutil.normalize_files(parts).pages == pdfutil.MAX_FILES + 5
+
+
+# ---- JBIG2 pages (the smaller format the upload screen now builds)
+_JB2_SAMPLE = bytes.fromhex(
+    "abdcf26d13b49f48a9db8888fa20679683021ffd0acaa5c9f53c803d139f1e6cc87d15d9ff7f80745d79013ff17541f4"
+    "919577e0626571489240f9faaf6b5be604e7de3d07703f5f28bc9fcd5b7c26c46ca6d83060c1890fff7be7cbfd949e49"
+    "ef1e3c78fc2dec01e05d02e8f1e3c78ef24979c0c07c298647bd7e0f44dce9ef879194be09f59ba725aad2487660c183"
+    "063ef980da610f6cb253e7cf9f4909fd5477ca231cf9f3e91a91c37b4be271cf9f3e91a657b6fc2559f3e7cfa479af50"
+    "309714e366cd9c13dcdad6dec1132952a54abc28862dba9f5f2952a53f131c8cfcfd2f94a952af10cca0c6c614a952a5"
+    "5d476f79d3e2bff76a8ac402e177ffac"
+)
+
+
+def _jb2_sample_bitmap():
+    import numpy as np
+    a = np.zeros((320, 320), np.uint8)
+    for y in range(20, 300, 14):
+        a[y:y + 3, 20:300 - (y % 5) * 10] = 1
+    for x in range(30, 300, 37):
+        a[40:280, x:x + 2] = 1
+    return a
+
+
+def test_a_jbig2_page_becomes_a_pdf_that_a_pdf_reader_draws_exactly():
+    import numpy as np
+    import pypdfium2 as pdfium
+    ai = _browser_page()[1]
+    out = pdfutil.normalize_files([("pg-320x320.sp.jb2", _JB2_SAMPLE), ("pg.sp.ai", ai)])
+    assert out.pages == 1 and out.page_blobs[0][3] == "jb2" and b"/JBIG2Decode" in out.pdf
+    page = pdfium.PdfDocument(out.pdf)[0]
+    picture = next(page.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_IMAGE])).get_bitmap()     # the decoded page itself
+    shown = np.asarray(picture.to_pil().convert("L")) < 128
+    assert int((shown != (_jb2_sample_bitmap() == 1)).sum()) == 0
+
+
+def test_a_jbig2_page_without_its_end_marker_is_refused():
+    import pytest
+    ai = _browser_page()[1]
+    with pytest.raises(pdfutil.UploadError):
+        pdfutil.normalize_files([("pg-320x320.sp.jb2", _JB2_SAMPLE[:-2]), ("pg.sp.ai", ai)])
+    with pytest.raises(pdfutil.UploadError):
+        pdfutil.normalize_files([("pg-320x320.sp.jb2", _JB2_SAMPLE)])
