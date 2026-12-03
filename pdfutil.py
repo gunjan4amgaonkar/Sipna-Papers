@@ -15,11 +15,13 @@ from PIL import Image, ImageFilter, ImageOps, UnidentifiedImageError
 
 MAX_FILES = 8
 MAX_PAGES = 15
-LONG_EDGE = 1700          # pixels of the longest side when a page is first read
+LONG_EDGE = 1900          # pixels of the longest side when a page is first read
+MIN_BYTES = 10_000        # a page smaller than this has room to be sharper, so a bigger version is tried first
 TARGET_BYTES = 30_000     # every stored page is squeezed to fit under this size when it can
 # Tried in order, best-looking first: (longest side in pixels, JPEG quality). The first one that fits wins.
 # Used only for pages that are not plain text (diagrams, photos); text pages are stored as 1-bit fax-style images.
 LADDER = [(1400, 58), (1400, 48), (1280, 46), (1280, 38)]
+BW_EDGES = (1900, 1650, 1450, 1250)   # tried sharpest first; the first that fits 10-30 KB wins
 BW_EDGE = 1650            # a 1-bit page this tall is about 200 dpi, sharp and easy to read
 BW_THRESHOLD = 150        # grey level (after cleaning) below which a pixel is ink
 AI_EDGE, AI_QUALITY = 1400, 60   # the copy the AI reads; never stored
@@ -69,11 +71,11 @@ def _encode(img: Image.Image, edge: int, quality: int) -> tuple[bytes, int, int]
     return buf.getvalue(), img.size[0], img.size[1]
 
 
-def _to_g4(img: Image.Image) -> tuple[bytes, int, int]:
+def _to_g4(img: Image.Image, edge: int = BW_EDGE) -> tuple[bytes, int, int]:
     """1-bit CCITT Group 4: the format fax machines use. A full page of text is typically 15-30 KB."""
     w, h = img.size
-    if max(w, h) > BW_EDGE:
-        k = BW_EDGE / max(w, h)
+    if max(w, h) > edge:
+        k = edge / max(w, h)
         img = img.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
     img = img.filter(ImageFilter.GaussianBlur(0.5))
     bw = img.point(lambda v: 255 if v >= BW_THRESHOLD else 0).convert("1")
@@ -100,10 +102,14 @@ def _to_page(img: Image.Image):
     img = _clean_gray(img)
     ai = _encode(img, AI_EDGE, AI_QUALITY)
     g4 = None
-    try:
-        g4 = _to_g4(img)
-    except Exception:  # pragma: no cover - libtiff missing: fall back to grey JPEG below
-        pass
+    for edge in BW_EDGES:               # sharpest page that still fits under 30 KB (pages stay between 10 and 30 KB)
+        try:
+            cand = _to_g4(img, edge)
+        except Exception:  # pragma: no cover - libtiff missing: fall back to grey JPEG below
+            break
+        g4 = cand                       # each step is smaller, so the last one tried is the smallest
+        if len(cand[0]) <= TARGET_BYTES:
+            break
     if g4 and len(g4[0]) <= TARGET_BYTES:
         return ai, (g4[0], g4[1], g4[2], "g4")
     best = None

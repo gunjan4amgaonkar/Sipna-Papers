@@ -323,7 +323,7 @@
   var held = [];
   var canSet = typeof DataTransfer !== "undefined";
 
-  function mb(bytes) { return (bytes / 1048576).toFixed(1) + " MB"; }
+  function mb(bytes) { return bytes < 1048576 ? Math.max(1, Math.round(bytes / 1024)) + " KB" : (bytes / 1048576).toFixed(1) + " MB"; }
   function sameFile(a, b) { return a.name === b.name && a.size === b.size && a.lastModified === b.lastModified; }
 
   function syncInput() {
@@ -345,7 +345,7 @@
       var ico = document.createElement("span"); ico.className = "f-ico"; ico.textContent = f.type === "application/pdf" ? "📄" : "🖼️";
       var name = document.createElement("span"); name.className = "f-name";
       name.textContent = f.type === "application/pdf" ? "PDF" : "Photo";
-      var size = document.createElement("span"); size.className = "f-size"; size.textContent = mb(f.size);
+      var size = document.createElement("span"); size.className = "f-size"; size.textContent = f.spSaved ? mb(f.size) + " (was " + mb(f.spSaved.from) + ")" : mb(f.size);
       name.appendChild(size);
       var wrap = document.createElement("span"); wrap.className = "f-wrap"; wrap.appendChild(ico);
       li.appendChild(wrap); li.appendChild(name);
@@ -381,30 +381,84 @@
     input.required = held.length === 0 && preparing === 0;
   }
 
-  // ---------------------------------------------------------------- shrink big photos before uploading
-  // No cropping. Photos above 300 KB are scaled down in the browser (same size the server keeps)
-  // so they upload quickly on mobile data. If anything goes wrong the original photo is used.
+  // ---------------------------------------------------------------- compress every photo the moment it is picked
+  // Each photo is turned into a clean grey page (shadows flattened, paper white) and squeezed to 10-30 KB right here
+  // in the browser, so almost nothing is uploaded. No cropping. If anything goes wrong the original photo is used.
   var IMG_TYPE = /^image\/(jpeg|png|webp)$/;
-  var EDGE = 1700, SHRINK_OVER = 300 * 1024;
+  var MAX_BYTES = 30000, MIN_BYTES = 10000;
+
+  function cleanGray(ctx, w, h) {
+    // grey + simple shadow flattening: divide by a blurred copy, then stretch so paper = white and ink = black
+    var img = ctx.getImageData(0, 0, w, h), d = img.data, n = w * h, i, g = new Uint8ClampedArray(n);
+    for (i = 0; i < n; i++) g[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
+    var sw = Math.max(1, Math.round(w / 16)), sh = Math.max(1, Math.round(h / 16));
+    var sc = document.createElement("canvas"); sc.width = sw; sc.height = sh;
+    var sx = sc.getContext("2d"); sx.drawImage(ctx.canvas, 0, 0, sw, sh);
+    var sd = sx.getImageData(0, 0, sw, sh).data, bg = new Float32Array(sw * sh), x, y;
+    for (i = 0; i < sw * sh; i++) bg[i] = (sd[i * 4] * 77 + sd[i * 4 + 1] * 150 + sd[i * 4 + 2] * 29) >> 8;
+    var mx = new Float32Array(sw * sh);                       // 5x5 max filter = the paper brightness around each spot
+    for (y = 0; y < sh; y++) for (x = 0; x < sw; x++) {
+      var m = 0;
+      for (var yy = Math.max(0, y - 2); yy <= Math.min(sh - 1, y + 2); yy++)
+        for (var xx = Math.max(0, x - 2); xx <= Math.min(sw - 1, x + 2); xx++) if (bg[yy * sw + xx] > m) m = bg[yy * sw + xx];
+      mx[y * sw + x] = Math.max(m, 40);
+    }
+    for (y = 0; y < h; y++) {
+      var fy = Math.min(sh - 1, y * sh / h), y0 = Math.floor(fy), y1 = Math.min(sh - 1, y0 + 1), ty = fy - y0;
+      for (x = 0; x < w; x++) {
+        var fx = Math.min(sw - 1, x * sw / w), x0 = Math.floor(fx), x1 = Math.min(sw - 1, x0 + 1), tx = fx - x0;
+        var b = (mx[y0 * sw + x0] * (1 - tx) + mx[y0 * sw + x1] * tx) * (1 - ty) + (mx[y1 * sw + x0] * (1 - tx) + mx[y1 * sw + x1] * tx) * ty;
+        var v = Math.min(1, g[y * w + x] / b) * 255;
+        v = (v - 70) * (255 / (232 - 70));
+        g[y * w + x] = v < 0 ? 0 : v > 255 ? 255 : v;
+      }
+    }
+    for (i = 0; i < n; i++) { d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = g[i]; d[i * 4 + 3] = 255; }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  function toBlob(c, q) { return new Promise(function (r) { c.toBlob(r, "image/jpeg", q); }); }
+
+  // The size search below is the compress-to-kb library (MIT, (c) 2026 teasoup90), loaded only when a photo is picked.
+  var libPromise = null;
+  function lib() {
+    if (!libPromise) libPromise = import("/static/js/compress-to-kb.js?v=1").catch(function () { return null; });
+    return libPromise;
+  }
 
   function prepare(file) {
     return new Promise(function (resolve) {
-      if (!file || !IMG_TYPE.test(file.type) || file.size <= SHRINK_OVER || !window.HTMLCanvasElement) return resolve(file);
-      var url = URL.createObjectURL(file), im = new Image();
-      var timer = window.setTimeout(function () { URL.revokeObjectURL(url); resolve(file); }, 8000);
-      function give(f) { window.clearTimeout(timer); URL.revokeObjectURL(url); resolve(f); }
+      if (!file || !IMG_TYPE.test(file.type) || !window.HTMLCanvasElement) return resolve(file);
+      var url = URL.createObjectURL(file), im = new Image(), done = false;
+      var timer = window.setTimeout(function () { give(file); }, 30000);
+      function give(f) { if (done) return; done = true; window.clearTimeout(timer); URL.revokeObjectURL(url); resolve(f); }
       im.onload = function () {
-        try {
-          var k = Math.min(1, EDGE / Math.max(im.naturalWidth, im.naturalHeight));
-          var c = document.createElement("canvas");
-          c.width = Math.max(1, Math.round(im.naturalWidth * k)); c.height = Math.max(1, Math.round(im.naturalHeight * k));
-          var ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
-          ctx.drawImage(im, 0, 0, c.width, c.height);
-          c.toBlob(function (blob) {
-            if (!blob || blob.size >= file.size) return give(file);
-            give(new File([blob], file.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg", lastModified: file.lastModified }));
-          }, "image/jpeg", 0.8);
-        } catch (e) { give(file); }
+        lib().then(function (m) {
+          if (!m) return give(file);
+          // 1. clean grey page at a sensible working size (paper white, shadows gone)
+          var k = Math.min(1, 1300 / Math.max(im.naturalWidth, im.naturalHeight));
+          var src = document.createElement("canvas");
+          src.width = Math.max(1, Math.round(im.naturalWidth * k)); src.height = Math.max(1, Math.round(im.naturalHeight * k));
+          var ctx = src.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, src.width, src.height);
+          ctx.drawImage(im, 0, 0, src.width, src.height);
+          cleanGray(ctx, src.width, src.height);
+          // 2. let the library find the best quality / size that lands between 10 and 30 KB
+          var tmp = document.createElement("canvas"), tctx = tmp.getContext("2d");
+          function encode(w, h, q) {
+            tmp.width = w; tmp.height = h;
+            tctx.imageSmoothingQuality = "high";
+            tctx.drawImage(src, 0, 0, w, h);
+            return toBlob(tmp, q);
+          }
+          return m.searchTarget(encode, src.width, src.height, {
+            maxBytes: MAX_BYTES, minBytes: MIN_BYTES, minSide: 700, maxUpscale: 1, minQuality: 0.3, maxQuality: 0.9, qualitySteps: 5, maxScaleRounds: 4
+          }).then(function (r) {
+            if (!r || !r.blob || r.blob.size >= file.size) return give(file);
+            var f = new File([r.blob], file.name.replace(/\.[^.]*$/, "") + ".jpg", { type: "image/jpeg", lastModified: file.lastModified });
+            f.spSaved = { from: file.size, to: r.blob.size };
+            give(f);
+          });
+        }).catch(function () { give(file); });
       };
       im.onerror = function () { give(file); };
       im.src = url;
