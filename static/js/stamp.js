@@ -4,13 +4,12 @@
    No words on the stamp. It never blocks taps (pointer-events: none) and is skipped for reduced motion. */
 (function () {
   "use strict";
-  var KEY = "sp_papers_seen", started = false, go = null;
+  var KEY = "sp_papers_session", started = false, go = null;
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
   // prepare() puts the dark backdrop over the page at once, so the home page is never glimpsed. go() then runs the show.
   function prepare() {
     if (started) return; started = true;
-    try { localStorage.setItem(KEY, "1"); } catch (e) {}
     var cv = document.createElement("canvas");
     cv.setAttribute("aria-hidden", "true");
     var st = cv.style;
@@ -169,10 +168,10 @@
     return false;
   }
   function boot() {
-    var seen = false;
-    try { seen = !!localStorage.getItem(KEY); } catch (e) { return; }
+    var seen = false;                                                        // plays every time the app is opened, not on each page inside it
+    try { seen = !!sessionStorage.getItem(KEY); sessionStorage.setItem(KEY, "1"); } catch (e) { return; }
     var intro = introRunning();                                              // intro.js runs first and draws synchronously
-    if (!intro && seen) return;                                              // nothing to follow, and already shown once
+    if (!intro && seen) return;
     prepare();                                                               // backdrop goes up now, under the intro's own canvas
     if (!intro) return go();
     var fired = false;
