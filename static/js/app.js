@@ -42,10 +42,16 @@
     return Promise.resolve(done(false));
   }
   function startInstall(ev) {
-    try {
-      ev.prompt();                                           // the browser's own one-tap confirm; no page can skip it
-      ev.userChoice.then(function () {}, function () {}).then(function () { window.spInstallEvent = null; });
-    } catch (e) { window.spInstallEvent = null; installHelp(); }
+    // The browser's own one-tap confirm. Whatever happens, the person sees an answer under the icon.
+    var p;
+    try { p = ev.prompt(); } catch (e) { p = Promise.reject(e); }
+    window.spInstallEvent = null;                            // Chrome allows one prompt per event; a new one arrives later
+    Promise.resolve(p).then(function () { return ev.userChoice; }).then(function (r) {
+      if (r && r.outcome === "accepted") tipUnder("Installing\u2026 \u2713", 3000);
+      else tipUnder("Install cancelled. Tap the icon again when you want it.", 3500);
+    }, function (err) {
+      tipUnder("Chrome could not open the install box (" + ((err && (err.name || err.message)) || "unknown") + "). Reload the page and tap again.", 7000);
+    });
   }
   var pendingTap = 0, notReadyTimer = null;
   function markReady() { if (installBtn) installBtn.classList.add("ready"); }
