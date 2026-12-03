@@ -47,23 +47,33 @@
       ev.userChoice.then(function () {}, function () {}).then(function () { window.spInstallEvent = null; });
     } catch (e) { window.spInstallEvent = null; installHelp(); }
   }
+  var pendingTap = 0, notReadyTimer = null;
+  function markReady() { if (installBtn) installBtn.classList.add("ready"); }
+  if (window.spInstallEvent) markReady();
+  // Chrome sometimes says "installable" a few seconds after the page opens. If the person already tapped, go on straight
+  // away (a tap stays valid for about 5 seconds); if the tap is older, say it is ready now.
+  window.addEventListener("sp-install-ready", function () {
+    markReady();
+    window.clearTimeout(notReadyTimer);
+    var waited = Date.now() - pendingTap;
+    if (!pendingTap) return;
+    if (waited < 4500) { hideTip(); startInstall(window.spInstallEvent); }
+    else if (waited < 120000) tipUnder("Ready \u2014 tap the icon now", 4000);
+    pendingTap = 0;
+  });
   if (installBtn) {
     installBtn.addEventListener("click", function () {
       if (asApp) return tipUnder("You are using the app already \u2713", 3000);
       if (window.spInstallEvent) return startInstall(window.spInstallEvent);
-      // the browser has not said "ready" yet: give it a moment before showing the manual steps
-      tipUnder("Getting the app ready\u2026", 3200);
-      var tries = 0;
-      (function wait() {
-        if (window.spInstallEvent) { hideTip(); return startInstall(window.spInstallEvent); }
-        if (++tries >= 15) {
-          hideTip();
-          var ua = navigator.userAgent || "";
-          if (/iPhone|iPad|iPod|FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/i.test(ua)) return installHelp();   // no install box exists there
-          return whyNotReady().then(function (why) { tipUnder(why, 5000); });
-        }
-        window.setTimeout(wait, 200);
-      })();
+      pendingTap = Date.now();
+      tipUnder("Getting the app ready\u2026", 4500);
+      window.clearTimeout(notReadyTimer);
+      notReadyTimer = window.setTimeout(function () {
+        if (window.spInstallEvent) return;
+        var ua = navigator.userAgent || "";
+        if (/iPhone|iPad|iPod|FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/i.test(ua)) { pendingTap = 0; return installHelp(); }   // no install box exists there
+        whyNotReady().then(function (why) { tipUnder(why + " (Stay on this page: it will say when it is ready.)", 6000); });
+      }, 4600);
     });
   }
   if (helpSheet) {
