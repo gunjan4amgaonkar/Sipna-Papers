@@ -32,7 +32,7 @@
   if (installBtn) {
     installBtn.addEventListener("click", function () {
       var ev = window.spInstallEvent;
-      if (asApp) return tipUnder("You are using the app already \u2713", 2000);
+      if (asApp) return tipUnder("You are using the app already \u2713", 3000);
       if (!ev) return installHelp();
       ev.prompt();
       ev.userChoice.then(function () {}, function () {}).then(function () { window.spInstallEvent = null; });
@@ -66,12 +66,14 @@
     tipEl.style.setProperty("--arrow", Math.round(center - left) + "px");
     installBtn.classList.add("nudge");
     window.clearTimeout(tipTimer);
-    tipTimer = window.setTimeout(function () { tipEl.hidden = true; installBtn.classList.remove("nudge"); }, ms || 2000);
+    tipTimer = window.setTimeout(function () { tipEl.hidden = true; installBtn.classList.remove("nudge"); }, ms || 3000);
   }
+  // Shown every time the site is opened (not again for each page you open inside it). Inside the installed app it
+  // says thanks instead, so it is always there to see.
   function installNudge() {
-    if (!installBtn || asApp) return;
-    try { if (sessionStorage.getItem("sp_nudge")) return; sessionStorage.setItem("sp_nudge", "1"); } catch (e) {}
-    tipUnder("Install the app for faster, smoother use", 2000);
+    if (!installBtn) return;
+    try { if (document.referrer && new URL(document.referrer).host === location.host) return; } catch (e) {}
+    tipUnder(asApp ? "Thanks for using the app \u2713" : "Install the app for faster, smoother use", 3000);
   }
   (function waitQuiet() {
     var quiet = 0, ticks = 0;
