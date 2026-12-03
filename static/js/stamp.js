@@ -4,10 +4,11 @@
    No words on the stamp. It never blocks taps (pointer-events: none) and is skipped for reduced motion. */
 (function () {
   "use strict";
-  var KEY = "sp_papers_seen", started = false;
+  var KEY = "sp_papers_seen", started = false, go = null;
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-  function start() {
+  // prepare() puts the dark backdrop over the page at once, so the home page is never glimpsed. go() then runs the show.
+  function prepare() {
     if (started) return; started = true;
     try { localStorage.setItem(KEY, "1"); } catch (e) {}
     var cv = document.createElement("canvas");
@@ -157,8 +158,9 @@
       raf = requestAnimationFrame(frame);
     }
     scene(0, false);                                                         // cover the page at once, no flash
-    window.setTimeout(end, 7000);
-    raf = requestAnimationFrame(frame);
+    var ran = false;
+    go = function () { if (ran) return; ran = true; window.setTimeout(end, 7000); raf = requestAnimationFrame(frame); };
+    window.setTimeout(function () { if (!ran) end(); }, 20000);
   }
 
   function introRunning() {
@@ -167,17 +169,21 @@
     return false;
   }
   function boot() {
-    // Plays every time the SP intro plays. Someone who never saw this opening (and skipped the intro) sees it once.
-    window.addEventListener("sp-intro-end", function () { window.setTimeout(start, 30); }, { once: true });
     var seen = false;
     try { seen = !!localStorage.getItem(KEY); } catch (e) { return; }
-    if (seen) return;
+    var intro = introRunning();                                              // intro.js runs first and draws synchronously
+    if (!intro && seen) return;                                              // nothing to follow, and already shown once
+    prepare();                                                               // backdrop goes up now, under the intro's own canvas
+    if (!intro) return go();
+    var fired = false;
+    function run() { if (fired) return; fired = true; window.setTimeout(go, 30); }
+    window.addEventListener("sp-intro-end", run, { once: true });
     var waited = 0;
     (function watch() {
-      if (started) return;
-      if (!introRunning()) return window.setTimeout(start, waited === 0 ? 500 : 120);
+      if (fired) return;
+      if (!introRunning()) return window.setTimeout(run, 150);
       waited += 100;
-      if (waited > 6000) return start();
+      if (waited > 6000) return run();
       window.setTimeout(watch, 100);
     })();
   }
