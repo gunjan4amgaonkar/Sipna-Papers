@@ -178,6 +178,7 @@
     window.removeEventListener("resize", size);
     if (cv.parentNode) cv.parentNode.removeChild(cv);
     root.style.overflow = prevOverflow;
+    try { window.dispatchEvent(new Event("sp-intro-end")); } catch (e) {}
   }
   cv.addEventListener("click", end);
   setTimeout(end, TOTAL + 400);
