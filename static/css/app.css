@@ -115,6 +115,9 @@ button { font-family: inherit; }
 }
 .install { color: var(--lime); }
 :root[data-theme="light"] .install { color: var(--green); }
+.install.nudge { animation: nudge-ring 1s ease-out 2; }
+@keyframes nudge-ring { 0% { box-shadow: 0 0 0 0 rgba(150, 120, 255, 0.7); } 100% { box-shadow: 0 0 0 14px rgba(150, 120, 255, 0); } }
+@media (prefers-reduced-motion: reduce) { .install.nudge { animation: none; } }
 
 /* ------------------------------------------------------------ bottom tab bar (the phone "app" feel) */
 .tabbar {
@@ -584,3 +587,15 @@ li.paper.just-added { animation: new-glow 1.6s ease-in-out 3; }
   50% { transform: scale(1.03); box-shadow: 0 0 0 10px rgba(240, 72, 158, 0); filter: brightness(1.25); }
 }
 @media (prefers-reduced-motion: reduce) { #submit-btn.blink { animation: none; box-shadow: 0 0 0 3px rgba(240, 72, 158, 0.6); } }
+
+.tag-unverified{display:inline-block;margin-left:.5rem;padding:.05rem .5rem;border-radius:999px;font-size:.72rem;font-weight:600;
+  color:#8a5a00;background:#fff3d6;border:1px solid #f0cf85;vertical-align:middle;cursor:help}
+html[data-theme="dark"] .tag-unverified{color:#ffd88a;background:#3a2f12;border-color:#6b5420}
+
+.sheet { position: fixed; inset: 0; z-index: 90; display: grid; align-items: end; justify-items: center; padding: 16px; background: rgba(5, 5, 14, 0.55); }
+.sheet[hidden] { display: none; }
+.sheet-card { width: min(440px, 100%); padding: 22px 20px 20px; border-radius: 20px; background: var(--bg-card, var(--bg)); color: var(--ink); border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35); }
+.sheet-card h2 { margin: 0 0 8px; font-size: 1.15rem; }
+.sheet-card p { margin: 0 0 16px; color: var(--muted); line-height: 1.5; }
+.sheet-card .nav-cta { border: 0; cursor: pointer; font: inherit; font-weight: 800; }
+@media (min-width: 700px) { .sheet { align-items: center; } }

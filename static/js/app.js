@@ -14,31 +14,67 @@
       navigator.serviceWorker.register("/sw.js").catch(function () {});
     });
   }
-  var deferredInstall = null;
-  var installBtn = $("#install-btn");
-  window.addEventListener("beforeinstallprompt", function (e) {
-    e.preventDefault();
-    deferredInstall = e;
-    if (installBtn) installBtn.hidden = false;
-  });
+  // The install button is always there (unless the app is already open as an installed app). One tap opens the
+  // browser's own install box when it is ready; otherwise a short sheet shows the two taps this phone or browser needs.
+  var installBtn = $("#install-btn"), helpSheet = $("#install-help");
+  var asApp = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+  if (installBtn && asApp) installBtn.hidden = true;
+  function installHelp() {
+    var ua = navigator.userAgent || "", text;
+    if (/FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/i.test(ua)) text = "This page is open inside another app. Open it in Chrome (or Safari on iPhone) first, then tap this button again.";
+    else if (/iPhone|iPad|iPod/i.test(ua)) text = "In Safari, tap the Share button, then choose \u201cAdd to Home Screen\u201d.";
+    else if (/Android/i.test(ua)) text = "Tap the browser menu (the three dots), then choose \u201cInstall app\u201d or \u201cAdd to Home screen\u201d.";
+    else text = "Click the install icon at the right end of the address bar, or open the browser menu and choose \u201cInstall Sipna Papers\u201d.";
+    var t = $("#ih-text"); if (t) t.textContent = text;
+    if (helpSheet) { helpSheet.hidden = false; var c = $("#ih-close"); if (c) c.focus(); }
+  }
+  function closeHelp() { if (helpSheet) helpSheet.hidden = true; }
   if (installBtn) {
     installBtn.addEventListener("click", function () {
-      if (!deferredInstall) return;
-      deferredInstall.prompt();
-      deferredInstall.userChoice.finally(function () { deferredInstall = null; installBtn.hidden = true; });
+      var ev = window.spInstallEvent;
+      if (!ev) return installHelp();
+      ev.prompt();
+      ev.userChoice.then(function () {}, function () {}).then(function () { window.spInstallEvent = null; });
     });
   }
-  window.addEventListener("appinstalled", function () { if (installBtn) installBtn.hidden = true; });
+  if (helpSheet) {
+    helpSheet.addEventListener("click", function (e) { if (e.target === helpSheet || (e.target.id === "ih-close")) closeHelp(); });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeHelp(); });
+  }
+  window.addEventListener("appinstalled", function () { if (installBtn) installBtn.hidden = true; closeHelp(); });
+
+  // A short nudge, once per visit: "install the app". It waits until the opening animations are finished.
+  function overlayRunning() {
+    var cs = document.querySelectorAll("canvas"), i;
+    for (i = 0; i < cs.length; i++) if (cs[i].style.zIndex === "2147483647") return true;
+    return false;
+  }
+  function installNudge() {
+    if (!installBtn || installBtn.hidden) return;
+    try { if (sessionStorage.getItem("sp_nudge")) return; sessionStorage.setItem("sp_nudge", "1"); } catch (e) {}
+    toast("Install the app for faster, smoother use", 2000);
+    installBtn.classList.add("nudge");
+    window.setTimeout(function () { installBtn.classList.remove("nudge"); }, 2000);
+  }
+  (function waitQuiet() {
+    var quiet = 0, ticks = 0;
+    (function tick() {
+      ticks++;
+      quiet = overlayRunning() ? 0 : quiet + 300;
+      if (quiet >= 900 || ticks > 50) return window.setTimeout(installNudge, 300);
+      window.setTimeout(tick, 300);
+    })();
+  })();
 
   // ---------------------------------------------------------------- toast
   var toastEl = $("#toast");
   var toastTimer = null;
-  function toast(msg) {
+  function toast(msg, ms) {
     if (!toastEl) return;
     toastEl.textContent = msg;
     toastEl.hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { toastEl.hidden = true; }, 1800);
+    toastTimer = setTimeout(function () { toastEl.hidden = true; }, ms || 1800);
   }
 
   // ---------------------------------------------------------------- theme toggle
