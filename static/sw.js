@@ -1,7 +1,7 @@
 // Keeps the app installable and the look instant on repeat visits.
 // Pages and papers are never cached, so students always see the newest papers.
-const CACHE = "sipna-papers-v3";
-const ASSETS = ["/static/css/app.css?v=3", "/static/js/app.js?v=3", "/static/js/theme.js?v=1", "/static/icons/icon-192.png", "/offline"];
+const CACHE = "sipna-papers-v65";
+const ASSETS = ["/static/waking.html", "/static/css/waking.css?v=1", "/static/js/waking.js?v=1", "/static/icons/logo.svg", "/static/css/app.css?v=29", "/static/js/app.js?v=47", "/static/js/theme.js?v=1", "/static/js/intro.js?v=5", "/static/js/stamp.js?v=3", "/static/js/compress-to-kb.js?v=1", "/static/js/jb2.js?v=1", "/static/js/install.js?v=2", "/static/icons/icon-192.png", "/offline"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -26,6 +26,20 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (req.mode === "navigate" && !url.pathname.startsWith("/paper/") && !url.pathname.startsWith("/admin")) {
-    event.respondWith(fetch(req).catch(() => caches.match("/offline")));
+    // The free server sleeps when nobody uses it and can take a while to start. If the page has not come within
+    // 3 seconds, show the "waking up" screen right away; it opens the real page as soon as the server answers.
+    if (url.searchParams.has("awake")) {
+      event.respondWith(fetch(req).catch(() => caches.match("/offline")));
+      return;
+    }
+    event.respondWith(new Promise((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        caches.match("/static/waking.html").then((page) => { if (page && !settled) { settled = true; resolve(page); } });
+      }, 3000);
+      fetch(req).then((res) => { if (!settled) { settled = true; clearTimeout(timer); resolve(res); } },
+        () => { if (!settled) { settled = true; clearTimeout(timer); caches.match("/offline").then(resolve); } });
+    }));
   }
 });
