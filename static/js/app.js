@@ -28,6 +28,19 @@
     tipUnder(text, 3000);
   }
   function closeHelp() { if (helpSheet) helpSheet.hidden = true; }
+  // Chrome only offers the install box in a normal tab on the phone version of the site, so say which one is wrong.
+  function whyNotReady() {
+    var ua = navigator.userAgent || "", touch = (navigator.maxTouchPoints || 0) > 0 && Math.min(screen.width, screen.height) < 700;
+    if (touch && !/Mobile/i.test(ua)) return Promise.resolve("Chrome is showing the desktop site. Turn off \u201cDesktop site\u201d in the Chrome menu, then tap again.");
+    var done = function (priv) {
+      return priv ? "This is a private (incognito) tab. Open the site in a normal Chrome tab, then tap again."
+                  : "Install box not ready yet. Reload the page and tap again. Already installed? Open Papers from your home screen.";
+    };
+    if (navigator.storage && navigator.storage.estimate) {
+      return navigator.storage.estimate().then(function (e) { return done(e && e.quota && e.quota < 130 * 1024 * 1024); }, function () { return done(false); });
+    }
+    return Promise.resolve(done(false));
+  }
   function startInstall(ev) {
     try {
       ev.prompt();                                           // the browser's own one-tap confirm; no page can skip it
@@ -47,7 +60,7 @@
           hideTip();
           var ua = navigator.userAgent || "";
           if (/iPhone|iPad|iPod|FBAN|FBAV|Instagram|WhatsApp|Line\/|; wv\)/i.test(ua)) return installHelp();   // no install box exists there
-          return tipUnder("Install box not ready yet. Reload the page and tap again. Already installed? Open Papers from your home screen.", 5000);
+          return whyNotReady().then(function (why) { tipUnder(why, 5000); });
         }
         window.setTimeout(wait, 200);
       })();
