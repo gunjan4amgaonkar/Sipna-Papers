@@ -154,3 +154,54 @@ class SmallPages(unittest.TestCase):
         pdf, sha, count = pdfutil.sub_pdf(out.page_blobs, 2, 2)
         self.assertEqual(count, 1)
         self.assertLess(len(pdf), 45_000)
+
+
+# ---- pages built in the browser (G4 + small AI copy) are checked and filed without being redone
+def _browser_page(text_rows=40):
+    import io as _io
+    import numpy as np
+    from PIL import Image as _I, ImageDraw
+    im = _I.new("L", (1200, 1700), 255)
+    d = ImageDraw.Draw(im)
+    for i in range(text_rows):
+        d.text((80, 80 + i * 36), f"Q{i}. Explain the working of a pipeline with hazards. (6 marks)", fill=0)
+    bw = im.point(lambda v: 255 if v >= 150 else 0).convert("1")
+    buf = _io.BytesIO()
+    bw.save(buf, "TIFF", compression="group4", tiffinfo={278: bw.size[1]})
+    buf.seek(0)
+    with _I.open(buf) as t:
+        s, c = t.tag_v2[273][0], t.tag_v2[279][0]
+    g4 = buf.getvalue()[s:s + c]
+    ai = _io.BytesIO()
+    im.resize((600, 850)).save(ai, "JPEG", quality=55)
+    return g4, ai.getvalue()
+
+
+def test_a_page_built_in_the_browser_is_filed_as_it_is():
+    g4, ai = _browser_page()
+    out = pdfutil.normalize_files([("pg-1200x1700.sp.g4", g4), ("pg.sp.ai", ai)])
+    assert out.pages == 1 and out.page_jpegs == [ai]
+    assert out.page_blobs[0][3] == "g4" and out.page_blobs[0][0] == g4
+    assert out.pdf.startswith(b"%PDF-")
+
+
+def test_many_browser_pages_do_not_count_the_ai_copies_as_files():
+    g4, ai = _browser_page()
+    parts = []
+    for _ in range(pdfutil.MAX_FILES):
+        parts += [("pg-1200x1700.sp.g4", g4), ("pg.sp.ai", ai)]
+    assert pdfutil.normalize_files(parts).pages == pdfutil.MAX_FILES
+
+
+def test_a_broken_browser_page_is_refused():
+    g4, ai = _browser_page()
+    import pytest
+    for bad in (b"\x00" * 500, g4[:300], g4 + b"x" * 200_000):
+        with pytest.raises(pdfutil.UploadError):
+            pdfutil.normalize_files([("pg-1200x1700.sp.g4", bad), ("pg.sp.ai", ai)])
+    with pytest.raises(pdfutil.UploadError):
+        pdfutil.normalize_files([("pg-1200x1700.sp.g4", g4), ("pg.sp.ai", b"not a jpeg")])
+    with pytest.raises(pdfutil.UploadError):
+        pdfutil.normalize_files([("pg-1200x1700.sp.g4", g4)])
+    with pytest.raises(pdfutil.UploadError):
+        pdfutil.normalize_files([("pg-5000x5000.sp.g4", g4), ("pg.sp.ai", ai)])

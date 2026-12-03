@@ -301,6 +301,7 @@ def _run(parts: list, api_key: str, configured_models, call_timeout: float, budg
             elif r.status_code >= 500:
                 _COOL[model] = time.time() + OVERLOAD_COOL_SECONDS    # "high demand" (503): skip it for a little while
             if r.status_code == 404:
+                _COOL[model] = time.time() + 6 * 3600     # no such model: stop asking for hours
                 with _LOCK:
                     _MODEL_CACHE["at"] = 0.0  # model list is stale; look again next time
             raise _Skip(f"{model} answered {r.status_code}")

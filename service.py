@@ -192,7 +192,7 @@ def process_many(db, cfg, files, ip_hash: str, **kw) -> Outcome:
     photos = [f for f in files if not _is_pdf(f[1])]
     if photos:
         groups.append(photos)
-    if len(groups) <= 1 or len(files) > pdfutil.MAX_FILES:
+    if len(groups) <= 1 or len([1 for n, _ in files if not pdfutil.is_ai_copy(n)]) > pdfutil.MAX_FILES:
         return process_upload(db, cfg, files, ip_hash, **kw)
 
     items = []

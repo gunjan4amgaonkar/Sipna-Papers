@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import io
+import re
+import struct
 from dataclasses import dataclass
 
 from PIL import Image, ImageFilter, ImageOps, UnidentifiedImageError
@@ -42,6 +44,59 @@ class Normalized:
     page_jpegs: list  # list[bytes], one JPEG per page (what the AI reads; not stored)
     page_blobs: list  # stored pages: (bytes, width, height, "g4" | "jpeg"), used to build PDFs
     sha256: str
+
+
+_G4_NAME = re.compile(r"^pg-(\d{3,4})x(\d{3,4})\.sp\.g4$")
+PREBUILT_MAX_BYTES = 120_000      # a page the browser built; far above TARGET_BYTES, only a sanity limit
+AI_COPY_MAX_BYTES = 400_000
+
+
+def is_ai_copy(name: str) -> bool:
+    return name.lower().endswith(".sp.ai")
+
+
+def _g4_tiff(data: bytes, w: int, h: int) -> bytes:
+    """Wrap a raw G4 stream in a tiny TIFF so Pillow (libtiff) can decode it to prove it is a real page."""
+    entries = [(256, 4, w), (257, 4, h), (258, 3, 1), (259, 3, 4), (262, 3, 0), (273, 4, 8 + 2 + 9 * 12 + 4),
+               (277, 3, 1), (278, 4, h), (279, 4, len(data))]
+    entries.sort()
+    ifd = struct.pack("<H", len(entries))
+    for tag, typ, val in entries:
+        ifd += struct.pack("<HHII", tag, typ, 1, val)
+    ifd += struct.pack("<I", 0)
+    head = b"II*\x00" + struct.pack("<I", 8)
+    return head + ifd + data
+
+
+def check_ai_copy(data: bytes) -> bytes:
+    if not data or len(data) > AI_COPY_MAX_BYTES or data[:3] != b"\xff\xd8\xff":
+        raise UploadError("One of the files is not a valid photo.")
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            if im.format != "JPEG" or max(im.size) > 1600 or min(im.size) < 100:
+                raise UploadError("One of the files is not a valid photo.")
+    except UploadError:
+        raise
+    except Exception as exc:
+        raise UploadError("One of the files is not a valid photo.") from exc
+    return data
+
+
+def check_prebuilt_page(data: bytes, w: int, h: int) -> tuple:
+    """A page the upload screen built in the browser: accept it only if it is a small, real, readable 1-bit page."""
+    if not (300 <= w <= 3200 and 300 <= h <= 3200) or not data or len(data) > PREBUILT_MAX_BYTES:
+        raise UploadError("One of the files is not a valid photo.")
+    tail = int.from_bytes(data[-5:], "big")      # a complete stream ends with the end-of-block marker (then padding)
+    if not any((tail >> k) & 0xFFFFFF == 0x001001 for k in range(8)):
+        raise UploadError("One of the files is not a valid photo.")
+    try:
+        with Image.open(io.BytesIO(_g4_tiff(data, w, h))) as im:
+            im.load()
+            if im.size != (w, h):
+                raise ValueError("size")
+    except Exception as exc:
+        raise UploadError("One of the files is not a valid photo.") from exc
+    return (data, w, h, "g4")
 
 
 def _clean_gray(img: Image.Image) -> Image.Image:
@@ -229,10 +284,28 @@ def normalize_files(files: list[tuple[str, bytes]]) -> Normalized:
     files = [(n, b) for n, b in files if b]
     if not files:
         raise UploadError("Please choose a file to upload.")
-    if len(files) > MAX_FILES:
+    if len([1 for n, _ in files if not is_ai_copy(n)]) > MAX_FILES:
         raise UploadError(f"Please upload at most {MAX_FILES} files at once.")
     pages, ai_pages = [], []    # each page is shrunk right away and the big image is dropped
-    for _name, data in files:
+    i = 0
+    while i < len(files):
+        _name, data = files[i]
+        i += 1
+        built = _G4_NAME.match(_name.lower())
+        if built:                                   # finished in the browser: check it, do not redo it
+            ai = None
+            if i < len(files) and is_ai_copy(files[i][0]):
+                ai = check_ai_copy(files[i][1])
+                i += 1
+            pages.append(check_prebuilt_page(data, int(built.group(1)), int(built.group(2))))
+            if ai is None:
+                raise UploadError("One of the files is not a valid photo.")
+            ai_pages.append(ai)
+            if len(pages) > MAX_PAGES:
+                raise UploadError(f"That is more than {MAX_PAGES} pages. A paper should be at most {MAX_PAGES} pages.")
+            continue
+        if is_ai_copy(_name):
+            raise UploadError("One of the files is not a valid photo.")
         source = _pdf_pages(data) if data[:5] == b"%PDF-" else _image_pages(data)
         pre = _name.lower().endswith(".sp.jpg") and data[:5] != b"%PDF-"     # made by our own upload page
         for img in source:

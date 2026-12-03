@@ -25,7 +25,7 @@ class Config:
     ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-    GEMINI_MODELS = [m.strip() for m in os.environ.get("GEMINI_MODELS", "").split(",") if m.strip()]
+    GEMINI_MODELS = [m.strip().strip(".").strip() for m in os.environ.get("GEMINI_MODELS", "").split(",") if m.strip().strip(".").strip()]
 
     # Optional: address of your own ai-image-detector server (`aidetect api`), e.g. https://my-detector.hf.space
     # Empty = not used. It can only reject together with the Gemini reader's own "looks generated" (see aicheck.py).

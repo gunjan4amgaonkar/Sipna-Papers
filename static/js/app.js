@@ -345,7 +345,7 @@
       var ico = document.createElement("span"); ico.className = "f-ico"; ico.textContent = f.type === "application/pdf" ? "📄" : "🖼️";
       var name = document.createElement("span"); name.className = "f-name";
       name.textContent = f.type === "application/pdf" ? "PDF" : "Photo";
-      var size = document.createElement("span"); size.className = "f-size"; size.textContent = f.spSaved ? mb(f.size) + " (was " + mb(f.spSaved.from) + ")" : mb(f.size);
+      var size = document.createElement("span"); size.className = "f-size"; size.textContent = f.spSaved ? mb(f.spSaved.to) + " (was " + mb(f.spSaved.from) + ")" : mb(f.size);
       name.appendChild(size);
       var wrap = document.createElement("span"); wrap.className = "f-wrap"; wrap.appendChild(ico);
       li.appendChild(wrap); li.appendChild(name);
@@ -427,15 +427,44 @@
     return libPromise;
   }
 
+  // The stored page is built right here (1-bit fax-style G4, the same sharp page the server used to make slowly) together
+  // with the small copy the AI reads, so the upload is only ~100 KB and the server just files it.
+  var G4_EDGES = [2400, 2100, 1900, 1650, 1450], G4_MAX = 45000, G4_INK = 150, AI_EDGE = 1200;
+  var g4Promise = null;
+  function g4lib() {
+    if (!g4Promise) g4Promise = import("/static/js/g4.js?v=1").catch(function () { return null; });
+    return g4Promise;
+  }
+  function scaled(src, edge) {
+    var k = Math.min(1, edge / Math.max(src.width, src.height));
+    if (k === 1) return src;
+    var c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(src.width * k)); c.height = Math.max(1, Math.round(src.height * k));
+    var x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(src, 0, 0, c.width, c.height);
+    return c;
+  }
+  function buildPage(g4, src) {
+    var tried = {}, i, best = null;
+    for (i = 0; i < G4_EDGES.length; i++) {
+      var c = scaled(src, G4_EDGES[i]), key = c.width + "x" + c.height;
+      if (tried[key]) continue; tried[key] = 1;
+      var d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, n = c.width * c.height, px = new Uint8Array(n), j;
+      for (j = 0; j < n; j++) px[j] = d[j * 4] >= G4_INK ? 1 : 0;
+      best = { data: g4.encodeG4(px, c.width, c.height), w: c.width, h: c.height };
+      if (best.data.length <= G4_MAX) return best;
+    }
+    return null;                                              // not plain text (a photo or diagram): the server handles it
+  }
+
   function prepare(file) {
     return new Promise(function (resolve) {
-      if (!file || !IMG_TYPE.test(file.type) || !window.HTMLCanvasElement || file.size <= SKIP_UNDER) return resolve(file);
+      if (!file || !IMG_TYPE.test(file.type) || !window.HTMLCanvasElement) return resolve(file);
       var url = URL.createObjectURL(file), im = new Image(), done = false;
       var timer = window.setTimeout(function () { give(file); }, 30000);
       function give(f) { if (done) return; done = true; window.clearTimeout(timer); URL.revokeObjectURL(url); resolve(f); }
       im.onload = function () {
-        lib().then(function (m) {
-          if (!m) return give(file);
+        Promise.all([g4lib(), lib()]).then(function (libs) {
+          var g4 = libs[0], m = libs[1];
           // 1. clean grey page at a sensible working size (paper white, shadows gone)
           var k = Math.min(1, WORK_EDGE / Math.max(im.naturalWidth, im.naturalHeight));
           var src = document.createElement("canvas");
@@ -443,7 +472,18 @@
           var ctx = src.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, src.width, src.height);
           ctx.drawImage(im, 0, 0, src.width, src.height);
           cleanGray(ctx, src.width, src.height);
-          // 2. let the library find the best quality / size that lands between 10 and 30 KB
+          // 2. the finished page, built here
+          var page = g4 ? buildPage(g4, src) : null;
+          if (page) {
+            return toBlob(scaled(src, AI_EDGE), 0.55).then(function (ai) {
+              if (!ai) return give(file);
+              file.spG4 = page; file.spAI = ai;
+              file.spSaved = { from: file.size, to: page.data.length + ai.size };
+              give(file);
+            });
+          }
+          if (!m || file.size <= SKIP_UNDER) return give(file);
+          // 3. not plain text: let the library find the best quality / size for a smooth grey picture
           var tmp = document.createElement("canvas"), tctx = tmp.getContext("2d");
           function encode(w, h, q) {
             tmp.width = w; tmp.height = h;
@@ -472,7 +512,7 @@
     try {
       if (!f || !IMG_TYPE.test(f.type) || !window.fetch || !window.FormData) return;
       var fd = new FormData();
-      fd.append("file", f, f.name);
+      if (f.spAI) fd.append("file", f.spAI, "pg.sp.ai"); else fd.append("file", f, f.name);
       window.fetch("/upload/precheck", { method: "POST", body: fd, credentials: "same-origin" }).catch(function () {});
     } catch (e) { /* ignore */ }
   }
@@ -516,6 +556,18 @@
   // Wake the database while the person is still choosing the details, so the upload itself does not wait for it.
   try { if (window.fetch) window.fetch("/healthz?db=1", { cache: "no-store", credentials: "same-origin" }).catch(function () {}); } catch (e) {}
   var stage = document.getElementById("dz-stage");
+  // Photos built in this browser are sent as the finished page plus the AI copy; anything else goes as the original file.
+  function buildForm() {
+    var fd = new FormData(form);
+    if (held.length && held.every(function (f) { return f.spG4 && f.spAI; })) {
+      fd.delete("files");
+      held.forEach(function (f) {
+        fd.append("files", new Blob([f.spG4.data], { type: "application/octet-stream" }), "pg-" + f.spG4.w + "x" + f.spG4.h + ".sp.g4");
+        fd.append("files", f.spAI, "pg.sp.ai");
+      });
+    }
+    return fd;
+  }
   var JOB_PATH = /^\/upload\/job\/[A-Za-z0-9_-]+$/;
   function inPlaceUpload() {
     var field = stage.closest(".field"), cv = stage.querySelector("canvas"), pctEl = stage.querySelector("[data-pct]");
@@ -551,7 +603,7 @@
         target = url; finish();
       }).catch(function () { window.setTimeout(function () { poll(url); }, 2000); });
     }
-    window.fetch(form.action, { method: "POST", body: new FormData(form), credentials: "same-origin" }).then(function (resp) {
+    window.fetch(form.action, { method: "POST", body: buildForm(), credentials: "same-origin" }).then(function (resp) {
       var path = ""; try { path = new URL(resp.url).pathname; } catch (e) {}
       if (resp.redirected && JOB_PATH.test(path)) { target = null; poll(path); return null; }
       return resp.text().then(function (h) { html = h; finish(); });

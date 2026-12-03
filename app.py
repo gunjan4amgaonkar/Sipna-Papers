@@ -367,7 +367,10 @@ def create_app(overrides: dict | None = None) -> Flask:
             if not precheck_slots.acquire(blocking=False):      # busy: the normal path will read it
                 return
             try:
-                jpeg = pdfutil.normalize_files([(name, data)]).page_jpegs[0]
+                if pdfutil.is_ai_copy(name):                    # the browser's own small copy: read as it is
+                    jpeg = pdfutil.check_ai_copy(data)
+                else:
+                    jpeg = pdfutil.normalize_files([(name, data)]).page_jpegs[0]
                 ai.prefetch_page(jpeg, cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS)
             except Exception:
                 pass
