@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Add a time-table - Sipna Papers{% endblock %}
+{% block content %}
+<h1 class="page-title pop">Add a time-table</h1>
+<p class="lead pop">The exam time-table lists every subject of a semester with its course code. When you add it, we file every paper of that semester in exactly the right place, and fix any paper that was added in the wrong place.</p>
+
+{% if error %}<p class="note warn pop" role="alert">{{ error }}</p>{% endif %}
+
+{% if result %}
+<section class="callout pop" role="status">
+  <div class="callout-text">
+    <h2>Time-table added</h2>
+    <p>Read <b>{{ result.subjects }}</b> subject{{ 's' if result.subjects != 1 }} for semester {{ result.semesters|join(', ') }}.
+      {% if result.added %}<b>{{ result.added }}</b> new or extended. {% endif %}
+      {% if result.same %}{{ result.same }} were already known. {% endif %}
+      {% if result.changed %}<b>{{ result.changed }}</b> changed after a second upload agreed. {% endif %}
+      {% if result.waiting %}{{ result.waiting }} differ from what we have: they will change when another time-table says the same. {% endif %}
+      {% if result.groups %}Groups found: {{ result.groups|join(', ') }}. {% endif %}
+      {% if result.corrected %}<b>{{ result.corrected }}</b> stored paper{{ 's were' if result.corrected != 1 else ' was' }} corrected.{% else %}No stored paper needed fixing.{% endif %}</p>
+  </div>
+  <a class="btn btn-light" href="{{ url_for('home') }}">Back to home</a>
+</section>
+{% endif %}
+
+<form class="form" action="{{ url_for('timetable_page') }}" method="post" enctype="multipart/form-data">
+  <section class="step pop">
+    <span class="step-num" aria-hidden="true">🗓️</span>
+    <div class="field">
+      <label for="tt-file">Time-table (PDF)</label>
+      <input id="tt-file" class="file-input" style="display:block" name="file" type="file" accept="application/pdf" required>
+      <p class="help">It must be the college's exam time-table PDF with the course codes. Adding one never deletes anything we already have.</p>
+    </div>
+  </section>
+  <button class="btn" type="submit">Add time-table</button>
+</form>
+
+<p class="muted pop">Semesters we have a time-table for: <b>{{ known|join(', ') if known else 'none yet' }}</b></p>
+{% endblock %}

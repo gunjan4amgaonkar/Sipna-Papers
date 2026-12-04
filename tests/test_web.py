@@ -824,7 +824,7 @@ class SemesterFiveSubjects(MisfiledPapers):
             self.assertIn(name, it)
             self.assertIn(code, it)
         self.assertNotIn("BTITPE01IT5T", it)                      # professional electives live in their own PEC section
-        pec = self.c.get("/dept/PEC/sem/5").get_data(as_text=True)
+        pec = self.c.get("/dept/PEC1/sem/5").get_data(as_text=True)
         for name, code in [("Data Science", "BTITPE01IT5T"), ("Advance Java Script Programming with Framework", "BTITPE05IT5T"),
                            ("Internet of Things", "BTCSPE03CS5T")]:
             self.assertIn(name, pec)
@@ -874,3 +874,53 @@ class OldOpenElectivePapersStay(ElectiveSections):
             self.assertEqual(c.one("SELECT branch FROM papers WHERE subject_code = 'BTALOE03IT3T'")["branch"], "OE-IT")
         self.assertIn("slot-on", self.c.get("/dept/OE/sem/3").get_data(as_text=True))
         self.assertEqual(self.c.get("/subject/BTALOE03IT3T").status_code, 200)
+
+
+def _tt_pdf(rows, sem="VI", dept="Information Technology", college="Sipna College of Engineering & Technology"):
+    """A small one-page time-table PDF in the college layout, made with reportlab."""
+    from reportlab.pdfgen import canvas
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
+    y = 800
+    for line in [college, f"Semester - {sem} Exam Time Table", dept, "Time: 10:00 AM to 01:00 PM", "Day Date Course"] + rows:
+        c.drawString(30, y, line)
+        y -= 18
+    c.save()
+    return buf.getvalue()
+
+
+class TimetableUpload(WebCase):
+    def post(self, pdf):
+        return self.c.post("/timetable", data={"file": (io.BytesIO(pdf), "tt.pdf")}, content_type="multipart/form-data")
+
+    def test_page_loads(self):
+        self.assertEqual(self.c.get("/timetable").status_code, 200)
+
+    def test_rejects_non_pdf_and_foreign_pdf(self):
+        self.assertEqual(self.post(b"hello").status_code, 400)
+        r = self.post(_tt_pdf(["Monday 04-05-2026 Soft Skills BTITPC01IT6T"], college="Some Other School"))
+        self.assertEqual(r.status_code, 400)
+
+    def test_new_semester_creates_pec_group_and_moves_misfiled_paper(self):
+        try:
+            pdf = _tt_pdf(["PEC-2:", "Monday 04-05-2026 Cloud Security BTITPE07IT6T",
+                           "Tuesday 05-05-2026 Compiler Lab BTITPC30IT6T"])
+        except ImportError:
+            self.skipTest("reportlab not installed")
+        r = self.post(pdf)
+        self.assertEqual(r.status_code, 200, r.get_data(as_text=True)[:300])
+        import catalog as cm
+        e = cm.load().find("BTITPE07IT6T")
+        self.assertTrue(e and e["semester"] == 6 and e.get("group") == "PEC2", e)
+        self.assertIn("PEC2", cm.load().groups())
+        self.assertTrue(cm.load().has_semester(6))
+
+    def test_contradiction_waits_for_a_second_upload(self):
+        import timetable, db as dbm
+        with dbm.Database(sqlite_path=self.path).session() as c:
+            known = {"BTITPC01IT6T": {"name": "Soft Skills", "semester": 6, "branches": ["IT"]}}
+            new = {"BTITPC01IT6T": {"name": "Other Name", "semester": 6, "branches": ["IT"]}}
+            a = timetable.apply_entries(c, new, known, "ip1")
+            self.assertEqual((a["changed"], a["waiting"]), (0, 1))
+            b = timetable.apply_entries(c, new, known, "ip2")
+            self.assertEqual(b["changed"], 1)

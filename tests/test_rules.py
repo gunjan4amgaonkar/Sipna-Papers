@@ -300,11 +300,11 @@ class PrintedMdm(unittest.TestCase):
         a = rules.analyze(meta(course_name="Data Structures", course_code="BTITPC03IT3T"), CAT)
         self.assertNotEqual(a.branch, "MDM")
 
-    def test_professional_elective_papers_go_to_the_one_pec_section(self):
+    def test_professional_elective_papers_go_to_their_pec_group_section(self):
         for code, name in [("BTITPE01IT5T", "Data Science"), ("BTCSPE03CS5T", "Internet of Things")]:
             a = rules.analyze(meta(course_code=code, course_name=name, semester_text="SEM-V",
                                    term_text="TY-BTECH(SEM-V) MSE-II W-26 WINTER - 2026"), CAT)
-            self.assertEqual((a.branch, a.semester), ("PEC", 5))
+            self.assertEqual((a.branch, a.semester), ("PEC1", 5))
         a = rules.analyze(meta(course_code="BTITPC14IT5T", course_name="Compiler Design", semester_text="SEM-V",
                                term_text="TY-BTECH(SEM-V) MSE-II W-26 WINTER - 2026"), CAT)
         self.assertEqual(a.branch, "IT")                          # a compulsory subject stays with its department

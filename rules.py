@@ -25,7 +25,13 @@ DEPARTMENT_NAMES = dict(DEPARTMENTS)
 # sections, and inside each one a page per department: "OE-IT" = open electives offered by IT. They exist
 # from semester 3 onwards, never in first year. "OE" and "MDM" themselves are only the pages that list
 # the departments; no paper is filed directly under them.
-ELECTIVE_KINDS = [("OE", "Open Electives (OE)"), ("MDM", "Multidisciplinary Minor (MDM)"), ("PEC", "Professional Electives (PEC)")]
+# Professional electives: one section per PEC group the time-table prints ("PEC-1" in semester 5, "PEC-2" in semester 6 ...).
+# A group shows up on the home page only once a time-table (or a paper) puts something in it. "PEC" itself holds papers of a
+# professional elective whose group is not known yet (no time-table for that semester); a time-table moves them to their group.
+PEC_GROUPS = [(f"PEC{n}", f"Professional Elective {n} (PEC-{n})") for n in range(1, 7)]
+PEC_GROUP_CODES = tuple(code for code, _ in PEC_GROUPS)
+ELECTIVE_KINDS = [("OE", "Open Electives (OE)"), ("MDM", "Multidisciplinary Minor (MDM)"),
+                  ("PEC", "Professional Electives (PEC), group not confirmed yet")] + PEC_GROUPS
 ELECTIVE_BRANCHES = tuple(k for k, _ in ELECTIVE_KINDS)
 ELECTIVE_TYPE_LETTERS = {"OE": "OE", "MD": "MDM", "PE": "PEC"}    # letters 5-6 of a course code: BTAL**OE**03IT3T, BTIT**PE**01IT5T
 ELECTIVE_DEPARTMENTS = DEPARTMENTS[:-1]   # electives start in semester 3: no first year (ASH)
@@ -68,6 +74,8 @@ BRANCH_NAMES = dict(ALL_SECTIONS)
 def elective_kind_of_section(code) -> str | None:
     """'OE' for 'OE-IT' (and for the OE page itself), 'MDM' for the MDM section, else None."""
     head = str(code or "").split("-")[0]
+    if head in PEC_GROUP_CODES:
+        return "PEC"
     return head if head in ELECTIVE_BRANCHES else None
 
 
@@ -497,6 +505,8 @@ def analyze(meta, catalog=None) -> Analysis:
     elif kind:
         # open electives and MDM each have one section with every semester from 3 to 8
         a.branch = elective_branch(code)
+        if kind == "PEC" and entry and entry.get("group") in PEC_GROUP_CODES:
+            a.branch = entry["group"]       # the time-table says which professional-elective group this subject is in
     elif not entry and code:
         letters = branch_letters(code)
         a.branch = BRANCH_BY_LETTERS.get(letters)

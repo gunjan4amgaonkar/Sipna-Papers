@@ -660,7 +660,8 @@
   "semester": 5,
   "branches": [
    "AIDS"
-  ]
+  ],
+  "group": "PEC1"
  },
  "BTALMD13AD5T": {
   "name": "Statistical Analysis and Data Computing",
@@ -884,14 +885,16 @@
   "semester": 5,
   "branches": [
    "CIVIL"
-  ]
+  ],
+  "group": "PEC1"
  },
  "BTCEPE04CE5T": {
   "name": "Highway Construction & Management",
   "semester": 5,
   "branches": [
    "CIVIL"
-  ]
+  ],
+  "group": "PEC1"
  },
  "BTCSPC14CS5T": {
   "name": "Theory of Computation",
@@ -919,21 +922,24 @@
   "semester": 5,
   "branches": [
    "CSE"
-  ]
+  ],
+  "group": "PEC1"
  },
  "BTCSPE03CS5T": {
   "name": "Internet of Things",
   "semester": 5,
   "branches": [
    "CSE"
-  ]
+  ],
+  "group": "PEC1"
  },
  "BTCSPE05CS5T": {
   "name": "Natural Language Processing",
   "semester": 5,
   "branches": [
    "CSE"
-  ]
+  ],
+  "group": "PEC1"
  },
  "BTETPC14ET5T": {
   "name": "Microprocessor & Microcontrollers",
@@ -961,14 +967,16 @@
   "semester": 5,
   "branches": [
    "ENTC"
-  ]
+  ],
+  "group": "PEC1"
  },
  "BTETPE03ET5T": {
   "name": "AI With Python",
   "semester": 5,
   "branches": [
    "ENTC"
-  ]
+  ],
+  "group": "PEC1"
  },
  "BTITPC14IT5T": {
   "name": "Compiler Design",
@@ -996,14 +1004,16 @@
   "semester": 5,
   "branches": [
    "IT"
-  ]
+  ],
+  "group": "PEC1"
  },
  "BTITPE05IT5T": {
   "name": "Advance Java Script Programming with Framework",
   "semester": 5,
   "branches": [
    "IT"
-  ]
+  ],
+  "group": "PEC1"
  },
  "BTMEPC14ME5T": {
   "name": "Metrology & Quality Control",
@@ -1031,13 +1041,15 @@
   "semester": 5,
   "branches": [
    "MECH"
-  ]
+  ],
+  "group": "PEC1"
  },
  "BTMEPE02ME5T": {
   "name": "Advance Manufacturing Techniques",
   "semester": 5,
   "branches": [
    "MECH"
-  ]
+  ],
+  "group": "PEC1"
  }
 }

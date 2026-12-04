@@ -23,6 +23,7 @@ import rules
 import pdfutil
 import service
 import store
+import timetable
 from config import Config
 import db as dbm
 from db import Database, IntegrityViolation
@@ -94,6 +95,11 @@ def create_app(overrides: dict | None = None) -> Flask:
     startup = {"moved": None, "error": None}
     try:
         with db.session() as c:
+            catalog_module.set_extra(timetable.load_extra(c))      # subjects from time-tables uploaded on the website
+    except Exception:
+        app.logger.exception("Could not load the uploaded time-table subjects")
+    try:
+        with db.session() as c:
             moved = store.regroup_electives(c) + store.fix_misfiled(c)
         startup["moved"] = moved
         if moved:
@@ -140,6 +146,7 @@ def create_app(overrides: dict | None = None) -> Flask:
             "ELECTIVE_DEPARTMENTS": rules.ELECTIVE_DEPARTMENTS, "elective_kind_of_section": rules.elective_kind_of_section,
             "semester_label": rules.semester_label, "semester_short": rules.semester_short, "semester_badge": rules.semester_badge, "year_title": store.year_title,
             "csrf_token": csrf_token, "is_admin": bool(session.get("admin")),
+            "ACTIVE_GROUPS": catalog_module.load().groups(),
         }
 
     # ---- remembered pages: browsing hits the (far away) database and re-renders the same page for everyone,
@@ -152,6 +159,26 @@ def create_app(overrides: dict | None = None) -> Flask:
         if request.endpoint == "search" and len(request.query_string) > 120:
             return None
         return request.full_path
+
+    tt_state = {"checked": 0.0, "version": -1}
+
+    @app.before_request
+    def keep_time_tables_fresh():
+        """Another worker may have saved a time-table: look at the database at most every 30 seconds."""
+        if request.endpoint in (None, "static") or time.time() - tt_state["checked"] < 30:
+            return
+        tt_state["checked"] = time.time()
+        try:
+            with db.session() as c:
+                v = timetable.version(c)
+                if tt_state["version"] == -1:
+                    tt_state["version"] = v
+                elif v != tt_state["version"]:
+                    tt_state["version"] = v
+                    catalog_module.set_extra(timetable.load_extra(c))
+                    dbm.DATA_VERSION[0] += 1
+        except Exception:
+            app.logger.exception("Could not check for new time-tables")
 
     @app.before_request
     def serve_remembered_page():
@@ -198,6 +225,41 @@ def create_app(overrides: dict | None = None) -> Flask:
             latest = store.latest_papers(c, 6)
             total = store.total_papers(c)
         return render_template("home.html", counts=counts, latest=latest, total=total)
+
+    @app.route("/timetable", methods=["GET", "POST"])
+    def timetable_page():
+        """Anyone can add a semester's exam time-table. It gives the app every subject, its code, department and group,
+        and every paper already stored is checked against it."""
+        known = sorted(catalog_module.load().semesters())
+        if request.method == "GET":
+            return render_template("timetable.html", known=known, result=None, error=None)
+        f = request.files.get("file")
+        data = f.read(timetable.MAX_BYTES + 1) if f else b""
+        try:
+            with db.session() as c:
+                if store.count_events(c, "timetable", 3600, ip_hash()) >= 6:
+                    raise timetable.TimetableError("Too many time-tables from this phone in the last hour. Please try again later.")
+            if not data:
+                raise timetable.TimetableError("Choose the time-table PDF first.")
+            if len(data) > timetable.MAX_BYTES:
+                raise timetable.TimetableError("That file is too big. A time-table PDF is under 15 MB.")
+            if not data.startswith(b"%PDF"):
+                raise timetable.TimetableError("Please upload the time-table as a PDF file.")
+            entries, report = timetable.read_entries(timetable.pdf_pages_text(data))
+            with db.session() as c:
+                store.log_event(c, ip_hash(), "timetable")
+                summary = timetable.apply_entries(c, entries, catalog_module.load().entries, ip_hash())
+                catalog_module.set_extra(timetable.load_extra(c))
+                audit = timetable.audit_papers(c, catalog_module.load())
+                corrected = audit["moved"] + audit["renamed"] + audit["resemestered"]
+                timetable.log_upload(c, ip_hash(), len(entries), summary, corrected)
+                tt_state["version"] = timetable.version(c)
+            dbm.DATA_VERSION[0] += 1
+            result = dict(summary, subjects=len(entries), semesters=report["semesters"], audit=audit, corrected=corrected,
+                          groups=sorted({e["group"] for e in entries.values() if e.get("group")}))
+            return render_template("timetable.html", known=sorted(catalog_module.load().semesters()), result=result, error=None)
+        except timetable.TimetableError as exc:
+            return render_template("timetable.html", known=known, result=None, error=str(exc)), 400
 
     @app.get("/search")
     def search():
@@ -260,11 +322,16 @@ def create_app(overrides: dict | None = None) -> Flask:
             subjects = store.with_listed_subjects(subjects, rules.MDM_SUBJECTS, "MDM")
         else:   # a department, or OE (every open elective of the time-table)
             subjects = store.with_listed_subjects(subjects, catalog_module.load().listed_for(code), code)
+        for s in subjects:
+            if s["semester"] not in shown:
+                shown.append(s["semester"])
         by_sem = [(sem, [s for s in subjects if s["semester"] == sem]) for sem in sorted(shown)]
         current = next((t for t in by_sem if t[0] == which), None)
         if which is not None and current is None:
             abort(404)
-        return render_template("dept.html", code=code, by_sem=by_sem, terms=[], total=len(rows), which=which, current=current)
+        sem_unknown = bool(which is not None and code not in ("MDM",) and not catalog_module.load().has_semester(which))
+        return render_template("dept.html", code=code, by_sem=by_sem, terms=[], total=len(rows), which=which, current=current,
+                               sem_unknown=sem_unknown)
 
     @app.get("/subject/<code>")
     def subject(code):

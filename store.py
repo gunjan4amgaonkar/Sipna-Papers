@@ -128,7 +128,7 @@ def with_listed_subjects(subjects: list[dict], listed: dict, branch: str) -> lis
 
 def semesters_for_branch(branch: str) -> list[int]:
     """Semesters to always show on a department page (empty ones show a friendly message)."""
-    return [1, 2] if branch == "ASH" else [5, 6, 7, 8] if branch == "PEC" else [3, 4, 5, 6, 7, 8]
+    return [1, 2] if branch == "ASH" else [] if branch.startswith("PEC") else [3, 4, 5, 6, 7, 8]
 
 
 def year_title(sem: int) -> str:
@@ -226,11 +226,16 @@ def regroup_electives(c) -> int:
     offers it ('OE-IT' ...) and every MDM paper (letters MD) in the single MDM section. Papers already in the right place are left alone, so
     this is safe to run on every start."""
     import rules
+    import catalog as catalog_module
     moved = 0
     rows = c.run("SELECT id, subject_code, branch FROM papers WHERE length(subject_code) = 12 "
                  "AND subject_code LIKE 'BT%' AND semester >= 3 AND substr(subject_code, 5, 2) IN ('OE', 'MD', 'PE')")
     for r in rows:
         target = rules.elective_branch(r["subject_code"])
+        if target == "PEC":
+            entry = catalog_module.load().find(r["subject_code"])
+            if entry and entry.get("group") in rules.PEC_GROUP_CODES:
+                target = entry["group"]
         if target == "OE" and r["branch"].startswith("OE-"):
             continue        # filed by department before: left where it is, the OE page shows both
         if target and r["branch"] != target:
@@ -253,7 +258,7 @@ def file_mdm_named(c) -> int:
     import catalog as catalog_module
     known = catalog_module.load()
     rows = c.run("SELECT id, subject_name, subject_code, semester, branch FROM papers WHERE semester >= 3 "
-                 "AND branch <> 'MDM' AND branch <> 'OE' AND branch <> 'PEC' AND branch <> 'ASH' AND branch NOT LIKE 'OE-%'")
+                 "AND branch <> 'MDM' AND branch <> 'OE' AND branch NOT LIKE 'PEC%' AND branch <> 'ASH' AND branch NOT LIKE 'OE-%'")
     for r in rows:
         entry = known.find(r["subject_code"])
         own = bool(entry and not rules.elective_kind(r["subject_code"]) and r["branch"] in entry.get("branches", []))

@@ -224,6 +224,28 @@ class Database:
                 key TEXT PRIMARY KEY,
                 value TEXT NOT NULL
             )""",
+            """CREATE TABLE IF NOT EXISTS timetable_entries (
+                code TEXT PRIMARY KEY,
+                data TEXT NOT NULL,
+                updated_at BIGINT NOT NULL
+            )""",
+            """CREATE TABLE IF NOT EXISTS timetable_pending (
+                code TEXT NOT NULL,
+                ip_hash TEXT NOT NULL,
+                data TEXT NOT NULL,
+                ts BIGINT NOT NULL,
+                PRIMARY KEY (code, ip_hash)
+            )""",
+            f"""CREATE TABLE IF NOT EXISTS timetable_uploads (
+                id {pk},
+                ts BIGINT NOT NULL,
+                ip_hash TEXT NOT NULL,
+                subjects INTEGER NOT NULL,
+                added INTEGER NOT NULL,
+                changed INTEGER NOT NULL,
+                waiting INTEGER NOT NULL,
+                corrected INTEGER NOT NULL
+            )""",
             "CREATE INDEX IF NOT EXISTS idx_papers_branch ON papers (branch, semester)",
             "CREATE INDEX IF NOT EXISTS idx_papers_subject ON papers (subject_code)",
             "CREATE INDEX IF NOT EXISTS idx_log_ts ON upload_log (kind, ts)",

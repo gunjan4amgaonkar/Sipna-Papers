@@ -9,7 +9,7 @@
 <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a> <span aria-hidden="true">/</span> {% if kind %}<a href="{{ url_for('dept', code=kind) }}">{{ kind }}</a> <span aria-hidden="true">/</span> {% if here %}<a href="{{ url_for('dept', code=code) }}">{{ dept_part }}</a>{% else %}<span>{{ dept_part }}</span>{% endif %}{% else %}{% if here %}<a href="{{ url_for('dept', code=code) }}">{{ code }}</a>{% else %}<span>{{ code }}</span>{% endif %}{% endif %}{% if here %} <span aria-hidden="true">/</span> <span>{{ here }}</span>{% endif %}</nav>
 
 <header class="banner bt-{{ dept_part|lower }} pop">
-  <span class="banner-emoji" aria-hidden="true">{{ EMOJI[dept_part] }}</span>
+  <span class="banner-emoji" aria-hidden="true">{{ EMOJI.get(dept_part, '📘') }}</span>
   <div>
     <h1>{{ BRANCH_NAMES[code] }}</h1>
     <p class="banner-sub"><b>{{ total }}</b> paper{{ 's' if total != 1 }} · {{ "pick a semester" if which is none else "tap a glowing tag to open it" }}</p>
@@ -50,6 +50,7 @@
   {% endif %}
 </nav>
 {% else %}
+{% if sem_unknown %}<p class="note">We do not have the exam time-table for this semester yet, so papers here are filed from what is printed on them. When someone adds the time-table they are checked and moved to the exact place if needed. <a href="{{ url_for('timetable_page') }}">Add the time-table</a></p>{% endif %}
 <div class="sticky-tools">
   <label class="sr" for="filter">Filter subjects on this page</label>
   <div class="filter">
