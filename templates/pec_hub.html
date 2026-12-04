@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Professional Electives papers - Sipna Papers{% endblock %}
+{% block content %}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a> <span aria-hidden="true">/</span> <span>PEC</span></nav>
+
+<header class="banner bt-pec pop">
+  <span class="banner-emoji" aria-hidden="true">📘</span>
+  <div>
+    <h1>Professional Electives</h1>
+    <p class="banner-sub"><b>{{ total }}</b> paper{{ 's' if total != 1 }} · pick your group</p>
+  </div>
+</header>
+
+{% if groups %}
+<nav class="semlist" aria-label="Professional elective groups">
+  {% for g in groups %}
+  <a class="semrow" href="{{ url_for('dept', code=g.code) }}">
+    <span class="sem-num" aria-hidden="true">{{ g.code[3:] }}</span>
+    <span class="semrow-name">{{ g.label }}<small>Semester {{ g.sems|join(', ') }}</small></span>
+    <span class="semrow-count"><b>{{ g.subjects }}</b> subject{{ 's' if g.subjects != 1 }}{% if g.papers %} · {{ g.papers }} paper{{ 's' if g.papers != 1 }}{% endif %}</span>
+  </a>
+  {% endfor %}
+</nav>
+{% else %}
+<p class="note">No group yet. Groups such as PEC-1 and PEC-2 appear here by themselves when a semester's time-table is added. <a href="{{ url_for('timetable_page') }}">Add a time-table</a></p>
+{% endif %}
+
+{% if loose %}
+<h2 class="pop">Group not known yet</h2>
+<p class="note">These papers are kept here until a time-table tells us their group. Then they move by themselves.</p>
+<nav class="semlist" aria-label="Papers without a group">
+  {% for s in loose %}
+  <a class="semrow" href="{{ url_for('dept_sem', code='PEC', sem=s) }}">
+    <span class="sem-num" aria-hidden="true">{{ s }}</span>
+    <span class="semrow-name">Semester {{ s }}</span>
+    <span class="semrow-count">Open</span>
+  </a>
+  {% endfor %}
+</nav>
+{% endif %}
+{% endblock %}

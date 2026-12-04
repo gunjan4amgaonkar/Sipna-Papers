@@ -31,7 +31,7 @@ DEPARTMENT_NAMES = dict(DEPARTMENTS)
 PEC_GROUPS = [(f"PEC{n}", f"Professional Elective {n} (PEC-{n})") for n in range(1, 7)]
 PEC_GROUP_CODES = tuple(code for code, _ in PEC_GROUPS)
 ELECTIVE_KINDS = [("OE", "Open Electives (OE)"), ("MDM", "Multidisciplinary Minor (MDM)"),
-                  ("PEC", "Professional Electives (PEC), group not confirmed yet")] + PEC_GROUPS
+                  ("PEC", "Professional Electives (PEC)")] + PEC_GROUPS
 ELECTIVE_BRANCHES = tuple(k for k, _ in ELECTIVE_KINDS)
 ELECTIVE_TYPE_LETTERS = {"OE": "OE", "MD": "MDM", "PE": "PEC"}    # letters 5-6 of a course code: BTAL**OE**03IT3T, BTIT**PE**01IT5T
 ELECTIVE_DEPARTMENTS = DEPARTMENTS[:-1]   # electives start in semester 3: no first year (ASH)

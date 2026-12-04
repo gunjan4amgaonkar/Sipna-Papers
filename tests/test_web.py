@@ -924,3 +924,16 @@ class TimetableUpload(WebCase):
             self.assertEqual((a["changed"], a["waiting"]), (0, 1))
             b = timetable.apply_entries(c, new, known, "ip2")
             self.assertEqual(b["changed"], 1)
+
+
+class PecHub(WebCase):
+    def test_hub_lists_groups_and_group_opens_its_semester(self):
+        r = self.c.get("/dept/PEC")
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("PEC-1", r.get_data(as_text=True))
+        g = self.c.get("/dept/PEC1")
+        self.assertEqual(g.status_code, 302)
+        self.assertTrue(g.headers["Location"].endswith("/dept/PEC1/sem/5"))
+        home = self.c.get("/").get_data(as_text=True)
+        self.assertIn("Professional Electives", home)
+        self.assertNotIn('href="/dept/PEC1"', home)

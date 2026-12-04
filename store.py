@@ -318,6 +318,7 @@ def section_counts(counts: dict) -> dict:
     """branch_counts plus a total for the OE and MDM pages (the sum of their department pages)."""
     out = dict(counts)
     out["OE"] = counts.get("OE", 0) + sum(n for code, n in counts.items() if code.startswith("OE-"))   # old per-department pages
+    out["PEC"] = counts.get("PEC", 0) + sum(n for code, n in counts.items() if code.startswith("PEC") and code != "PEC")
     return out
 
 

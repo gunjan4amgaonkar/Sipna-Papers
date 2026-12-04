@@ -275,12 +275,33 @@ def create_app(overrides: dict | None = None) -> Flask:
             return redirect(url_for("dept", code=code.split("-")[0]))     # old per-department links
         if code not in rules.BRANCH_NAMES:
             abort(404)
+        if code == "PEC":
+            return pec_hub()
         if code in rules.HUB_ELECTIVES:
             # the OE / MDM page: one tile per department that offers electives
             with db.session() as c:
                 counts = store.section_counts(store.branch_counts(c))
             return render_template("electives.html", code=code, counts=counts, total=counts[code])
         return _dept_page(code, None)
+
+    def pec_hub():
+        """Professional Electives: one row per group (PEC-1, PEC-2 ...) that a time-table or a paper has filled."""
+        cat = catalog_module.load()
+        with db.session() as c:
+            counts = store.section_counts(store.branch_counts(c))
+            groups = []
+            for g in rules.PEC_GROUP_CODES:
+                listed = cat.listed_for(g)
+                papers = store.branch_papers(c, g)
+                sems = sorted(set(listed) | {p["semester"] for p in papers})
+                if not sems:
+                    continue
+                subjects = sum(len(v) for v in listed.values()) or len({p["subject_code"] for p in papers})
+                groups.append({"code": g, "label": g[:3] + "-" + g[3:], "sems": sems, "subjects": subjects,
+                               "papers": counts.get(g, 0)})
+            loose = sorted({p["semester"] for p in store.branch_papers(c, "PEC")})
+        return render_template("pec_hub.html", groups=groups, loose=loose, loose_papers=counts.get("PEC", 0),
+                               total=counts.get("PEC", 0) + sum(g["papers"] for g in groups))
 
     @app.get("/dept/<code>/sem/<int:sem>")
     def dept_sem(code, sem):
@@ -326,6 +347,8 @@ def create_app(overrides: dict | None = None) -> Flask:
             if s["semester"] not in shown:
                 shown.append(s["semester"])
         by_sem = [(sem, [s for s in subjects if s["semester"] == sem]) for sem in sorted(shown)]
+        if which is None and code in rules.PEC_GROUP_CODES and len(by_sem) == 1:
+            return redirect(url_for("dept_sem", code=code, sem=by_sem[0][0]))
         current = next((t for t in by_sem if t[0] == which), None)
         if which is not None and current is None:
             abort(404)

@@ -52,13 +52,13 @@
         </a>
       </li>
     {% endfor %}
-    {% for code, name in BRANCHES if code in ELECTIVE_BRANCHES and (code in ('OE', 'MDM') or counts.get(code) or code in ACTIVE_GROUPS) %}
+    {% for code, name in BRANCHES if code in ELECTIVE_BRANCHES and code in ('OE', 'MDM', 'PEC') %}
     <li class="tile-wide">
       <a class="tile bt-{{ code|lower }}" href="{{ url_for('dept', code=code) }}">
         <span class="tile-emoji" aria-hidden="true">{{ EMOJI.get(code, '📘') }}</span>
         <span class="tile-wide-text">
           <span class="tile-code">{{ name }}</span>
-          <span class="tile-name">{{ 'Choose-one subjects · from the time-table' if code[:3] == 'PEC' else 'Semester 3 to 8 · all subjects' }}</span>
+          <span class="tile-name">{{ 'Choose-one subjects · grouped PEC-1, PEC-2 …' if code == 'PEC' else 'Semester 3 to 8 · all subjects' }}</span>
         </span>
         <span class="tile-count {{ 'is-empty' if not counts.get(code) }}">{% if counts.get(code) %}{{ counts[code] }} paper{{ 's' if counts[code] != 1 }}{% else %}Coming soon{% endif %}</span>
       </a>
