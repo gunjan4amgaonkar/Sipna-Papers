@@ -621,3 +621,16 @@ html[data-theme="dark"] .tag-differs{color:#ffb3b3;background:#3a1717;border-col
 .sheet-card p { margin: 0 0 16px; color: var(--muted); line-height: 1.5; }
 .sheet-card .nav-cta { border: 0; cursor: pointer; font: inherit; font-weight: 800; }
 @media (min-width: 700px) { .sheet { align-items: center; } }
+
+/* search suggestions: the matching subjects drop down under the box while typing */
+.suggest {
+  position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 30; margin: 0; padding: 6px; list-style: none;
+  max-height: min(52vh, 420px); overflow-y: auto; background: color-mix(in srgb, var(--bg) 94%, var(--violet)); border: 1.5px solid var(--line);
+  border-radius: 18px; box-shadow: var(--shadow); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+.suggest[hidden] { display: none; }
+.suggest a { display: flex; flex-direction: column; gap: 1px; padding: 10px 12px; border-radius: 12px; color: var(--ink); text-decoration: none; }
+.suggest li.on a, .suggest a:hover { background: color-mix(in srgb, var(--violet) 14%, transparent); }
+.sg-name { font-weight: 700; }
+.sg-where { font-size: .8rem; color: var(--muted); }
+.suggest .sg-all a { flex-direction: row; font-weight: 700; color: var(--violet); }

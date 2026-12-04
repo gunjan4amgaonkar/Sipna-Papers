@@ -86,6 +86,14 @@ def search_papers(c, query: str, limit: int = 200) -> list[dict]:
     return rows[:limit]
 
 
+def subject_index(c) -> list[dict]:
+    """Every subject that has at least one paper: what the search box suggests while someone types."""
+    rows = c.run("SELECT subject_code, MAX(subject_name) AS name, MAX(semester) AS semester, MAX(branch) AS branch, "
+                 "COUNT(*) AS count FROM papers GROUP BY subject_code")
+    return [{"code": r["subject_code"], "name": r["name"], "semester": r["semester"], "branch": r["branch"],
+             "count": r["count"]} for r in rows]
+
+
 # ----------------------------------------------------------------------------- grouping
 def group_subjects(rows: list[dict]) -> list[dict]:
     """Turn paper rows into subjects: [{code, name, semester, branch, exams:{MSE1:[papers],...}}]."""

@@ -945,3 +945,20 @@ class VerifyInvite(MisfiledPapers):
         html = self.c.get("/subject/BTITPC07IT3T").get_data(as_text=True)
         self.assertIn("Upload yours to help verify it", html)
         self.assertNotIn("guarantee", html.lower())
+
+
+class SearchSuggestions(MisfiledPapers):
+    def test_one_letter_suggests_subjects_best_match_first(self):
+        self.add("BTITPC07IT3T", "Computer Architecture & Organization", "IT", 3)
+        self.add("BTITPC11IT3T", "Data Structures", "IT", 3)
+        self.add("BTITPC12IT3T", "Object Oriented Programming", "IT", 3)
+        r = self.c.get("/api/suggest?q=c")
+        names = [i["name"] for i in r.get_json()["items"]]
+        self.assertEqual(names[0], "Computer Architecture & Organization")      # starts with c
+        self.assertTrue(r.get_json()["items"][0]["url"].endswith("/subject/BTITPC07IT3T"))
+        # initials work too, and an empty box suggests nothing
+        self.assertEqual([i["name"] for i in self.c.get("/api/suggest?q=oop").get_json()["items"]], ["Object Oriented Programming"])
+        self.assertEqual(self.c.get("/api/suggest?q=").get_json()["items"], [])
+
+    def test_search_boxes_load_the_suggestion_script(self):
+        self.assertIn("js/suggest.js", self.c.get("/").get_data(as_text=True))

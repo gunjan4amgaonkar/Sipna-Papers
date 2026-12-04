@@ -265,6 +265,25 @@ def create_app(overrides: dict | None = None) -> Flask:
         except timetable.TimetableError as exc:
             return render_template("timetable.html", known=known, result=None, error=str(exc)), 400
 
+    suggest_cache = {"version": -1, "rows": []}
+
+    @app.get("/api/suggest")
+    def suggest():
+        """Subjects that match what is typed so far, for the dropdown under the search box."""
+        q = (request.args.get("q") or "").strip()[:60]
+        if not q:
+            return jsonify({"items": []})
+        if suggest_cache["version"] != dbm.DATA_VERSION[0]:
+            with db.session() as c:
+                suggest_cache["rows"] = store.subject_index(c)
+            suggest_cache["version"] = dbm.DATA_VERSION[0]
+        items = [{"name": s["name"], "url": url_for("subject", code=s["code"]), "count": s["count"],
+                  "where": f"Sem {s['semester']} · {rules.BRANCH_NAMES.get(s['branch'], s['branch']).split(' (')[0]}"}
+                 for s in rules.suggest_subjects(suggest_cache["rows"], q, 8)]
+        resp = jsonify({"items": items})
+        resp.headers["Cache-Control"] = "private, max-age=20"
+        return resp
+
     @app.get("/search")
     def search():
         q = (request.args.get("q") or "").strip()[:80]

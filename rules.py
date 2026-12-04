@@ -392,6 +392,34 @@ def name_matches(name: str, words: list) -> bool:
     return all(w in low or w == initials for w in words)
 
 
+def suggest_subjects(subjects: list, query: str, limit: int = 8) -> list:
+    """The subjects to offer while someone types, best first. subjects = [{'code','name','semester','branch','count'}].
+    One letter is enough: 'c' offers C Programming before names that only contain a c. Exam, season and year words in the
+    box are ignored here (the full search uses them)."""
+    words = parse_search(query)["words"] or re.findall(r"[a-z0-9]+", str(query or "").lower())
+    if not words:
+        return []
+    ranked = []
+    for s in subjects:
+        low = str(s["name"] or "").lower()
+        parts = re.findall(r"[a-z0-9]+", low)
+        initials = "".join(p[0] for p in parts if p not in _SMALL_WORDS)
+        if not name_matches(s["name"], words):
+            continue
+        first = words[0]
+        if low.startswith(first):
+            rank = 0
+        elif any(p.startswith(first) for p in parts):
+            rank = 1
+        elif first == initials or initials.startswith(first):
+            rank = 2
+        else:
+            rank = 3
+        ranked.append((rank, -int(s.get("count") or 0), low, s))
+    ranked.sort(key=lambda r: r[:3])
+    return [r[3] for r in ranked[:limit]]
+
+
 def is_sipna(text) -> bool:
     """True if the college name printed on the paper is Sipna (tolerates one misread letter)."""
     words = re.findall(r"[a-z]+", str(text or "").lower())

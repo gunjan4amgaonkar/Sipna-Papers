@@ -15,7 +15,7 @@
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}">
   <script src="{{ url_for('static', filename='js/theme.js') }}?v=1"></script>
   <script src="{{ url_for('static', filename='js/install.js') }}?v=2"></script>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v=31">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v=33">
   {% block head %}{% endblock %}
 </head>
 <body class="page-{{ request.endpoint or 'x' }}">
@@ -82,6 +82,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <script src="{{ url_for('static', filename='js/app.js') }}?v=50" defer></script>
+  <script src="{{ url_for('static', filename='js/suggest.js') }}?v=1" defer></script>
   <div id="install-help" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="ih-title">
     <div class="sheet-card">
       <h2 id="ih-title">Install Sipna Papers</h2>
