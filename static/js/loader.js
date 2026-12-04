@@ -66,7 +66,7 @@
     function frame(now) {
       if (opts.cancel && opts.cancel()) return;
       var dt = Math.min(80, now - last); last = now;
-      var done = opts.isDone(); if (!done && clock >= HOLD) clock = HOLD; else clock += dt * SPEED * (done && clock < 2700 ? 3.2 : 1);
+      var done = opts.isDone(); if (!done && clock >= HOLD) clock = HOLD; else clock += dt * SPEED * (done ? (clock < 2700 ? 3.2 : 2.4) : 1);
       var t = clock, rt = now, cx = W / 2, uyRest = Math.min(64, H * .24), chipY = H * .66;
       if (opts.onFrame) opts.onFrame();
       x.clearRect(0, 0, W, H);
@@ -153,7 +153,7 @@
   var started = Date.now() - gone;
   function go() { if (!leaving) { leaving = true; location.replace(nextUrl); } }
   function percent() {
-    var s = (Date.now() - started) / 1000, p = done ? 100 : 92 * (1 - Math.exp(-s / 5));
+    var s = (Date.now() - started) / 1000, p = done ? 100 : 94 * (1 - Math.exp(-s / 1.7));
     shown = Math.max(shown, Math.round(p));
     if (pctEl) pctEl.textContent = shown;
   }
@@ -162,12 +162,12 @@
     if (done) return;
     fetch(statusUrl, { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (j) {
       fails = 0;
-      if (j.state === "working") { setTimeout(poll, 1000); return; }
+      if (j.state === "working") { setTimeout(poll, 350); return; }
       done = true;
       if (!fancy || document.hidden) go();
     }).catch(function () { fails++; if (fails > 5) go(); else setTimeout(poll, 2000); });
   }
   document.addEventListener("visibilitychange", function () { if (document.hidden && done) go(); });
   if (!fancy) { box.classList.add("plain"); setInterval(percent, 200); }
-  setTimeout(poll, 800);
+  setTimeout(poll, 300);
 })();
