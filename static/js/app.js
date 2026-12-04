@@ -18,7 +18,11 @@
   // browser's own install box when it is ready; otherwise a short sheet shows the two taps this phone or browser needs.
   var installBtn = $("#install-btn"), helpSheet = $("#install-help");
   var asApp = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
-  if (installBtn) installBtn.hidden = false;                 // always visible, also inside the installed app
+  // Hidden once the app is installed: inside the installed app, and in the browser after the install finished.
+  // If the browser offers the install again (for example after uninstalling), the button comes back by itself.
+  var wasInstalled = false;
+  try { if (asApp) localStorage.setItem("sp_installed", "1"); wasInstalled = !!localStorage.getItem("sp_installed"); } catch (e) {}
+  if (installBtn) installBtn.hidden = !!(asApp || wasInstalled);
   // No instruction sheet: when the browser is not ready to install, a short bubble under the icon says so.
   function installHelp() {
     var ua = navigator.userAgent || "", text;
@@ -54,7 +58,11 @@
     });
   }
   var pendingTap = 0, notReadyTimer = null;
-  function markReady() { if (installBtn) installBtn.classList.add("ready"); }
+  function markReady() {
+    if (!installBtn) return;
+    if (!asApp) { installBtn.hidden = false; try { localStorage.removeItem("sp_installed"); } catch (e) {} }   // offered again: not installed
+    installBtn.classList.add("ready");
+  }
   if (window.spInstallEvent) markReady();
   // Chrome sometimes says "installable" a few seconds after the page opens. If the person already tapped, go on straight
   // away (a tap stays valid for about 5 seconds); if the tap is older, say it is ready now.
@@ -86,7 +94,11 @@
     helpSheet.addEventListener("click", function (e) { if (e.target === helpSheet || (e.target.id === "ih-close")) closeHelp(); });
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeHelp(); });
   }
-  window.addEventListener("appinstalled", function () { closeHelp(); });
+  window.addEventListener("appinstalled", function () {
+    closeHelp();
+    try { localStorage.setItem("sp_installed", "1"); } catch (e) {}
+    if (installBtn) { hideTip(); installBtn.hidden = true; }
+  });
 
   // A short nudge, once per visit: "install the app". It waits until the opening animations are finished.
   function overlayRunning() {
@@ -97,7 +109,7 @@
   // A small bubble that sits right under the install icon, with an arrow pointing at it.
   var tipEl = null, tipTimer = null;
   function tipUnder(msg, ms) {
-    if (!installBtn) return;
+    if (!installBtn || installBtn.hidden) return;
     if (!tipEl) {
       tipEl = document.createElement("div"); tipEl.className = "install-tip"; tipEl.setAttribute("role", "status");
       document.body.appendChild(tipEl);
