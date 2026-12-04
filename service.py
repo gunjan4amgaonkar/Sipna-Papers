@@ -44,6 +44,7 @@ class Outcome:
     token: str | None = None  # kind 'manual': the held file the student is describing
     items: list | None = None  # a file with several papers: one line per paper {status, text, link, link_text}
     timing: str | None = None  # a small grey line: where the seconds went (for the app's makers)
+    values: dict | None = None  # kind 'manual': what the reader did find, so the student only fills what is missing
 
 
 COMBINED_MIN_PAGES = 6        # an exact copy of a stored file with this many pages may be several papers filed as one
@@ -447,6 +448,8 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, 
     if combined:
         return _dup_outcome(combined)    # the AI found only one paper (or could not say): it really is a copy
     a = a or rules.analyze(meta, catalog)
+    if use_ai and not ai_note and meta is not None:
+        meta, a = _second_look(norm, meta, a, ai_extract, catalog)
     logging.getLogger("sipna").info("AI read took %.1fs (%s)", time.time() - t0, ai_note or "ok")
     if TIMINGS:
         TIMINGS[-1].update(ai_secs=round(time.time() - t0, 1), ai=ai_note or "ok")
@@ -456,7 +459,7 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, 
         return Outcome("rejected", "Paper not accepted", aicheck.MESSAGE)
     # ---- 5/6/7. unclear -> reject, duplicates -> reject, otherwise publish
     if ai_note or not a.complete or a.issues:
-        return _ask_student(db, norm, bool(ai_note))
+        return _ask_student(db, norm, bool(ai_note), a)
 
     near_miss = False
     with db.session() as c:
@@ -485,7 +488,50 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, 
                    f"/subject/{a.subject_code}?new={a.exam_type}#{a.exam_type}", "See it in the app")
 
 
-def _ask_student(db, norm, ai_was_unavailable: bool) -> Outcome:
+def _second_look(norm, meta, a, ai_extract, catalog):
+    """The first read missed something (code, name, exam, season, year, semester). Read the top of the first page again,
+    larger and alone, and fill in only what was missing. Nothing the first read found is replaced."""
+    if not isinstance(meta, dict) or a.reject:
+        return meta, a
+    if a.complete and not any("could not be read" in i for i in a.issues):
+        return meta, a
+    crop = pdfutil.header_crop(norm.pdf)
+    if not crop:
+        return meta, a
+    try:
+        second = ai_extract([crop])
+    except Exception:
+        return meta, a
+    if not isinstance(second, dict):
+        return meta, a
+    merged = dict(meta)
+    for key, value in second.items():
+        if merged.get(key) in (None, "") and value not in (None, ""):
+            merged[key] = value
+    return merged, rules.analyze(merged, catalog)
+
+
+def _found(a) -> dict:
+    """What the reader did find, as the manual form's values."""
+    values = {}
+    if a is None:
+        return values
+    if a.semester:
+        values["year"] = str((a.semester + 1) // 2)
+    for key in ("exam_type", "season", "subject_name"):
+        if getattr(a, key, None):
+            values[key] = getattr(a, key)
+    if a.exam_year:
+        values["exam_year"] = str(a.exam_year)
+    kind = rules.elective_kind(a.subject_code or "") if a.subject_code else None
+    if kind:
+        values["kind"] = kind
+    elif a.branch and a.branch in rules.DEPARTMENT_NAMES:
+        values["branch"] = a.branch
+    return values
+
+
+def _ask_student(db, norm, ai_was_unavailable: bool, a=None) -> Outcome:
     """The app could not read the paper by itself: keep the file for a while and ask for the details."""
     token = secrets.token_urlsafe(24)
     with db.session() as c:
@@ -493,7 +539,7 @@ def _ask_student(db, norm, ai_was_unavailable: bool) -> Outcome:
     why = ("The paper reader is busy right now." if ai_was_unavailable
            else "We could not read this paper clearly.")
     return Outcome("manual", "Tell us about this paper",
-                   f"{why} Please choose the details below and we will add it.", token=token)
+                   f"{why} Please choose the details below and we will add it.", token=token, values=_found(a) or None)
 
 
 def finish_manual(db, token: str, form, who: str | None = None) -> tuple[Outcome | None, str | None, dict]:

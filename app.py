@@ -401,7 +401,7 @@ def create_app(overrides: dict | None = None) -> Flask:
         payload = {"state": state, "t": int(time.time()), "prefill": prefill or {}}
         if outcome is not None:
             payload["o"] = {k: getattr(outcome, k, None) for k in
-                            ("kind", "title", "message", "link", "link_text", "token", "items", "timing")}
+                            ("kind", "title", "message", "link", "link_text", "token", "items", "timing", "values")}
         with db.session() as c:
             store.set_state(c, f"job:{jid}", json.dumps(payload))
 
@@ -525,7 +525,7 @@ def create_app(overrides: dict | None = None) -> Flask:
             app.logger.exception("UPLOAD FAILED")
             outcome = failed_outcome(_detail(sys.exc_info()[1]))
         if outcome.kind == "manual":
-            return render_manual(outcome.token, outcome.message, prefill, None)
+            return render_manual(outcome.token, outcome.message, {**(outcome.values or {}), **{k: v for k, v in prefill.items() if v}}, None)
         return render_template("result.html", o=outcome)
 
     @app.get("/upload/job/<jid>")
@@ -543,7 +543,8 @@ def create_app(overrides: dict | None = None) -> Flask:
             return render_template("processing.html", jid=jid)
         outcome = service.Outcome(**job["o"])
         if outcome.kind == "manual":
-            return render_manual(outcome.token, outcome.message, job.get("prefill") or {}, None)
+            return render_manual(outcome.token, outcome.message,
+                                 {**(outcome.values or {}), **{k: v for k, v in (job.get("prefill") or {}).items() if v}}, None)
         return render_template("result.html", o=outcome)
 
     @app.get("/upload/job/<jid>/status")

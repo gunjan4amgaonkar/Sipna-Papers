@@ -537,6 +537,14 @@ def analyze(meta, catalog=None) -> Analysis:
             and bracket != a.branch and bracket not in allowed:
         a.issues.append(f"The department printed on the paper ({bracket}) does not match its course code.")
 
+    # Worked out from what was read, never guessed: the semester digit inside the code, the code from the printed name.
+    if not a.semester and len(a.subject_code or "") == 12 and a.subject_code[-2].isdigit() and a.subject_code[-2] != "0":
+        a.semester = int(a.subject_code[-2])
+    if not a.subject_code and a.subject_name and catalog is not None:
+        listed = catalog.code_by_name(a.subject_name, a.semester)
+        if listed:
+            return analyze({**meta, "course_code": listed}, catalog)
+
     # Everything else is soft: anything missing means "ask a human", never a guess.
     if not a.exam_type:
         a.issues.append("The exam name (MSE 1 / MSE 2 / ESE) could not be read.")

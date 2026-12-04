@@ -29,6 +29,16 @@ class Catalog:
     def find(self, code):
         return self.entries.get(code) if code else None
 
+    def code_by_name(self, name, semester=None):
+        """The code of the only listed subject with this name (and semester when known). None when it is not listed or
+        when two different subjects share the name: nothing is guessed."""
+        want = _norm(name)
+        if not want:
+            return None
+        found = {e.get("same_as") or code for code, e in self.entries.items()
+                 if _norm(e.get("name")) == want and (semester is None or e.get("semester") == semester)}
+        return found.pop() if len(found) == 1 else None
+
     def code_for(self, name, branch, semester):
         """The code a paper is filed under when a student types the subject name (same name, same
         semester, listed for that department). None when the subject is not in the catalog.

@@ -172,10 +172,45 @@ class Pipeline(unittest.TestCase):
             self.assertEqual(counts(self.db), 18)
 
     def test_unreadable_course_code_asks_for_a_clearer_photo(self):
-        o = upload(self.db, fake_ai(good_meta(code=None)), photo=make_photo(seed=33))
+        o = upload(self.db, fake_ai(good_meta(code=None, name="A Subject Nobody Listed")), photo=make_photo(seed=33))
         self.assertEqual(o.kind, "manual")
         self.assertIn("could not read", o.message)
+        self.assertEqual(o.values.get("subject_name"), "A Subject Nobody Listed")   # what was read is already in the form
+        self.assertEqual(o.values.get("year"), "2")
         self.assertEqual(counts(self.db), 18)
+
+    def test_missing_code_is_found_from_the_printed_name_when_the_list_has_it(self):
+        # "Computer Architecture & Organization" is in the subject list: its code is not needed from the paper
+        meta = good_meta(code=None, exam="MSE-I", term="SY-BTECH(SEM-III) MSE-I W-25 WINTER - 2025", year=2025)
+        o = upload(self.db, fake_ai(meta), photo=make_photo(seed=34))
+        self.assertEqual(o.kind, "published", o.message)
+        with self.db.session() as c:
+            self.assertIsNotNone(store.paper_by_key(c, "BTITPC07IT3T", "MSE1", "WINTER", 2025))
+
+    def test_second_look_at_the_header_fills_what_the_first_read_missed(self):
+        first = good_meta(code=None, name="Cloud Computing Basics", exam="MSE-I", term="SY-BTECH(SEM-VI) MSE-I W-26 WINTER - 2026",
+                          semester_text="SEM-VI")
+        second = dict(first, course_code="BTITPC41IT6T")
+        calls = []
+
+        def ai_fn(pages):
+            calls.append(len(pages))
+            return first if len(calls) == 1 else second
+        o = upload(self.db, ai_fn, photo=make_photo(seed=35))
+        self.assertEqual(o.kind, "published")
+        self.assertEqual(len(calls), 2)                                 # one more look, only because something was missing
+        with self.db.session() as c:
+            self.assertIsNotNone(store.paper_by_key(c, "BTITPC41IT6T", "MSE1", "WINTER", 2026))
+
+    def test_no_second_look_when_everything_was_read(self):
+        calls = []
+
+        def ai_fn(pages):
+            calls.append(1)
+            return good_meta(code="BTITPC41IT6T", name="Cloud Computing Basics", exam="MSE-I",
+                             term="SY-BTECH(SEM-VI) MSE-I W-26 WINTER - 2026", semester_text="SEM-VI")
+        upload(self.db, ai_fn, photo=make_photo(seed=36))
+        self.assertEqual(len(calls), 1)
 
     # ---- suspicious readings are never guessed
     def test_code_one_character_off_with_a_similar_name_is_treated_as_a_misread(self):

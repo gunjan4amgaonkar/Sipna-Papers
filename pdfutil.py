@@ -208,6 +208,29 @@ def _to_page(img: Image.Image, preclean: bool = False):
     return ai, (best[0], best[1], best[2], "jpeg")
 
 
+def header_crop(pdf: bytes, share: float = 0.42, edge: int = 1700) -> bytes | None:
+    """The top part of the first page (course code, name, exam, semester) as one sharp JPEG, for a second look."""
+    try:
+        import pypdfium2 as pdfium
+        doc = pdfium.PdfDocument(pdf)
+        try:
+            page = doc[0]
+            try:
+                w, h = page.get_size()
+                img = page.render(scale=max(0.5, min(4.0, edge / max(w, 1)))).to_pil()
+            finally:
+                page.close()
+        finally:
+            doc.close()
+        img = img.convert("RGB")
+        img = img.crop((0, 0, img.size[0], max(1, int(img.size[1] * share))))
+        out = io.BytesIO()
+        img.save(out, "JPEG", quality=82)
+        return out.getvalue()
+    except Exception:
+        return None
+
+
 def _pdf_pages(data: bytes):
     """Yield the pages of a PDF one at a time, so only one full-size page is in memory at once."""
     try:
