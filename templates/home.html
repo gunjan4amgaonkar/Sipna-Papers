@@ -32,6 +32,16 @@
 <section class="block">
   <div class="block-head"><h2>Pick your branch</h2><span class="muted">Tap to dive in</span></div>
   <ul class="tiles">
+    <li class="tile-wide">
+      <a class="tile bt-ash" href="{{ url_for('dept', code='ASH') }}">
+        <span class="tile-emoji" aria-hidden="true">{{ EMOJI['ASH'] }}</span>
+        <span class="tile-wide-text">
+          <span class="tile-code">First year</span>
+          <span class="tile-name">Same subjects for every branch</span>
+        </span>
+        <span class="tile-count {{ 'is-empty' if not counts.get('ASH') }}">{% if counts.get('ASH') %}{{ counts['ASH'] }} paper{{ 's' if counts['ASH'] != 1 }}{% else %}Coming soon{% endif %}</span>
+      </a>
+    </li>
     {% for code, name in BRANCHES if code != 'ASH' and code not in ELECTIVE_BRANCHES %}
       <li>
         <a class="tile bt-{{ code|lower }}" href="{{ url_for('dept', code=code) }}">
@@ -54,16 +64,6 @@
       </a>
     </li>
     {% endfor %}
-    <li class="tile-wide">
-      <a class="tile bt-ash" href="{{ url_for('dept', code='ASH') }}">
-        <span class="tile-emoji" aria-hidden="true">{{ EMOJI['ASH'] }}</span>
-        <span class="tile-wide-text">
-          <span class="tile-code">First year</span>
-          <span class="tile-name">Same subjects for every branch</span>
-        </span>
-        <span class="tile-count {{ 'is-empty' if not counts.get('ASH') }}">{% if counts.get('ASH') %}{{ counts['ASH'] }} paper{{ 's' if counts['ASH'] != 1 }}{% else %}Coming soon{% endif %}</span>
-      </a>
-    </li>
   </ul>
 </section>
 
