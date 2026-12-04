@@ -606,6 +606,10 @@ html[data-theme="dark"] .tag-unverified{color:#ffd88a;background:#3a2f12;border-
 .tag-confirmed{display:inline-block;margin-left:.5rem;padding:.05rem .5rem;border-radius:999px;font-size:.72rem;font-weight:600;
   color:#14633a;background:#dcf5e7;border:1px solid #9bdbb6;vertical-align:middle;cursor:help}
 html[data-theme="dark"] .tag-confirmed{color:#9fe8bd;background:#12301f;border-color:#2c6b46}
+.tag-help{display:inline-block;margin-left:.5rem;padding:.05rem .5rem;border-radius:999px;font-size:.72rem;font-weight:600;
+  color:#4b5563;background:#eef0f3;border:1px dashed #b8bec8;vertical-align:middle;text-decoration:none}
+.tag-help:hover{background:#e3e6eb}
+html[data-theme="dark"] .tag-help{color:#c3c9d3;background:#242830;border-color:#4a515e}
 .tag-differs{display:inline-block;margin-left:.5rem;padding:.05rem .5rem;border-radius:999px;font-size:.72rem;font-weight:600;
   color:#8a1f1f;background:#fde3e3;border:1px solid #f0a6a6;vertical-align:middle;cursor:help}
 html[data-theme="dark"] .tag-differs{color:#ffb3b3;background:#3a1717;border-color:#7a3030}

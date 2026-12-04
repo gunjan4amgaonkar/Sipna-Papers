@@ -937,3 +937,11 @@ class PecHub(WebCase):
         home = self.c.get("/").get_data(as_text=True)
         self.assertIn("Professional Electives", home)
         self.assertNotIn('href="/dept/PEC1"', home)
+
+
+class VerifyInvite(MisfiledPapers):
+    def test_single_copy_papers_invite_a_second_copy(self):
+        self.add("BTITPC07IT3T", "Data Structures", "IT", 3)
+        html = self.c.get("/subject/BTITPC07IT3T").get_data(as_text=True)
+        self.assertIn("Upload yours to help verify it", html)
+        self.assertNotIn("guarantee", html.lower())
