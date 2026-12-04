@@ -308,3 +308,24 @@ class PrintedMdm(unittest.TestCase):
         a = rules.analyze(meta(course_code="BTITPC14IT5T", course_name="Compiler Design", semester_text="SEM-V",
                                term_text="TY-BTECH(SEM-V) MSE-II W-26 WINTER - 2026"), CAT)
         self.assertEqual(a.branch, "IT")                          # a compulsory subject stays with its department
+
+
+class ForgivingSearch(unittest.TestCase):
+    def hit(self, name, text):
+        return rules.name_matches(name, rules.parse_search(text)["words"])
+
+    def test_typing_mistakes_and_nicknames_find_the_subject(self):
+        self.assertTrue(self.hit("Database Management System", "databse"))
+        self.assertTrue(self.hit("Database Management System", "dbms"))
+        self.assertTrue(self.hit("Computer Organization and Architecture", "archtecture"))
+        self.assertTrue(self.hit("Machine Learning", "ml"))
+        self.assertTrue(self.hit("Theory of Computation", "toc"))
+
+    def test_initials_in_any_order_and_one_letter(self):
+        self.assertTrue(self.hit("Computer Organization and Architecture", "cao"))
+        self.assertTrue(self.hit("Computer Architecture & Organization", "coa"))
+        self.assertTrue(self.hit("Computer Architecture & Organization", "c"))
+
+    def test_short_words_are_not_found_inside_other_words(self):
+        self.assertFalse(self.hit("Fundamentals of Stock Market", "toc"))
+        self.assertFalse(self.hit("Digital Marketing", "xyz"))

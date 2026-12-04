@@ -384,13 +384,38 @@ def parse_search(query: str) -> dict:
     return out
 
 
+# What students type for a subject: short names that are not just its initials. Each one stands for words of the name.
+NICKNAMES = {
+    "dbms": ("database", "management"), "db": ("database",), "os": ("operating", "system"), "cn": ("network",),
+    "toc": ("theory", "computation"), "se": ("software", "engineering"), "ml": ("machine", "learning"),
+    "ai": ("artificial", "intelligence"), "iot": ("internet", "things"), "nlp": ("natural", "language"),
+    "daa": ("algorithm",), "ds": ("data", "structure"), "dm": ("discrete",), "cd": ("compiler",),
+    "mp": ("microprocessor",), "dsp": ("digital", "signal"), "oops": ("object", "oriented"), "java": ("java",),
+    "maths": ("mathematics",), "math": ("mathematics",), "physics": ("physics",), "chem": ("chemistry",),
+    "graphics": ("graphics",), "networks": ("network",), "networking": ("network",), "structures": ("structure",),
+}
+
+
+def _word_in_name(w: str, low: str, parts: list, initials: str) -> bool:
+    # a short word must start a word of the name: "toc" is not found inside "S-TOC-k"
+    if w == initials or any(p.startswith(w) for p in parts) or (len(w) >= 4 and w in low):
+        return True
+    # initials count in any order: students type CAO for "Computer Organization and Architecture" too
+    if len(w) >= 3 and sorted(w) == sorted(initials):
+        return True
+    if w in NICKNAMES and all(any(p.startswith(t[:5]) for p in parts) for t in NICKNAMES[w]):
+        return True
+    # one wrong or missing letter in a word of four letters or more ("databse", "algorithim", "archtecture")
+    return len(w) >= 4 and any(within_one_edit(w, p) for p in parts if len(p) >= 4)
+
+
 def name_matches(name: str, words: list) -> bool:
-    """Every typed word must appear in the subject name, or be its initials (OOP, DSA)."""
+    """Every typed word must be found in the subject name: as part of a word, as its initials (OOP, CAO or COA),
+    as a nickname (DBMS, OS) or with one letter wrong (typing mistakes)."""
     low = str(name or "").lower()
     parts = re.findall(r"[a-z0-9]+", low)
     initials = "".join(p[0] for p in parts if p not in _SMALL_WORDS)
-    # initials count in any order: students type CAO for "Computer Organization and Architecture" too
-    return all(w in low or w == initials or (len(w) >= 3 and sorted(w) == sorted(initials)) for w in words)
+    return all(_word_in_name(w, low, parts, initials) for w in words)
 
 
 def suggest_subjects(subjects: list, query: str, limit: int = 8) -> list:
