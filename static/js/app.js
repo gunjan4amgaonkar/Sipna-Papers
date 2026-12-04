@@ -400,7 +400,7 @@
     // OE and MDM are one list per semester, so the department does not matter and is not asked.
     var branchField = branchSel.closest(".field"), branchWasRequired = branchSel.required;
     var syncMdm = function () {
-      var mdm = !!kindSel && (kindSel.value === "MDM" || kindSel.value === "OE") && kindField && !kindField.hidden;
+      var mdm = !!kindSel && (kindSel.value === "MDM" || kindSel.value === "OE" || kindSel.value === "PEC") && kindField && !kindField.hidden;
       if (branchField) branchField.hidden = mdm;
       branchSel.required = branchWasRequired && !mdm;
     };

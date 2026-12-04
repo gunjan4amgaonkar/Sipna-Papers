@@ -25,9 +25,9 @@ DEPARTMENT_NAMES = dict(DEPARTMENTS)
 # sections, and inside each one a page per department: "OE-IT" = open electives offered by IT. They exist
 # from semester 3 onwards, never in first year. "OE" and "MDM" themselves are only the pages that list
 # the departments; no paper is filed directly under them.
-ELECTIVE_KINDS = [("OE", "Open Electives (OE)"), ("MDM", "Multidisciplinary Minor (MDM)")]
+ELECTIVE_KINDS = [("OE", "Open Electives (OE)"), ("MDM", "Multidisciplinary Minor (MDM)"), ("PEC", "Professional Electives (PEC)")]
 ELECTIVE_BRANCHES = tuple(k for k, _ in ELECTIVE_KINDS)
-ELECTIVE_TYPE_LETTERS = {"OE": "OE", "MD": "MDM"}    # letters 5-6 of a course code: BTAL**OE**03IT3T
+ELECTIVE_TYPE_LETTERS = {"OE": "OE", "MD": "MDM", "PE": "PEC"}    # letters 5-6 of a course code: BTAL**OE**03IT3T, BTIT**PE**01IT5T
 ELECTIVE_DEPARTMENTS = DEPARTMENTS[:-1]   # electives start in semester 3: no first year (ASH)
 
 # What the department pickers, the home page and the department list use (OE and MDM sit before first year).
@@ -153,7 +153,7 @@ def branch_letters(code: str) -> str:
 
 
 def elective_kind(code) -> str | None:
-    """'OE' or 'MDM' when the course code is an open elective / MDM subject of semester 3 or later."""
+    """'OE', 'MDM' or 'PEC' when the course code is an open elective / MDM / professional elective of semester 3 or later."""
     if isinstance(code, str) and len(code) == 12 and code.startswith("BT") and code[-2].isdigit() \
             and int(code[-2]) >= 3:
         return ELECTIVE_TYPE_LETTERS.get(code[4:6])

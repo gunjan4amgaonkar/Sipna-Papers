@@ -251,7 +251,7 @@ def quick_add(db, cfg, files, ip_hash: str, form, catalog=None, ai_extract=None)
     afterwards. Returns None when the reader must be used instead, else (Outcome, check) where `check` is an
     optional function to run in the background."""
     need = ("year", "branch", "exam_type", "season", "exam_year", "subject_name")
-    if (form.get("kind") or "") in ("OE", "MDM"):
+    if (form.get("kind") or "") in ("OE", "MDM", "PEC"):
         need = tuple(k for k in need if k != "branch")      # OE and MDM are one list per semester: no department
     if not all((form.get(k) or "").strip() for k in need):
         return None
@@ -490,11 +490,11 @@ def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dic
         return None, "Please choose the year and the exam year.", values
     if year not in (1, 2, 3, 4):
         return None, "Choose which year the paper is for.", values
-    if kind not in ("", "OE", "MDM"):
-        return None, "Choose Regular subject, Open Elective or MDM.", values
+    if kind not in ("", "OE", "MDM", "PEC"):
+        return None, "Choose Regular subject, Open Elective, MDM or Professional Elective.", values
     if kind and year == 1:
         return None, "First year has no open electives or MDM. They start from semester 3 (2nd year).", values
-    if kind in ("OE", "MDM"):
+    if kind in ("OE", "MDM", "PEC"):
         branch = kind       # open electives and MDM have one list per semester: the student's department does not matter
     elif branch not in rules.DEPARTMENT_NAMES or (year == 1) != (branch == "ASH"):
         return None, ("First year papers belong to Applied Science & Humanities. Choose your department."

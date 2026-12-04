@@ -40,8 +40,9 @@
           <option value="" {{ 'selected' if not v.kind }}>Regular subject</option>
           <option value="OE" {{ 'selected' if v.kind == 'OE' }}>Open Elective (OE)</option>
           <option value="MDM" {{ 'selected' if v.kind == 'MDM' }}>Multidisciplinary Minor (MDM)</option>
+          <option value="PEC" {{ 'selected' if v.kind == 'PEC' }}>Professional Elective (PEC)</option>
         </select>
-        <small class="muted">Open electives and MDM do not need a department.</small>
+        <small class="muted">Open electives, MDM and professional electives do not need a department.</small>
       </div>
       <div class="field">
         <label for="m-exam">Exam</label>

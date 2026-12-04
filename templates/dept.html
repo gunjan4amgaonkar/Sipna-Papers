@@ -2,7 +2,7 @@
 {% from "_macros.html" import subject_cards with context %}
 {% set kind = elective_kind_of_section(code) if '-' in code else none %}
 {% set dept_part = code.split('-')[1] if '-' in code else code %}
-{% set EMOJI = {'CSE': '💻', 'ENTC': '📡', 'IT': '🌐', 'CIVIL': '🏗️', 'MECH': '⚙️', 'AIDS': '🤖', 'OE': '🎯', 'MDM': '🧩', 'ASH': '🎓'} %}
+{% set EMOJI = {'CSE': '💻', 'ENTC': '📡', 'IT': '🌐', 'CIVIL': '🏗️', 'MECH': '⚙️', 'AIDS': '🤖', 'OE': '🎯', 'MDM': '🧩', 'PEC': '📘', 'ASH': '🎓'} %}
 {% block title %}{{ BRANCH_NAMES[code] }} papers - Sipna Papers{% endblock %}
 {% block content %}
 {% set here = (current[1] if code == 'ASH' else semester_label(current[0])) if current else none %}
@@ -23,7 +23,7 @@
 
 {% if kind %}
   <p class="note">{{ 'Open electives' if kind == 'OE' else 'Multidisciplinary minor (MDM) subjects' }} offered by this department, semester 3 to 8. <a href="{{ url_for('dept', code=kind) }}">Other departments</a></p>
-{% elif code not in ('ASH', 'MDM', 'OE') %}
+{% elif code not in ('ASH', 'MDM', 'OE', 'PEC') %}
   <p class="note">Looking for first year? Those subjects are the same for every branch, so they live under <a href="{{ url_for('dept', code='ASH') }}">First year</a>.</p>
 {% endif %}
 

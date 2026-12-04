@@ -64,9 +64,9 @@ class Catalog:
             sem = e.get("semester")
             if not isinstance(sem, int) or sem < 3:
                 continue
-            if kind == "OE":
-                if section != "OE" or rules.elective_kind(code) != "OE":
-                    continue
+            if kind in ("OE", "PEC"):
+                if section != kind or rules.elective_kind(code) != kind:
+                    continue        # OE and PEC list every such subject of the time-table, whichever department offers it
             elif kind:
                 continue            # MDM has its own fixed list in rules.MDM_SUBJECTS
             else:

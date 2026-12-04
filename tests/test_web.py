@@ -820,14 +820,21 @@ class SemesterFiveSubjects(MisfiledPapers):
     def test_every_department_lists_its_semester_5_subjects_with_codes(self):
         it = self.c.get("/dept/IT/sem/5").get_data(as_text=True)
         for name, code in [("Compiler Design", "BTITPC14IT5T"), ("Cloud Computing", "BTITPC16IT5T"),
-                           ("Artificial Intelligence", "BTITPC18IT5T"), ("Data Science", "BTITPE01IT5T"),
-                           ("Advance Java Script Programming with Framework", "BTITPE05IT5T")]:
+                           ("Artificial Intelligence", "BTITPC18IT5T")]:
             self.assertIn(name, it)
             self.assertIn(code, it)
+        self.assertNotIn("BTITPE01IT5T", it)                      # professional electives live in their own PEC section
+        pec = self.c.get("/dept/PEC/sem/5").get_data(as_text=True)
+        for name, code in [("Data Science", "BTITPE01IT5T"), ("Advance Java Script Programming with Framework", "BTITPE05IT5T"),
+                           ("Internet of Things", "BTCSPE03CS5T")]:
+            self.assertIn(name, pec)
+            self.assertIn(code, pec)
+        self.assertEqual(self.c.get("/dept/PEC/sem/3").status_code, 404)
         self.assertNotIn("Theory of Computation", it)            # a CSE subject
         self.assertIn("Theory of Computation", self.c.get("/dept/CSE/sem/5").get_data(as_text=True))
         self.assertIn("Heat Transfer", self.c.get("/dept/MECH/sem/5").get_data(as_text=True))
-        self.assertIn("Techniques of Data Mining", self.c.get("/dept/AIDS/sem/5").get_data(as_text=True))
+        self.assertIn("Techniques of Data Mining", pec)           # AIDS professional elective, in the PEC section
+        self.assertNotIn("Techniques of Data Mining", self.c.get("/dept/AIDS/sem/5").get_data(as_text=True))
 
     def test_every_open_elective_of_the_time_table_is_on_the_one_oe_page(self):
         html = self.c.get("/dept/OE/sem/5").get_data(as_text=True)

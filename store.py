@@ -128,7 +128,7 @@ def with_listed_subjects(subjects: list[dict], listed: dict, branch: str) -> lis
 
 def semesters_for_branch(branch: str) -> list[int]:
     """Semesters to always show on a department page (empty ones show a friendly message)."""
-    return [1, 2] if branch == "ASH" else [3, 4, 5, 6, 7, 8]
+    return [1, 2] if branch == "ASH" else [5, 6, 7, 8] if branch == "PEC" else [3, 4, 5, 6, 7, 8]
 
 
 def year_title(sem: int) -> str:
@@ -228,7 +228,7 @@ def regroup_electives(c) -> int:
     import rules
     moved = 0
     rows = c.run("SELECT id, subject_code, branch FROM papers WHERE length(subject_code) = 12 "
-                 "AND subject_code LIKE 'BT%' AND semester >= 3 AND substr(subject_code, 5, 2) IN ('OE', 'MD')")
+                 "AND subject_code LIKE 'BT%' AND semester >= 3 AND substr(subject_code, 5, 2) IN ('OE', 'MD', 'PE')")
     for r in rows:
         target = rules.elective_branch(r["subject_code"])
         if target == "OE" and r["branch"].startswith("OE-"):
@@ -253,7 +253,7 @@ def file_mdm_named(c) -> int:
     import catalog as catalog_module
     known = catalog_module.load()
     rows = c.run("SELECT id, subject_name, subject_code, semester, branch FROM papers WHERE semester >= 3 "
-                 "AND branch <> 'MDM' AND branch <> 'OE' AND branch <> 'ASH' AND branch NOT LIKE 'OE-%'")
+                 "AND branch <> 'MDM' AND branch <> 'OE' AND branch <> 'PEC' AND branch <> 'ASH' AND branch NOT LIKE 'OE-%'")
     for r in rows:
         entry = known.find(r["subject_code"])
         own = bool(entry and not rules.elective_kind(r["subject_code"]) and r["branch"] in entry.get("branches", []))
