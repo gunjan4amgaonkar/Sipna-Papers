@@ -165,6 +165,8 @@ def unverified_ids(c) -> set:
 
 
 def delete_paper(c, paper_id: int) -> None:
+    for table in ("paper_text", "paper_confirms", "paper_versions"):
+        c.run(f"DELETE FROM {table} WHERE paper_id = ?", (paper_id,))
     c.run("DELETE FROM app_state WHERE key = ?", (f"unverified:{paper_id}",))
     c.run("DELETE FROM paper_reports WHERE paper_id = ?", (paper_id,))
     c.run("DELETE FROM paper_files WHERE paper_id = ?", (paper_id,))
@@ -324,3 +326,103 @@ def section_counts(counts: dict) -> dict:
 
 def branch_name(code: str) -> str:
     return BRANCH_NAMES.get(code, code)
+
+
+# ----------------------------------------------------------------------------- copies of the same paper
+# A second copy of a paper that is already here is never shown to anyone. It waits in paper_versions, the AI compares
+# its questions with the stored paper in the background, and then it either confirms the paper or waits for a third copy.
+MAX_VERSIONS = 3
+
+
+def version_queue(c, paper_id: int, who: str, pdf: bytes, sha: str, pages: int) -> bool:
+    """Keep a second copy for comparison. False when there is nothing to compare (same file, same student, too many)."""
+    who = who or sha[:16]
+    if c.one("SELECT 1 AS x FROM papers WHERE id = ? AND file_hash = ?", (paper_id, sha)):
+        return False
+    if c.one("SELECT 1 AS x FROM paper_versions WHERE sha = ? OR (paper_id = ? AND who = ?)", (sha, paper_id, who)):
+        return False
+    if c.one("SELECT 1 AS x FROM paper_confirms WHERE paper_id = ? AND who = ?", (paper_id, who)):
+        return False
+    if c.one("SELECT COUNT(*) AS n FROM paper_versions WHERE paper_id = ?", (paper_id,))["n"] >= MAX_VERSIONS:
+        return False
+    try:
+        c.run("INSERT INTO paper_versions (paper_id, who, sha, pages, data, state, tries, created_at) "
+              "VALUES (?, ?, ?, ?, ?, 'queued', 0, ?)", (paper_id, who, sha, pages, pdf, now()))
+    except IntegrityViolation:
+        c.rollback()
+        return False
+    return True
+
+
+def versions_queued(c) -> list[int]:
+    rows = c.run("SELECT id FROM paper_versions WHERE state = 'queued' AND tries < 5 ORDER BY id")
+    return [r["id"] for r in rows]
+
+
+def version_get(c, version_id: int) -> dict | None:
+    row = c.one("SELECT id, paper_id, who, sha, pages, data, body, state, tries FROM paper_versions WHERE id = ?", (version_id,))
+    if row:
+        row["data"] = bytes(row["data"])
+    return row
+
+
+def version_delete(c, version_id: int) -> None:
+    c.run("DELETE FROM paper_versions WHERE id = ?", (version_id,))
+
+
+def version_try(c, version_id: int) -> None:
+    c.run("UPDATE paper_versions SET tries = tries + 1 WHERE id = ?", (version_id,))
+
+
+def version_wait(c, version_id: int, body: str) -> None:
+    c.run("UPDATE paper_versions SET state = 'waiting', body = ? WHERE id = ?", (body, version_id))
+
+
+def waiting_versions(c, paper_id: int) -> list[dict]:
+    rows = c.run("SELECT id, who, body FROM paper_versions WHERE paper_id = ? AND state = 'waiting' ORDER BY id", (paper_id,))
+    return rows
+
+
+def paper_body(c, paper_id: int) -> str | None:
+    row = c.one("SELECT body FROM paper_text WHERE paper_id = ?", (paper_id,))
+    return row["body"] if row else None
+
+
+def set_paper_body(c, paper_id: int, body: str) -> None:
+    c.run("INSERT INTO paper_text (paper_id, body) VALUES (?, ?) ON CONFLICT (paper_id) DO UPDATE SET body = excluded.body",
+          (paper_id, body))
+
+
+def confirm_add(c, paper_id: int, who: str) -> None:
+    c.run("INSERT INTO paper_confirms (paper_id, who, created_at) VALUES (?, ?, ?) ON CONFLICT (paper_id, who) DO NOTHING",
+          (paper_id, who, now()))
+
+
+def confirm_counts(c) -> dict:
+    """{paper_id: number of different people who uploaded the same paper (the first uploader counts as one)}."""
+    rows = c.run("SELECT paper_id, COUNT(*) AS n FROM paper_confirms GROUP BY paper_id")
+    return {r["paper_id"]: r["n"] + 1 for r in rows}
+
+
+def disputed_ids(c) -> set:
+    rows = c.run("SELECT DISTINCT paper_id FROM paper_versions WHERE state = 'waiting'")
+    return {r["paper_id"] for r in rows}
+
+
+def swap_in_version(c, paper_id: int, version_id: int) -> None:
+    """The copy that two or more people agree on replaces the stored one. The old file becomes a waiting copy."""
+    old = c.one("SELECT file_hash, pages FROM papers WHERE id = ?", (paper_id,))
+    old_pdf = paper_file(c, paper_id)
+    old_body = paper_body(c, paper_id)
+    v = version_get(c, version_id)
+    if not old or not v or old_pdf is None:
+        return
+    group = [r["id"] for r in waiting_versions(c, paper_id)]
+    c.run("DELETE FROM paper_versions WHERE id = ?", (version_id,))
+    c.run("UPDATE papers SET file_hash = ?, pages = ? WHERE id = ?", (v["sha"], v["pages"], paper_id))
+    c.run("UPDATE paper_files SET data = ? WHERE paper_id = ?", (v["data"], paper_id))
+    set_paper_body(c, paper_id, v["body"] or "")
+    c.run("DELETE FROM paper_confirms WHERE paper_id = ?", (paper_id,))
+    c.run("INSERT INTO paper_versions (paper_id, who, sha, pages, data, body, state, tries, created_at) "
+          "VALUES (?, ?, ?, ?, ?, ?, 'waiting', 0, ?)",
+          (paper_id, "first-copy", old["file_hash"], old["pages"], old_pdf, old_body or "", now()))

@@ -45,6 +45,8 @@
           <div class="paper-main">
             <span class="paper-title">{{ SEASON_LABEL[p.season] }} {{ p.exam_year }}</span>
             <span class="paper-sub">{{ p.pages }} page{{ 's' if p.pages != 1 }}
+            {% if confirmed.get(p.id) %}<span class="tag-confirmed" title="{{ confirmed[p.id] }} different people uploaded a copy of this paper and the questions in the copies agree.">✓ Confirmed by {{ confirmed[p.id] }}</span>{% endif %}
+            {% if p.id in disputed %}<span class="tag-differs" title="Another copy of this paper was uploaded and its questions are different. Check with a friend's copy before you rely on this one.">Another copy differs</span>{% endif %}
             {% if p.id in unverified %}<span class="tag-unverified" title="The AI reader was not sure this is a photo or scan of the real printed paper. Check it before you rely on it.">Unverified</span>{% endif %}
             </span>
           </div>

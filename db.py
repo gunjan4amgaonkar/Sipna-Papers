@@ -201,6 +201,29 @@ class Database:
                 paper_id INTEGER PRIMARY KEY REFERENCES papers(id) ON DELETE CASCADE,
                 data {blob} NOT NULL
             )""",
+            """CREATE TABLE IF NOT EXISTS paper_text (
+                paper_id INTEGER PRIMARY KEY REFERENCES papers(id) ON DELETE CASCADE,
+                body TEXT NOT NULL
+            )""",
+            """CREATE TABLE IF NOT EXISTS paper_confirms (
+                paper_id INTEGER NOT NULL REFERENCES papers(id) ON DELETE CASCADE,
+                who TEXT NOT NULL,
+                created_at BIGINT NOT NULL,
+                PRIMARY KEY (paper_id, who)
+            )""",
+            f"""CREATE TABLE IF NOT EXISTS paper_versions (
+                id {pk},
+                paper_id INTEGER NOT NULL REFERENCES papers(id) ON DELETE CASCADE,
+                who TEXT NOT NULL,
+                sha TEXT NOT NULL UNIQUE,
+                pages INTEGER NOT NULL,
+                data {blob} NOT NULL,
+                body TEXT,
+                state TEXT NOT NULL DEFAULT 'queued',
+                tries INTEGER NOT NULL DEFAULT 0,
+                created_at BIGINT NOT NULL,
+                UNIQUE (paper_id, who)
+            )""",
             """CREATE TABLE IF NOT EXISTS paper_reports (
                 paper_id INTEGER NOT NULL REFERENCES papers(id) ON DELETE CASCADE,
                 who TEXT NOT NULL,

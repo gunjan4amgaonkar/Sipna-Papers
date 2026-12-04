@@ -19,6 +19,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 import ai
 import catalog as catalog_module
+import compare
 import rules
 import pdfutil
 import service
@@ -107,6 +108,9 @@ def create_app(overrides: dict | None = None) -> Flask:
     except Exception as exc:
         startup["error"] = (type(exc).__name__ + ": " + str(exc))[:240]
         app.logger.exception("Could not regroup the elective papers")
+    compare.setup(db, cfg)
+    if cfg.GEMINI_API_KEY and cfg.DATABASE_URL:      # copies of papers that were waiting for a comparison when the server stopped
+        compare.kick()
     if cfg.DATABASE_URL:      # wake the hosted database now, so the first student does not wait for it
         threading.Thread(target=lambda: db.connect().close(), daemon=True).start()
     if cfg.GEMINI_API_KEY and cfg.DATABASE_URL:   # production only
@@ -364,9 +368,12 @@ def create_app(overrides: dict | None = None) -> Flask:
         with db.session() as c:
             rows = store.subject_papers(c, code)
             unverified = store.unverified_ids(c)
+            confirmed = store.confirm_counts(c)
+            disputed = store.disputed_ids(c)
         if not rows:
             abort(404)
-        return render_template("subject.html", s=store.group_subjects(rows)[0], unverified=unverified)
+        return render_template("subject.html", s=store.group_subjects(rows)[0], unverified=unverified,
+                               confirmed=confirmed, disputed=disputed)
 
     def _pdf(paper_id: int, download: bool):
         with db.session() as c:
@@ -578,7 +585,7 @@ def create_app(overrides: dict | None = None) -> Flask:
     def upload_details():
         token = (request.form.get("token") or "")[:80]
         try:
-            outcome, error, values = service.finish_manual(db, token, request.form)
+            outcome, error, values = service.finish_manual(db, token, request.form, who=ip_hash())
         except Exception:
             app.logger.exception("MANUAL FILING FAILED")
             outcome, error, values = service.Outcome(

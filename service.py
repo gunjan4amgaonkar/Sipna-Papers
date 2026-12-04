@@ -19,12 +19,14 @@ can never create a duplicate.
 from __future__ import annotations
 
 import logging
+import threading
 import time
 import secrets
 from dataclasses import dataclass
 
 import ai
 import aicheck
+import compare
 import catalog as catalog_module
 import pdfutil
 import rules
@@ -48,11 +50,28 @@ COMBINED_MIN_PAGES = 6        # an exact copy of a stored file with this many pa
 MULTI_MIN_PAGES = 2           # a one-page file is always one paper; any longer file may hold several
 
 
-def _dup_outcome(existing: dict) -> Outcome:
+_ctx = threading.local()      # who is uploading right now (set where an upload starts, read where a copy is queued)
+
+
+def _queue_copy(db, existing: dict, pdf: bytes, sha: str, pages: int) -> bool:
+    """The paper is already here: keep this copy so its questions can be compared in the background."""
+    try:
+        with db.session() as c:
+            queued = store.version_queue(c, existing["id"], getattr(_ctx, "who", "") or "", pdf, sha, pages)
+    except Exception:
+        logging.getLogger("sipna").exception("Could not keep the second copy")
+        return False
+    if queued:
+        compare.kick()
+    return queued
+
+
+def _dup_outcome(existing: dict, copy_queued: bool = False) -> Outcome:
     label = f"{existing['subject_name']} - {rules.EXAM_LABEL[existing['exam_type']]} - " \
             f"{rules.SEASON_LABEL[existing['season']]} {existing['exam_year']}"
+    thanks = " Thanks for sharing your copy too: we are comparing it with this one in the background." if copy_queued else ""
     return Outcome("rejected", "Already in the app",
-                   f"Good news - this paper is already available: {label}. No need to upload it again.",
+                   f"Good news - this paper is already available: {label}. No need to upload it again.{thanks}",
                    f"/subject/{existing['subject_code']}", "Open this subject")
 
 
@@ -135,6 +154,7 @@ def process_bundle(db, norm, segments, leading: int, catalog, known) -> Outcome:
             if not existing:
                 near_miss = bool(rules.check_against_known(a, known, in_catalog=catalog.find(a.subject_code) is not None))
         if existing:
+            _queue_copy(db, existing, pdf, sha, count)
             items.append({"status": "duplicate", "text": f"Already in the app, skipped: {label}",
                           "link": f"/subject/{existing['subject_code']}", "link_text": "Open"})
             continue
@@ -278,7 +298,7 @@ def quick_add(db, cfg, files, ip_hash: str, form, catalog=None, ai_extract=None)
     token = secrets.token_urlsafe(24)
     with db.session() as c:
         store.hold_put(c, token, norm.pdf, norm.sha256, norm.pages)
-    outcome, error, _values = finish_manual(db, token, form)
+    outcome, error, _values = finish_manual(db, token, form, who=ip_hash)
     if error or outcome is None:                     # something in the details did not fit: let the reader decide
         with db.session() as c:
             store.hold_delete(c, token)
@@ -341,6 +361,7 @@ def _first_image(files, norm) -> bytes:
 
 def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, ai_split=None) -> Outcome:
     """files = [(filename, bytes)]. `ai_extract`, `ai_split` and `catalog` can be replaced in tests."""
+    _ctx.who = ip_hash
     ai_extract = ai_extract or (lambda jpegs: ai.extract(jpegs, cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS))
     ai_split = ai_split or (lambda jpegs: ai.extract_many(jpegs, cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS))
     catalog = catalog if catalog is not None else catalog_module.load()
@@ -440,8 +461,9 @@ def process_upload(db, cfg, files, ip_hash: str, ai_extract=None, catalog=None, 
     near_miss = False
     with db.session() as c:
         existing = store.paper_by_key(c, a.subject_code, a.exam_type, a.season, a.exam_year)
-        if existing:
-            return _dup_outcome(existing)
+    if existing:
+        return _dup_outcome(existing, _queue_copy(db, existing, norm.pdf, norm.sha256, norm.pages))
+    with db.session() as c:
         near_miss = bool(rules.check_against_known(a, known, in_catalog=catalog.find(a.subject_code) is not None))
         if not near_miss:
             try:
@@ -474,7 +496,7 @@ def _ask_student(db, norm, ai_was_unavailable: bool) -> Outcome:
                    f"{why} Please choose the details below and we will add it.", token=token)
 
 
-def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dict]:
+def finish_manual(db, token: str, form, who: str | None = None) -> tuple[Outcome | None, str | None, dict]:
     """The student described a held paper. Returns (outcome, error, cleaned values)."""
     year_txt, branch = (form.get("year") or "").strip(), (form.get("branch") or "").strip()
     exam, season = (form.get("exam_type") or "").strip(), (form.get("season") or "").strip()
@@ -523,7 +545,11 @@ def finish_manual(db, token: str, form) -> tuple[Outcome | None, str | None, dic
         same = store.paper_by_hash(c, held["sha"]) or store.paper_by_key(c, code, exam, season, exam_year)
         if same:
             store.hold_delete(c, token)
-            return _dup_outcome(same), None, values
+    if same:
+        if who is not None:
+            _ctx.who = who
+        return _dup_outcome(same, _queue_copy(db, same, held["data"], held["sha"], held["pages"])), None, values
+    with db.session() as c:
         fields = {"branch": branch, "semester": semester, "subject_code": code, "subject_name": name,
                   "exam_type": exam, "season": season, "exam_year": exam_year, "pages": held["pages"]}
         try:

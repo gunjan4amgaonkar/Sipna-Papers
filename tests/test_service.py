@@ -66,6 +66,16 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(o.link, "/subject/BTITPC07IT3T")
         self.assertEqual(counts(self.db), 18)
 
+    def test_a_second_copy_is_kept_for_comparison_but_never_shown(self):
+        ai_fn = fake_ai(good_meta())
+        o = upload(self.db, ai_fn, photo=make_photo("a different photo", seed=77), ip="student-a")
+        self.assertIn("comparing it", o.message)
+        o2 = upload(self.db, ai_fn, photo=make_photo("another photo", seed=78), ip="student-a")
+        self.assertNotIn("comparing it", o2.message)          # the same student again: nothing new to compare
+        with self.db.session() as c:
+            self.assertEqual(len(store.versions_queued(c)), 1)
+            self.assertEqual(store.total_papers(c), 18)
+
     def test_misread_code_that_is_a_duplicate_with_ocr_noise_is_still_caught(self):
         ai_fn = fake_ai(good_meta(code="BTITPCO7IT3T"))  # letter O instead of zero
         o = upload(self.db, ai_fn, photo=make_photo(seed=55))
@@ -856,3 +866,91 @@ class UnverifiedTag(AiMadePictures):
         self.assertEqual(self._publish(looks_generated=False).kind, "published")
         with self.db.session() as c:
             self.assertEqual(store.unverified_ids(c), set())
+
+
+class SecondCopyCompare(unittest.TestCase):
+    """A second copy of a paper that is already here is compared, in the background, by its questions."""
+    Q1 = ["Define a stack and list two applications of it in detail.", "Explain the working of a binary search tree with an example.",
+          "Write an algorithm to reverse a linked list of 25 nodes.", "Differentiate between BFS and DFS traversal of a graph.",
+          "What is hashing? Explain collision handling with 3 methods."]
+    Q2 = ["Define a queue and list two applications of it in detail.", "Explain the working of an AVL tree with an example.",
+          "Write an algorithm to sort a linked list of 90 nodes.", "Differentiate between Prim and Kruskal algorithms for a graph.",
+          "What is recursion? Explain tail recursion with 7 examples."]
+
+    def test_compare_same_changed_and_too_short(self):
+        import compare
+        noisy = [q.replace("e", "c", 1) for q in self.Q1]          # a scan with a few misread letters
+        self.assertEqual(compare.compare(self.Q1, noisy)[0], "match")
+        self.assertEqual(compare.compare(self.Q1, self.Q2)[0], "differ")
+        numbers = [q.replace("25", "52") for q in self.Q1]          # same words, other numbers
+        self.assertIn(compare.compare(self.Q1, numbers)[0], ("match", "differ"))
+        self.assertEqual(compare.compare(self.Q1[:2], self.Q1[:2])[0], "unclear")
+        self.assertEqual(compare.compare(self.Q1, self.Q1[:3])[0], "match")     # a partial copy is not a conflict
+
+    def setUp(self):
+        import helpers
+        self.db, self.path = helpers.temp_db(seed=False)
+
+    def paper(self, pdf=b"%PDF-first"):
+        import store
+        with self.db.session() as c:
+            pid = store.insert_paper(c, {"branch": "IT", "semester": 3, "subject_code": "BTITPC07IT3T", "subject_name": "DSA",
+                                         "exam_type": "MSE1", "season": "WINTER", "exam_year": 2026, "pages": 1}, pdf, "h0")
+        return pid
+
+    def run_queue(self, answers):
+        import compare, store
+        calls = iter(answers)
+        compare_pdf = lambda pdf, extract: extract(None)
+        orig = compare._questions_of
+        compare._questions_of = lambda pdf, extract: next(calls)
+        try:
+            return compare.run_pending(self.db, lambda j: None)
+        finally:
+            compare._questions_of = orig
+
+    def queue(self, pid, who, sha):
+        import store
+        with self.db.session() as c:
+            return store.version_queue(c, pid, who, b"%PDF-" + sha.encode(), sha, 1)
+
+    def test_matching_copy_confirms_and_is_deleted(self):
+        import store
+        pid = self.paper()
+        self.assertTrue(self.queue(pid, "a", "s1"))
+        self.assertFalse(self.queue(pid, "a", "s2"))               # the same person twice: nothing more to compare
+        self.run_queue([self.Q1, self.Q1])                        # stored paper first (cached), then the copy
+        with self.db.session() as c:
+            self.assertEqual(store.confirm_counts(c), {pid: 2})
+            self.assertEqual(store.disputed_ids(c), set())
+            self.assertEqual(store.versions_queued(c), [])
+
+    def test_different_copy_waits_and_two_agreeing_copies_replace_the_first(self):
+        import store
+        pid = self.paper()
+        self.queue(pid, "a", "s1")
+        self.run_queue([self.Q1, self.Q2])
+        with self.db.session() as c:
+            self.assertEqual(store.disputed_ids(c), {pid})
+            self.assertEqual(store.paper_file(c, pid), b"%PDF-first")      # the stored paper never changed
+        self.queue(pid, "b", "s2")
+        self.run_queue([self.Q2])                                           # agrees with the waiting copy
+        with self.db.session() as c:
+            self.assertEqual(store.paper_file(c, pid), b"%PDF-s1")          # the version two people agree on is now shown
+            self.assertEqual(store.confirm_counts(c), {pid: 2})
+            self.assertEqual(store.disputed_ids(c), {pid})                  # the old first copy waits, nothing is lost
+
+    def test_ai_down_keeps_the_copy_queued(self):
+        import ai, compare, store
+        pid = self.paper()
+        self.queue(pid, "a", "s1")
+        def boom(jpegs):
+            raise ai.AIUnavailable("busy")
+        orig = compare._questions_of
+        compare._questions_of = lambda pdf, extract: boom(None)
+        try:
+            compare.run_pending(self.db, lambda j: None)
+        finally:
+            compare._questions_of = orig
+        with self.db.session() as c:
+            self.assertEqual(len(store.versions_queued(c)), 1)
