@@ -623,9 +623,10 @@ html[data-theme="dark"] .tag-differs{color:#ffb3b3;background:#3a1717;border-col
 @media (min-width: 700px) { .sheet { align-items: center; } }
 
 /* search suggestions: the matching subjects drop down under the box while typing */
+.search { z-index: 40; }      /* its own layer above the cards that follow it, so the list is never drawn underneath them */
 .suggest {
   position: absolute; left: 0; right: 0; top: calc(100% + 8px); z-index: 30; margin: 0; padding: 6px; list-style: none;
-  max-height: min(52vh, 420px); overflow-y: auto; background: color-mix(in srgb, var(--bg) 94%, var(--violet)); border: 1.5px solid var(--line);
+  max-height: min(52vh, 420px); overflow-y: auto; background-color: color-mix(in srgb, var(--bg) 94%, var(--violet)); -webkit-backdrop-filter: none; backdrop-filter: none; isolation: isolate; border: 1.5px solid var(--line);
   border-radius: 18px; box-shadow: var(--shadow); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
 }
 .suggest[hidden] { display: none; }

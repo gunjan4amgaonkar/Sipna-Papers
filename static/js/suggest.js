@@ -35,7 +35,8 @@
       .catch(close);
   }
   input.addEventListener("input", function () { clearTimeout(timer); timer = setTimeout(ask, 90); });
-  input.addEventListener("focus", function () { if (input.value.trim()) ask(); });
+  var shownFor = input.value.trim();          // the results page already shows this search: do not cover it with a list
+  input.addEventListener("focus", function () { var v = input.value.trim(); if (v && v !== shownFor) ask(); });
   input.addEventListener("keydown", function (e) {
     if (list.hidden) return;
     var n = list.children.length;
