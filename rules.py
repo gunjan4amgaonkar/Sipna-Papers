@@ -389,7 +389,8 @@ def name_matches(name: str, words: list) -> bool:
     low = str(name or "").lower()
     parts = re.findall(r"[a-z0-9]+", low)
     initials = "".join(p[0] for p in parts if p not in _SMALL_WORDS)
-    return all(w in low or w == initials for w in words)
+    # initials count in any order: students type CAO for "Computer Organization and Architecture" too
+    return all(w in low or w == initials or (len(w) >= 3 and sorted(w) == sorted(initials)) for w in words)
 
 
 def suggest_subjects(subjects: list, query: str, limit: int = 8) -> list:
@@ -411,7 +412,7 @@ def suggest_subjects(subjects: list, query: str, limit: int = 8) -> list:
             rank = 0
         elif any(p.startswith(first) for p in parts):
             rank = 1
-        elif first == initials or initials.startswith(first):
+        elif first == initials or initials.startswith(first) or (len(first) >= 3 and sorted(first) == sorted(initials)):
             rank = 2
         else:
             rank = 3

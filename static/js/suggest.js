@@ -19,7 +19,7 @@
     if (!items.length) { close(); return; }
     var html = items.map(function (it) {
       return '<li role="option"><a href="' + esc(it.url) + '"><span class="sg-name">' + esc(it.name) + '</span><span class="sg-where">' +
-        esc(it.where) + " · " + it.count + (it.count === 1 ? " paper" : " papers") + "</span></a></li>";
+        esc(it.where) + " · " + (it.count ? it.count + (it.count === 1 ? " paper" : " papers") : "no paper yet, tap to add one") + "</span></a></li>";
     }).join("");
     html += '<li role="option" class="sg-all"><a href="' + esc(form.action + "?q=" + encodeURIComponent(q)) + '">See every result for “' + esc(q) + "”</a></li>";
     list.innerHTML = html; list.hidden = false; active = -1; input.setAttribute("aria-expanded", "true");

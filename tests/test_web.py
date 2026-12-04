@@ -962,3 +962,20 @@ class SearchSuggestions(MisfiledPapers):
 
     def test_search_boxes_load_the_suggestion_script(self):
         self.assertIn("js/suggest.js", self.c.get("/").get_data(as_text=True))
+
+
+class SearchFindsListedSubjects(MisfiledPapers):
+    def test_cao_finds_the_it_paper_and_the_cs_subject_that_has_no_paper_yet(self):
+        self.add("BTITPC07IT3T", "Computer Architecture & Organization", "IT", 3)
+        html = self.c.get("/search?q=cao").get_data(as_text=True)
+        self.assertIn("Computer Architecture &amp; Organization", html)
+        self.assertIn("Computer Organization and Architecture", html)       # CS semester 5, same subject under another name
+        self.assertIn("BTCSPC17CS5T", html)
+        items = self.c.get("/api/suggest?q=cao").get_json()["items"]
+        self.assertEqual(len(items), 2)
+        self.assertEqual(sorted(i["count"] for i in items), [0, 1])
+        self.assertTrue(any(i["url"].endswith("/dept/CSE/sem/5") for i in items))
+
+    def test_an_exam_in_the_search_hides_subjects_without_papers(self):
+        html = self.c.get("/search?q=cao+mse+1").get_data(as_text=True)
+        self.assertNotIn("BTCSPC17CS5T", html)

@@ -29,6 +29,29 @@ class Catalog:
     def find(self, code):
         return self.entries.get(code) if code else None
 
+    def all_listed(self) -> list[dict]:
+        """Every subject of the official list as a card with no paper yet: {code: None, listed_code, name, semester, branch}.
+        A first-year course with a code per department is listed once, under its first code."""
+        import rules
+        out = []
+        for code, e in self.entries.items():
+            if e.get("same_as"):
+                continue
+            kind = rules.elective_kind(code)
+            if e["semester"] in (1, 2):
+                branch = "ASH"
+            elif kind == "PEC":
+                branch = e.get("group") if e.get("group") in rules.PEC_GROUP_CODES else "PEC"
+            elif kind:
+                branch = rules.elective_branch(code)
+            else:
+                branch = rules.branch_for_entry(code, e)
+            if not branch:
+                continue
+            out.append({"code": None, "listed_code": code, "name": e["name"], "semester": e["semester"], "branch": branch,
+                        "branches": e.get("branches", []), "exams": {"MSE1": [], "MSE2": [], "ESE": []}, "count": 0})
+        return out
+
     def code_by_name(self, name, semester=None):
         """The code of the only listed subject with this name (and semester when known). None when it is not listed or
         when two different subjects share the name: nothing is guessed."""

@@ -277,9 +277,11 @@ def create_app(overrides: dict | None = None) -> Flask:
             with db.session() as c:
                 suggest_cache["rows"] = store.subject_index(c)
             suggest_cache["version"] = dbm.DATA_VERSION[0]
-        items = [{"name": s["name"], "url": url_for("subject", code=s["code"]), "count": s["count"],
+        pool = suggest_cache["rows"] + store.listed_without_papers(catalog_module.load().all_listed(), suggest_cache["rows"])
+        items = [{"name": s["name"], "count": s["count"],
+                  "url": url_for("subject", code=s["code"]) if s.get("code") else url_for("dept_sem", code=s["branch"], sem=s["semester"]),
                   "where": f"Sem {s['semester']} · {rules.BRANCH_NAMES.get(s['branch'], s['branch']).split(' (')[0]}"}
-                 for s in rules.suggest_subjects(suggest_cache["rows"], q, 8)]
+                 for s in rules.suggest_subjects(pool, q, 8)]
         resp = jsonify({"items": items})
         resp.headers["Cache-Control"] = "private, max-age=20"
         return resp
@@ -289,7 +291,15 @@ def create_app(overrides: dict | None = None) -> Flask:
         q = (request.args.get("q") or "").strip()[:80]
         with db.session() as c:
             rows = store.search_papers(c, q) if q else []
-        return render_template("search.html", q=q, subjects=store.group_subjects(rows))
+        subjects = store.group_subjects(rows)
+        parsed = rules.parse_search(q) if q else None
+        if parsed and parsed["words"] and not (parsed["exam"] or parsed["season"] or parsed["year"]):
+            # subjects of the official list that nobody has uploaded a paper for yet, so they can be found and added
+            more = [s for s in store.listed_without_papers(catalog_module.load().all_listed(), subjects)
+                    if rules.name_matches(s["name"], parsed["words"])
+                    and (not parsed["branch"] or parsed["branch"] == s["branch"] or parsed["branch"] in s["branches"])]
+            subjects = sorted(subjects + more, key=lambda s: (s["semester"], s["name"].lower(), s["code"] or ""))
+        return render_template("search.html", q=q, subjects=subjects)
 
     @app.get("/dept/<code>")
     def dept(code):

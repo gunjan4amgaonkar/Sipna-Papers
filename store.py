@@ -86,6 +86,18 @@ def search_papers(c, query: str, limit: int = 200) -> list[dict]:
     return rows[:limit]
 
 
+def listed_without_papers(listed: list[dict], have: list[dict]) -> list[dict]:
+    """Official-list subjects that have no paper yet, minus the ones `have` already holds (same code, or same name and semester)."""
+    codes = {s["code"] for s in have if s.get("code")}
+    names = {(_plain(s["name"]), s["semester"]) for s in have}
+    out = []
+    for s in listed:
+        if s["listed_code"] in codes or (_plain(s["name"]), s["semester"]) in names:
+            continue
+        out.append(s)
+    return out
+
+
 def subject_index(c) -> list[dict]:
     """Every subject that has at least one paper: what the search box suggests while someone types."""
     rows = c.run("SELECT subject_code, MAX(subject_name) AS name, MAX(semester) AS semester, MAX(branch) AS branch, "
