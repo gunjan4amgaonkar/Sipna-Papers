@@ -7,7 +7,7 @@
   var KEY = "sp_papers_session", started = false, go = null;
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-  // prepare() puts the dark backdrop over the page at once, so the home page is never glimpsed. go() then runs the show.
+  // prepare() sets up the see-through canvas; go() runs the show over the live home page.
   function prepare() {
     if (started) return; started = true;
     var cv = document.createElement("canvas");
@@ -99,12 +99,10 @@
     function scene(t, shake) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       if (shake && t - SLAM < 180) { var m = (1 - (t - SLAM) / 180) * 7; ctx.translate((Math.random() - 0.5) * m * 2, (Math.random() - 0.5) * m * 2); }
-      bg();
-      ctx.save(); ctx.translate(W / 2, H / 2); ctx.scale(K, K);
+      ctx.save(); ctx.translate(W / 2, H / 2);      // no backdrop: the home page stays visible behind the papers ctx.scale(K, K);
       for (var i = 0; i < P.length; i++) paper(P[i], t);
       mark(t); tool(t); impact(t);
       ctx.restore();
-      if (t >= SLAM && t - SLAM < 60) { ctx.fillStyle = "rgba(255,255,255," + (0.3 * (1 - (t - SLAM) / 60)) + ")"; ctx.fillRect(0, 0, W, H); }
     }
     function makeTiles() {
       snap = document.createElement("canvas"); snap.width = cv.width; snap.height = cv.height;
@@ -116,9 +114,9 @@
       var cols = Math.ceil(W / S), rows = Math.ceil(H / S), r, c;
       for (r = 0; r < rows; r++) for (c = 0; c < cols; c++) {
         var cx = c * S + S / 2, cy = r * S + S / 2, dx, dy, d, n, near;
-        if (px) {                                                            // only the paper falls, the dark backdrop just vanishes
+        if (px) {                                                            // only the paper pieces fall; empty (see-through) tiles are skipped
           var o = ((Math.min(snap.height - 1, Math.round(cy * dpr)) * snap.width) + Math.min(snap.width - 1, Math.round(cx * dpr))) * 4;
-          if (px[o] + px[o + 1] + px[o + 2] < 150) continue;
+          if (px[o + 3] < 20) continue;
         }
         dx = cx - SX; dy = cy - SY; d = Math.hypot(dx, dy); n = d || 1; near = Math.max(0.3, 1 - d / (520 * K));
         tiles.push({

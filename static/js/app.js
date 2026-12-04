@@ -103,7 +103,7 @@
   // A short nudge, once per visit: "install the app". It waits until the opening animations are finished.
   function overlayRunning() {
     var cs = document.querySelectorAll("canvas"), i;
-    for (i = 0; i < cs.length; i++) if (cs[i].style.zIndex === "2147483647") return true;
+    for (i = 0; i < cs.length; i++) if (cs[i].style.zIndex === "2147483647" || cs[i].style.zIndex === "2147483646") return true;
     return false;
   }
   // A small bubble that sits right under the install icon, with an arrow pointing at it.
