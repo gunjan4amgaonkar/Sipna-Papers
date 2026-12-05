@@ -126,6 +126,20 @@ class _Pool:
         return True
 
 
+def ssl_options(url: str) -> dict:
+    """A hosted database (Neon) is always reached over an encrypted connection: when the connection string does not
+    say sslmode itself, ask for sslmode=require. A database on this computer (localhost or a socket) is left as it is."""
+    try:
+        from psycopg.conninfo import conninfo_to_dict
+        info = conninfo_to_dict(url)
+    except Exception:
+        return {}
+    host = str(info.get("host") or "")
+    if "sslmode" in info or not host or host.startswith("/") or host in ("localhost", "127.0.0.1", "::1"):
+        return {}
+    return {"sslmode": "require"}
+
+
 class Database:
     def __init__(self, url: str = "", sqlite_path: str = "local.db"):
         self.pool = _Pool() if url else None
@@ -139,7 +153,7 @@ class Database:
         if self.is_pg:
             # prepare_threshold=None: works with Neon's pooled connections too.
             return psycopg.connect(self.url, row_factory=dict_row, prepare_threshold=None,
-                                   connect_timeout=20, autocommit=False)
+                                   connect_timeout=20, autocommit=False, **ssl_options(self.url))
         raw = sqlite3.connect(self.sqlite_path, timeout=30, check_same_thread=False)
         raw.row_factory = sqlite3.Row
         raw.execute("PRAGMA foreign_keys = ON")

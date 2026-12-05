@@ -13,7 +13,7 @@
     active = i;
     Array.prototype.forEach.call(list.children, function (li, k) { li.classList.toggle("on", k === i); li.setAttribute("aria-selected", k === i ? "true" : "false"); });
   }
-  function esc(t) { var d = document.createElement("div"); d.textContent = t; return d.innerHTML; }
+  function esc(t) { var d = document.createElement("div"); d.textContent = t; return d.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
   function show(q, data) {
     items = data.items || [];
     if (!items.length) { close(); return; }

@@ -11,11 +11,13 @@ import secrets
 import sys
 import threading
 import time
+from collections import deque
 from types import SimpleNamespace
 
 from flask import (Flask, Response, abort, flash, g, redirect, render_template, request, session,
                    url_for, jsonify)
 from werkzeug.middleware.proxy_fix import ProxyFix
+from werkzeug.security import check_password_hash
 
 import ai
 import catalog as catalog_module
@@ -131,6 +133,55 @@ def create_app(overrides: dict | None = None) -> Flask:
         if not sent or not hmac.compare_digest(sent.encode(), session.get("csrf", "").encode()):
             abort(400)
 
+    def admin_stamp() -> str:
+        """Changes whenever ADMIN_PASSWORD (or SECRET_KEY) changes, so every old team sign-in stops working at once."""
+        return hmac.new(cfg.SECRET_KEY.encode(), ("admin:" + (cfg.ADMIN_PASSWORD or "")).encode(), hashlib.sha256).hexdigest()[:32]
+
+    def is_admin() -> bool:
+        """A team sign-in counts only if it was made with the current password and is younger than ADMIN_SESSION_HOURS."""
+        if not cfg.ADMIN_PASSWORD or not session.get("admin"):
+            return False
+        if not hmac.compare_digest(str(session.get("admin_v", "")).encode(), admin_stamp().encode()):
+            return False
+        try:
+            signed_in_at = float(session.get("admin_at") or 0)
+        except (TypeError, ValueError):
+            return False
+        return 0 <= time.time() - signed_in_at < max(1, cfg.ADMIN_SESSION_HOURS) * 3600
+
+    def password_ok(given: str) -> bool:
+        """ADMIN_PASSWORD may be the password itself or (better) its hash, made with werkzeug's generate_password_hash."""
+        stored = cfg.ADMIN_PASSWORD or ""
+        if not stored or not given:
+            return False
+        if stored.startswith(("scrypt:", "pbkdf2:")):
+            try:
+                return check_password_hash(stored, given)
+            except Exception:
+                return False
+        return hmac.compare_digest(given.encode(), stored.encode())
+
+    hit_counts: dict = {}
+
+    def over_limit(bucket: str, limit: int, window: int = 60) -> bool:
+        """Small per-phone counter kept in memory (one server process), for cheap limits that need no database."""
+        key = (bucket, ip_hash(), int(time.time() // window))
+        n = hit_counts.get(key, 0) + 1
+        if len(hit_counts) > 5000:
+            hit_counts.clear()
+        hit_counts[key] = n
+        return n > limit
+
+    failed_sign_ins: deque = deque(maxlen=500)      # (time, phone) - used when the database counter cannot be read
+
+    @app.before_request
+    def block_cross_site_forms():
+        """Forms can only be sent from this site's own pages. A browser marks a request made by another website
+        with Sec-Fetch-Site: cross-site; refusing those stops request forgery on every form, including the public
+        upload and time-table forms that carry no token."""
+        if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("Sec-Fetch-Site", "").lower() == "cross-site":
+            abort(403)
+
     @app.before_request
     def team_area_is_optional():
         # No ADMIN_PASSWORD set = no team area at all: the app runs on its own, with nothing to sign in to.
@@ -138,7 +189,8 @@ def create_app(overrides: dict | None = None) -> Flask:
             abort(404)
 
     def admin_required():
-        if not session.get("admin"):
+        if not is_admin():
+            session.pop("admin", None)
             abort(redirect(url_for("admin_login")))
 
     @app.context_processor
@@ -149,7 +201,7 @@ def create_app(overrides: dict | None = None) -> Flask:
             "DEPARTMENTS": rules.DEPARTMENTS, "SECTIONS": rules.ALL_SECTIONS, "ELECTIVE_BRANCHES": rules.ELECTIVE_BRANCHES,
             "ELECTIVE_DEPARTMENTS": rules.ELECTIVE_DEPARTMENTS, "elective_kind_of_section": rules.elective_kind_of_section,
             "semester_label": rules.semester_label, "semester_short": rules.semester_short, "semester_badge": rules.semester_badge, "year_title": store.year_title,
-            "csrf_token": csrf_token, "is_admin": bool(session.get("admin")),
+            "csrf_token": csrf_token, "is_admin": is_admin(),
             "ACTIVE_GROUPS": catalog_module.load().groups(),
         }
 
@@ -208,6 +260,10 @@ def create_app(overrides: dict | None = None) -> Flask:
         resp.headers["X-Content-Type-Options"] = "nosniff"
         resp.headers["Referrer-Policy"] = "same-origin"
         resp.headers["X-Frame-Options"] = "DENY"
+        resp.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+        resp.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        if request.is_secure:       # only over HTTPS (the real site): browsers then refuse plain http for a year
+            resp.headers["Strict-Transport-Security"] = "max-age=31536000"
         if resp.mimetype == "text/html":
             resp.headers["Content-Security-Policy"] = (
                 "default-src 'self'; img-src 'self' data: blob:; style-src 'self'; script-src 'self'; "
@@ -289,6 +345,8 @@ def create_app(overrides: dict | None = None) -> Flask:
     @app.get("/search")
     def search():
         q = (request.args.get("q") or "").strip()[:80]
+        if q and over_limit("search", cfg.SEARCHES_PER_MINUTE_PER_IP):
+            abort(429)
         with db.session() as c:
             rows = store.search_papers(c, q) if q else []
         subjects = store.group_subjects(rows)
@@ -425,6 +483,9 @@ def create_app(overrides: dict | None = None) -> Flask:
         return _pdf(paper_id, True)
 
     job_slots = threading.BoundedSemaphore(2)    # at most two long uploads are processed at the same time
+    MAX_QUEUED_JOBS = 4                          # more waiting jobs would hold their files in memory: do them in the request
+    queued = {"n": 0}
+    queued_lock = threading.Lock()
 
     def job_save(jid, state, outcome=None, prefill=None):
         payload = {"state": state, "t": int(time.time()), "prefill": prefill or {}}
@@ -445,6 +506,13 @@ def create_app(overrides: dict | None = None) -> Flask:
                                "Please upload it again in a minute." + extra)
 
     def run_job(jid, files, who, prefill):
+        try:
+            _run_job(jid, files, who, prefill)
+        finally:
+            with queued_lock:
+                queued["n"] = max(0, queued["n"] - 1)
+
+    def _run_job(jid, files, who, prefill):
         outcome = None
         try:
             started = time.time()
@@ -484,7 +552,8 @@ def create_app(overrides: dict | None = None) -> Flask:
         if not data or len(data) > 8 * 1024 * 1024 or data[:5] == b"%PDF-" or not cfg.GEMINI_API_KEY:
             return ("", 204)
         with db.session() as c:
-            if store.count_events(c, "precheck", 3600, ip_hash()) >= 60:
+            if store.count_events(c, "precheck", 3600, ip_hash()) >= 60 or \
+                    store.count_events(c, "precheck", 86400) >= cfg.AI_CALLS_PER_DAY:
                 return ("", 204)
             store.log_event(c, ip_hash(), "precheck")
         name = f.filename or "photo.jpg"
@@ -517,6 +586,16 @@ def create_app(overrides: dict | None = None) -> Flask:
                         "subject": " ".join((request.args.get("subject") or "").split())[:80]}
             return render_template("upload.html", years=list(range(this_year, this_year - 8, -1)),
                                    subject_names=catalog_module.load().names(), want=want)
+        try:      # over the hourly limit: say so before reading the files or starting any work
+            with db.session() as c:
+                over = (store.count_events(c, "upload", 3600, ip_hash()) >= cfg.UPLOADS_PER_HOUR_PER_IP or
+                        store.count_events(c, "upload", 3600) >= cfg.UPLOADS_PER_HOUR_TOTAL)
+        except Exception:
+            over = False          # the upload itself checks again
+        if over:
+            return render_template("result.html", o=service.Outcome(
+                "rejected", "Too many uploads right now",
+                "Lots of papers are being uploaded right now. Please try again in about an hour."))
         files = [(f.filename or "", f.read()) for f in request.files.getlist("files")]
         prefill = {k: (request.form.get(k) or "").strip() for k in ("year", "branch", "exam_type")}
         if (request.form.get("subject_name") or "").strip():
@@ -536,7 +615,11 @@ def create_app(overrides: dict | None = None) -> Flask:
                             app.logger.exception("CHECK FAILED")
                     threading.Thread(target=run_check, daemon=True).start()
                 return render_template("result.html", o=outcome)
-        if cfg.ASYNC_UPLOADS:
+        with queued_lock:
+            use_job = cfg.ASYNC_UPLOADS and queued["n"] < MAX_QUEUED_JOBS
+            if use_job:
+                queued["n"] += 1
+        if use_job:
             jid = f"{int(time.time()):010d}{secrets.token_urlsafe(18)}"
             try:
                 with db.session() as c:     # forget finished jobs older than a day
@@ -546,6 +629,8 @@ def create_app(overrides: dict | None = None) -> Flask:
                 threading.Thread(target=run_job, args=(jid, files, ip_hash(), prefill), daemon=True).start()
                 return redirect(url_for("upload_job", jid=jid), code=303)
             except Exception:
+                with queued_lock:
+                    queued["n"] = max(0, queued["n"] - 1)
                 app.logger.exception("COULD NOT START UPLOAD JOB")   # fall back to doing it right here
         try:
             outcome = service.process_many(db, cfg, files, ip_hash())
@@ -627,6 +712,11 @@ def create_app(overrides: dict | None = None) -> Flask:
 
     @app.get("/healthz")
     def healthz():
+        if request.args.get("ai") or request.args.get("timing"):
+            # each ?ai=1 makes real AI calls: only for the team, so nobody can use it to burn the daily AI quota
+            token = request.args.get("token") or ""
+            if not (is_admin() or (cfg.HEALTH_TOKEN and hmac.compare_digest(token.encode(), cfg.HEALTH_TOKEN.encode()))):
+                abort(404)
         if request.args.get("ai"):
             return ai.diagnose(cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS)
         if request.args.get("timing"):       # where the time of the last uploads went (no secrets in here)
@@ -666,19 +756,31 @@ def create_app(overrides: dict | None = None) -> Flask:
         error = None
         if request.method == "POST":
             check_csrf()
-            with db.session() as c:
-                failures = store.count_events(c, "adminfail", 900, ip_hash())
-                if failures >= 8:
-                    error = "Too many wrong attempts. Wait 15 minutes and try again."
-                elif cfg.ADMIN_PASSWORD and hmac.compare_digest(
-                        request.form.get("password", "").encode(), cfg.ADMIN_PASSWORD.encode()):
-                    session.clear()
-                    session["admin"] = True
-                    csrf_token()
-                    return redirect(url_for("admin"))
-                else:
-                    store.log_event(c, ip_hash(), "adminfail")
-                    error = "Wrong password." if cfg.ADMIN_PASSWORD else "Admin sign-in is not set up (no ADMIN_PASSWORD)."
+            who, now = ip_hash(), time.time()
+            recent = [w for t, w in failed_sign_ins if now - t < 900]
+            try:
+                with db.session() as c:
+                    mine, everyone = store.count_events(c, "adminfail", 900, who), store.count_events(c, "adminfail", 900)
+            except Exception:
+                app.logger.exception("Could not read the sign-in attempt counter; using the in-memory one")
+                mine, everyone = recent.count(who), len(recent)
+            if mine >= 8 or everyone >= 40:
+                error = "Too many wrong attempts. Wait 15 minutes and try again."
+            elif password_ok(request.form.get("password", "")):
+                session.clear()
+                session["admin"] = True
+                session["admin_v"] = admin_stamp()
+                session["admin_at"] = now
+                csrf_token()
+                return redirect(url_for("admin"))
+            else:
+                failed_sign_ins.append((now, who))
+                try:
+                    with db.session() as c:
+                        store.log_event(c, who, "adminfail")
+                except Exception:
+                    app.logger.exception("Could not record a failed sign-in")
+                error = "Wrong password." if cfg.ADMIN_PASSWORD else "Admin sign-in is not set up (no ADMIN_PASSWORD)."
         return render_template("admin_login.html", error=error)
 
     @app.post("/admin/logout")
@@ -739,6 +841,11 @@ def create_app(overrides: dict | None = None) -> Flask:
                                text=f"Please keep the total under {cfg.MAX_UPLOAD_MB} MB. Fewer or smaller photos work best.",
                                back="/upload"), 413
 
+    @app.errorhandler(403)
+    def forbidden(_e):
+        return render_template("message.html", title="That form must be sent from Sipna Papers",
+                               text="Open the page on Sipna Papers itself and try again."), 403
+
     @app.errorhandler(405)
     @app.errorhandler(410)
     @app.errorhandler(429)
@@ -794,4 +901,5 @@ def create_app(overrides: dict | None = None) -> Flask:
 app = create_app() if os.environ.get("SIPNA_NO_AUTOAPP") != "1" else None
 
 if __name__ == "__main__":
-    (app or create_app()).run(debug=True, port=int(os.environ.get("PORT", 5000)))
+    # The debugger can run any code from the browser: only when FLASK_DEBUG=1 is set on purpose, never on the real site.
+    (app or create_app()).run(debug=Config.DEBUG, port=int(os.environ.get("PORT", 5000)))

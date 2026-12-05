@@ -308,6 +308,11 @@ def quick_add(db, cfg, files, ip_hash: str, form, catalog=None, ai_extract=None)
     if outcome.kind == "published":
         with db.session() as c:
             filed = store.paper_by_hash(c, norm.sha256)
+            if filed and ai_extract is None:      # a real AI call: it counts against the daily AI limit like every other
+                if cfg.GEMINI_API_KEY and store.count_events(c, "ai", 86400) < getattr(cfg, "AI_CALLS_PER_DAY", 300):
+                    store.log_event(c, ip_hash, "ai")
+                else:
+                    filed = None                  # no key or no AI left today: the student's details stand unchecked
         if filed:
             first = norm.page_jpegs[0]
             check = lambda: verify_filed(db, cfg, filed["id"], first, catalog=catalog, ai_extract=ai_extract)

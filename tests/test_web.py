@@ -554,6 +554,8 @@ class NoReportButton(WebCase):
 
 class TimingPage(WebCase):
     def test_timing_page_shows_steps_and_models_without_secrets(self):
+        self.assertEqual(self.c.get("/healthz?timing=1").status_code, 404)     # team only
+        self.login()
         r = self.c.get("/healthz?timing=1")
         self.assertEqual(r.status_code, 200)
         data = r.get_json()

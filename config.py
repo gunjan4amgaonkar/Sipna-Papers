@@ -41,5 +41,10 @@ class Config:
     # keeps asking "done yet?". Needed on the real site; local testing keeps the simple one-step flow.
     ASYNC_UPLOADS = _flag("ASYNC_UPLOADS", bool(os.environ.get("DATABASE_URL", "").strip()))
 
+    # Optional: lets /healthz?ai=1&token=<this> (AI test calls) work without signing in to the team area.
+    HEALTH_TOKEN = os.environ.get("HEALTH_TOKEN", "").strip()
+    ADMIN_SESSION_HOURS = _int("ADMIN_SESSION_HOURS", 8)          # a team sign-in ends by itself after this long
+    SEARCHES_PER_MINUTE_PER_IP = _int("SEARCHES_PER_MINUTE_PER_IP", 300)   # searches that hit the database
+
     SEED_ON_START = _flag("SEED_ON_START", True)
     DEBUG = _flag("FLASK_DEBUG", False)

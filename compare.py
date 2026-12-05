@@ -165,9 +165,18 @@ def kick() -> None:
     db, cfg = _STATE["db"], _STATE["cfg"]
     if db is None or cfg is None:
         return
-    extract = _STATE["extract"] or (lambda jpegs: ai.extract_questions(jpegs, cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS))
-    if not _STATE["extract"] and not (cfg.GEMINI_API_KEY and cfg.DATABASE_URL):
-        return
+    extract = _STATE["extract"]
+    if not extract:
+        if not (cfg.GEMINI_API_KEY and cfg.DATABASE_URL):
+            return
+
+        def extract(jpegs):
+            """A real AI call: it counts against the daily AI limit, and waits for tomorrow once that is used up."""
+            with db.session() as c:
+                if store.count_events(c, "ai", 86400) >= getattr(cfg, "AI_CALLS_PER_DAY", 300):
+                    raise ai.AIUnavailable("the daily AI limit is used up; comparisons continue later")
+                store.log_event(c, "compare", "ai")
+            return ai.extract_questions(jpegs, cfg.GEMINI_API_KEY, cfg.GEMINI_MODELS)
 
     def work():
         try:
