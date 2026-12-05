@@ -1,10 +1,11 @@
 /* Paper stamp opening: plays right after the SP intro, before the home page.
    Three papers (MSE 1, MSE 2, ESE) land one on top of the other, a rubber stamp slams onto the corner,
    the hit shakes the screen and the whole stack shatters into tiny pieces that fall away to show the home page.
-   No words on the stamp. It never blocks taps (pointer-events: none) and is skipped for reduced motion. */
+   One tap anywhere (or Esc / Enter / Space) skips it at once, and that tap never opens anything underneath.
+   Skipping the intro skips this too. It does not play for reduced motion. */
 (function () {
   "use strict";
-  var KEY = "sp_papers_session", started = false, go = null;
+  var KEY = "sp_papers_session", started = false, go = null, stop = null;
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
   // prepare() sets up the see-through canvas; go() runs the show over the live home page.
@@ -14,7 +15,7 @@
     cv.setAttribute("aria-hidden", "true");
     var st = cv.style;
     st.position = "fixed"; st.left = "0"; st.top = "0"; st.width = "100%"; st.height = "100%";
-    st.pointerEvents = "none"; st.zIndex = "2147483646";
+    st.zIndex = "2147483646"; st.touchAction = "none"; st.cursor = "pointer";
     document.body.appendChild(cv);
     var ctx = cv.getContext("2d"), W = window.innerWidth, H = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
@@ -127,10 +128,26 @@
         });
       }
     }
-    function end() {
+    // how = "tap": hide at once but keep the canvas until the finger lifts, so the tap does not land on the page
+    function end(how) {
       if (done) return; done = true; cancelAnimationFrame(raf);
-      if (cv.parentNode) cv.parentNode.removeChild(cv);
+      window.removeEventListener("keydown", onKey, true);
+      if (how !== "tap") { if (cv.parentNode) cv.parentNode.removeChild(cv); return; }
+      var gone = false;
+      function drop() { if (gone) return; gone = true; if (cv.parentNode) cv.parentNode.removeChild(cv); }
+      cv.style.opacity = "0";
+      cv.addEventListener("click", drop);
+      cv.addEventListener("pointerup", function () { setTimeout(drop, 60); });
+      cv.addEventListener("pointercancel", function () { setTimeout(drop, 60); });
+      setTimeout(drop, 2500);
     }
+    function onKey(e) {
+      if (e.key === "Escape" || e.key === "Enter" || e.key === " ") { e.preventDefault(); end(); }
+    }
+    cv.addEventListener("pointerdown", function (e) { if (e.cancelable) e.preventDefault(); end("tap"); });
+    cv.addEventListener("click", function () { end(); });                 // browsers without pointer events
+    window.addEventListener("keydown", onKey, true);
+    stop = function () { end(); };
     function frame(now) {
       if (done) return;
       if (!t0) t0 = now;
@@ -157,7 +174,7 @@
     }
     scene(0, false);                                                         // cover the page at once, no flash
     var ran = false;
-    go = function () { if (ran) return; ran = true; window.setTimeout(end, 7000); raf = requestAnimationFrame(frame); };
+    go = function () { if (ran) return; ran = true; window.setTimeout(function () { end(); }, 7000); raf = requestAnimationFrame(frame); };
     window.setTimeout(function () { if (!ran) end(); }, 20000);
   }
 
@@ -174,7 +191,11 @@
     prepare();                                                               // backdrop goes up now, under the intro's own canvas
     if (!intro) return go();
     var fired = false;
-    function run() { if (fired) return; fired = true; window.setTimeout(go, 30); }
+    function run() {
+      if (fired) return; fired = true;
+      if (window.__spSkipOpening) return stop();                            // the intro was skipped: skip the stamp too
+      window.setTimeout(go, 30);
+    }
     window.addEventListener("sp-intro-end", run, { once: true });
     var waited = 0;
     (function watch() {

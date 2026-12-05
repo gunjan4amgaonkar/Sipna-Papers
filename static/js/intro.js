@@ -1,4 +1,5 @@
-/* Opening animation: 3 seconds, first visit only. Paper sheets spiral in, burst into the logo, iris opens to the app. */
+/* Opening animation: 3 seconds, first visit only. Paper sheets spiral in, burst into the logo, iris opens to the app.
+   One tap anywhere (or Esc / Enter / Space) skips the whole opening, the paper stamp after it included. */
 (function () {
   "use strict";
   var KEY = "sp_intro_seen", LAST = "sp_last_visit", AWAY = 30 * 24 * 3600 * 1000;   // plays on the first visit, and again after 30 days away
@@ -186,15 +187,35 @@
     requestAnimationFrame(frame);
   }
 
-  function end() {
+  // how = undefined (played to the end), "tap" (finger or mouse) or "now" (keyboard, old browsers)
+  function end(how) {
     if (done) return;
     done = true;
     window.removeEventListener("resize", size);
-    if (cv.parentNode) cv.parentNode.removeChild(cv);
+    window.removeEventListener("keydown", onKey, true);
     root.style.overflow = prevOverflow;
+    if (how) { try { window.__spSkipOpening = true; } catch (e) {} }      // tells stamp.js to skip too
+    if (how === "tap") swallow(cv);
+    else if (cv.parentNode) cv.parentNode.removeChild(cv);
     try { window.dispatchEvent(new Event("sp-intro-end")); } catch (e) {}
   }
-  cv.addEventListener("click", end);
-  setTimeout(end, TOTAL + 400);
+  // The skipping tap must not also open whatever sits under the finger: the canvas turns invisible at once
+  // and stays only until that tap is over, then it is removed.
+  function swallow(el) {
+    var gone = false;
+    function drop() { if (gone) return; gone = true; if (el.parentNode) el.parentNode.removeChild(el); }
+    el.style.opacity = "0";
+    el.addEventListener("click", drop);
+    el.addEventListener("pointerup", function () { setTimeout(drop, 60); });
+    el.addEventListener("pointercancel", function () { setTimeout(drop, 60); });
+    setTimeout(drop, 2500);
+  }
+  function onKey(e) {
+    if (e.key === "Escape" || e.key === "Enter" || e.key === " ") { e.preventDefault(); end("now"); }
+  }
+  cv.addEventListener("pointerdown", function (e) { if (e.cancelable) e.preventDefault(); end("tap"); });
+  cv.addEventListener("click", function () { end("now"); });             // browsers without pointer events
+  window.addEventListener("keydown", onKey, true);
+  setTimeout(function () { end(); }, TOTAL + 400);
   requestAnimationFrame(frame);
 })();
