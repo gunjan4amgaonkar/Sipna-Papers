@@ -34,7 +34,7 @@
 
   var logo = new Image();
   logo.width = 512; logo.height = 512;
-  logo.src = "/static/icons/logo.svg";
+  logo.src = "/static/icons/logo.svg?v=3";
 
   var COLORS = ["#7c5cff", "#ff4fa3", "#19d3ff", "#ffffff", "#ffc24d", "#b8ff5c"];
   var seed = 7;
