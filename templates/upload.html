@@ -3,7 +3,7 @@
 {% block content %}
 <h1 class="page-title pop">Upload a paper</h1>
 <p class="lead pop">Just add the paper. We read it and file it under the right department and exam for you.</p>
-<p class="note pop">Got the exam time-table of a semester? <a href="{{ url_for('timetable_page') }}">Add the time-table</a>. It helps us file every paper of that semester exactly right.</p>
+<p class="tt-hint"><span aria-hidden="true">📅</span> Have the exam time-table? <a href="{{ url_for('timetable_page') }}">Add it</a></p>
 
 {% if want %}<p class="note want pop">Adding <b>{{ want.exam_label }}</b>{% if want.subject %} for <b>{{ want.subject }}</b>{% endif %}. Take a clear photo of the paper (or pick the PDF) and we file it for you.</p>{% endif %}
 
