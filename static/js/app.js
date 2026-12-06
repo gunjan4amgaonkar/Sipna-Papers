@@ -217,6 +217,39 @@
     });
   })();
 
+  // ---------------------------------------------------------------- "Reimagined." types itself in, then sparkles
+  // Waits for the opening animations (full-screen canvases on top of the page) so the moment is not hidden.
+  (function () {
+    var wrap = document.querySelector("[data-type]");
+    if (!wrap) return;
+    var out = wrap.querySelector(".type-text"), ghost = wrap.querySelector(".type-ghost"), word = ghost ? ghost.textContent : "";
+    function finish() { wrap.classList.remove("typing"); wrap.classList.add("done"); }
+    if (!out || !word || reduceMotion) return finish();
+    function covered() {
+      var cs = document.querySelectorAll("canvas"), i, z;
+      for (i = 0; i < cs.length; i++) {
+        z = cs[i].style.zIndex;
+        if ((z === "2147483647" || z === "2147483646") && cs[i].style.opacity !== "0") return true;
+      }
+      return false;
+    }
+    function type() {
+      var i = 0;
+      wrap.classList.add("typing");
+      (function next() {
+        i += 1;
+        out.textContent = word.slice(0, i);
+        if (i < word.length) setTimeout(next, 80 + Math.random() * 70);
+        else setTimeout(finish, 420);
+      })();
+    }
+    var waited = 0;
+    (function wait() {
+      if (covered() && waited < 12000) { waited += 150; setTimeout(wait, 150); return; }
+      setTimeout(type, waited ? 420 : 1150);         // right after "Your Academic Archive," has come in
+    })();
+  })();
+
   // ---------------------------------------------------------------- count-up numbers
   $$("[data-count]").forEach(function (el) {
     var target = parseInt(el.getAttribute("data-count"), 10);

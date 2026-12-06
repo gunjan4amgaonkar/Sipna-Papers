@@ -18,7 +18,7 @@
   <link rel="preload" href="{{ url_for('static', filename='fonts/inter-400.woff') }}" as="font" type="font/woff" crossorigin>
   <link rel="preload" href="{{ url_for('static', filename='fonts/inter-display-800.woff') }}" as="font" type="font/woff" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}?v=36">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/midnight.css') }}?v=1">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/midnight.css') }}?v=2">
   {% block head %}{% endblock %}
 </head>
 <body class="page-{{ request.endpoint or 'x' }}">
@@ -109,10 +109,10 @@
   </nav>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=51" defer></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=52" defer></script>
   <script src="{{ url_for('static', filename='js/suggest.js') }}?v=4" defer></script>
   <script src="{{ url_for('static', filename='js/net.js') }}?v=2" defer></script>
-  <script src="{{ url_for('static', filename='js/touch.js') }}?v=2" defer></script>
+  <script src="{{ url_for('static', filename='js/touch.js') }}?v=3" defer></script>
   <div id="install-help" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="ih-title">
     <div class="sheet-card">
       <h2 id="ih-title">Install Sipna Papers</h2>

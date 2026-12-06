@@ -4,7 +4,7 @@
   "use strict";
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   var SELECTOR = ".tile, .subj, .pcard, .stat4, .info-card, .chip, .seg-item, .slot-on, .semchip, .semrow, .paper, .btn, .btn-small, " +
-                 ".icon-btn, .tab, .pill, .search button, .callout, .share-btn, .dropzone, .empty, .tt-hint";
+                 ".icon-btn, .pill, .search button, .callout, .share-btn, .dropzone, .empty, .tt-hint";
   var STATIC = { "static": 1, "": 1 };
 
   document.addEventListener("pointerdown", function (e) {

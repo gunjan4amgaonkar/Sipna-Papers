@@ -388,7 +388,7 @@ a { color: var(--link); }
   .tile:hover::before, .tile:active::before { animation: spin 1.8s linear infinite; }
   .hero-title .w { animation: word-in 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
   .hero-title .w:nth-child(1) { animation-delay: 0.15s; } .hero-title .w:nth-child(2) { animation-delay: 0.31s; }
-  .hero-title .w:nth-child(3) { animation-delay: 0.47s; } .hero-title .w:nth-child(4) { animation-delay: 0.63s; }
+  .hero-title .w:nth-child(3) { animation-delay: 0.47s; }
   .hero-lead, .hero-ctas { animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
   .hero-lead { animation-delay: 0.8s; } .hero-ctas { animation-delay: 0.95s; }
   .stack .pp { animation: float 6s ease-in-out infinite; }
@@ -416,3 +416,56 @@ a { color: var(--link); }
 .tt-ico { display: inline-grid; place-items: center; vertical-align: -3px; color: var(--muted); }
 .file-list .f-ico { color: var(--soft); }
 .tag-confirmed .ico { vertical-align: -2px; }
+
+/* ------------------------------------------------------------ "Reimagined." types in, glows and sparkles (js in app.js) */
+.type-wrap { position: relative; display: inline-block; white-space: nowrap; filter: drop-shadow(0 0 14px rgba(162, 75, 255, 0.42)); }
+.type-ghost, .type-text {
+  background: linear-gradient(100deg, #a18bff 0%, #c77dff 28%, #ff6fb5 52%, #ffe4f4 60%, #ff6fb5 68%, #a18bff 100%);
+  background-size: 260% 100%; background-position: 0% 0;
+  -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent;
+}
+.type-live { position: absolute; left: 0; top: 0; display: none; white-space: nowrap; }
+.caret {
+  display: inline-block; width: 0.075em; height: 0.8em; margin-left: 0.05em; vertical-align: -0.02em; border-radius: 3px;
+  background: linear-gradient(180deg, #d8ccff, #ff6fb5); box-shadow: 0 0 10px rgba(255, 111, 181, 0.85), 0 0 24px rgba(162, 75, 255, 0.6);
+}
+.js .type-wrap:not(.done) .type-ghost { visibility: hidden; animation: type-fallback 0s 12s forwards; }   /* script missing: show it anyway */
+.js .type-wrap:not(.done) .type-live { display: inline-block; }
+@keyframes type-fallback { to { visibility: visible; } }
+.spk {
+  position: absolute; z-index: 1; width: 14px; height: 14px; pointer-events: none; opacity: 0; transform: scale(0);
+  background: radial-gradient(circle, #fff 0 22%, #ffd6ef 46%, #ff6fb5 78%);
+  clip-path: polygon(50% 0, 61% 39%, 100% 50%, 61% 61%, 50% 100%, 39% 61%, 0 50%, 39% 39%);
+}
+:root[data-theme="light"] .spk { background: radial-gradient(circle, #fff 0 18%, #c084fc 48%, #e0238a 80%); }
+@media (prefers-color-scheme: light) { :root:not([data-theme]) .spk { background: radial-gradient(circle, #fff 0 18%, #c084fc 48%, #e0238a 80%); } }
+:root[data-theme="light"] .type-wrap { filter: drop-shadow(0 0 12px rgba(162, 75, 255, 0.28)); }
+.spk-1 { left: -0.16em; top: -0.06em; width: 22px; height: 22px; }
+.spk-2 { left: 36%; top: -0.26em; width: 14px; height: 14px; }
+.spk-3 { right: -0.26em; top: -0.02em; width: 24px; height: 24px; }
+.spk-4 { right: 14%; bottom: -0.1em; width: 15px; height: 15px; }
+.spk-5 { left: 16%; bottom: -0.14em; width: 12px; height: 12px; }
+.spk-6 { left: 62%; top: 0.04em; width: 11px; height: 11px; }
+.type-wrap.done .spk { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .js .type-wrap:not(.typing):not(.done) .caret { animation: caret-blink 0.9s steps(1) infinite; }
+  .type-wrap.done .caret { animation: caret-out 0.6s ease-out forwards; }
+  .type-wrap.done .type-ghost { animation: shimmer 4s ease-in-out 0.1s infinite; }
+  .type-wrap.done { animation: glow-pulse 4s ease-in-out infinite; }
+  .type-wrap.done .spk { animation: twinkle 2.8s ease-in-out infinite; }
+  .type-wrap.done .spk-2 { animation-delay: 0.12s; } .type-wrap.done .spk-3 { animation-delay: 0.24s; }
+  .type-wrap.done .spk-4 { animation-delay: 0.9s; } .type-wrap.done .spk-5 { animation-delay: 1.4s; } .type-wrap.done .spk-6 { animation-delay: 1.9s; }
+}
+@keyframes caret-blink { 50% { opacity: 0; } }
+@keyframes caret-out { to { opacity: 0; } }
+@keyframes shimmer { 0% { background-position: 100% 0; } 45%, 100% { background-position: 0% 0; } }
+@keyframes glow-pulse { 0%, 100% { filter: drop-shadow(0 0 12px rgba(162, 75, 255, 0.4)); } 50% { filter: drop-shadow(0 0 24px rgba(255, 111, 181, 0.62)); } }
+@keyframes twinkle { 0% { opacity: 0; transform: scale(0) rotate(0deg); } 14% { opacity: 1; transform: scale(1) rotate(45deg); } 30% { opacity: 0; transform: scale(0.2) rotate(90deg); } 100% { opacity: 0; transform: scale(0) rotate(90deg); } }
+
+/* ------------------------------------------------------------ bottom tabs: a rounded pill lights up under the finger */
+.tab { isolation: isolate; }
+.tab:not(.tab-fab)::before {
+  content: ""; position: absolute; z-index: -1; inset: 8px 14%; border-radius: 16px; background: var(--glass-2);
+  opacity: 0; transform: scale(0.85); transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.tab:not(.tab-fab):active::before { opacity: 1; transform: none; }
