@@ -1,29 +1,44 @@
-/* Opening animation: 3 seconds, first visit only. Paper sheets spiral in, burst into the logo, iris opens to the app.
-   One tap anywhere (or Esc / Enter / Space) skips it. */
+/* Opening of the Browse (home) page, the way the page appears in the reference video:
+   the logo glows in the middle of a dark screen, flies up to its place in the header, and a circle grows out of
+   it and uncovers the page, which sharpens into view behind it (the CSS in midnight.css waits for the circle).
+   About 1.8 seconds. Plays the first time the home page opens in a visit (each time the app is opened).
+   One tap anywhere (or Esc / Enter / Space) skips it. Colours are the site's own Midnight colours. */
 (function () {
   "use strict";
-  var KEY = "sp_intro_seen", LAST = "sp_last_visit", AWAY = 30 * 24 * 3600 * 1000;   // plays on the first visit, and again after 30 days away
-  var now = Date.now(), seen = false, last = 0;
-  try {
-    seen = !!localStorage.getItem(KEY);
-    last = parseInt(localStorage.getItem(LAST) || "0", 10) || 0;
-    localStorage.setItem(LAST, String(now));            // every visit moves the "last seen" date forward
-  } catch (e) { return; }
-  if (seen && (!last || now - last < AWAY)) return;     // seen before and visited recently: no intro
+  var body = document.body, root = document.documentElement;
+  if (!body || !body.classList.contains("page-home")) return;          // the home page only
   if (/[?&](awake|new)=/.test(location.search)) return;
   if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  try { localStorage.setItem(KEY, "1"); } catch (e) {}
+  var KEY = "sp_opened";
+  try {
+    if (sessionStorage.getItem(KEY)) return;                          // already played in this visit
+    sessionStorage.setItem(KEY, "1");
+  } catch (e) { return; }
 
-  var TOTAL = 3000, FLY = 1200, BURST = 1150, LOGO0 = 1150, TXT0 = 1550, IRIS0 = 2350;
+  // The page waits (blurred and faint) under the opening; it starts sharpening when the circle starts to grow.
+  root.classList.add("sp-opening");
+  var released = false;
+  function release() {
+    if (released) return;
+    released = true;
+    root.classList.remove("sp-opening");
+    try { window.dispatchEvent(new Event("sp-reveal")); } catch (e) {}
+  }
+  setTimeout(release, 4000);                                           // whatever happens, never leave the page waiting
+
+  var TOTAL = 1800, IN = 380, PULSE0 = 380, PULSE = 320, FLY0 = 700, FLY = 380, OPEN0 = 1000, OPEN = 780;
+  var BG = "#05070c";
+
   var cv = document.createElement("canvas");
   cv.setAttribute("aria-hidden", "true");
   var s = cv.style;
   s.position = "fixed"; s.left = "0"; s.top = "0"; s.width = "100%"; s.height = "100%";
-  s.zIndex = "2147483647"; s.touchAction = "none"; s.cursor = "pointer";
-  (document.body || document.documentElement).appendChild(cv);
-  var root = document.documentElement, prevOverflow = root.style.overflow;
+  s.zIndex = "2147483647"; s.touchAction = "none"; s.cursor = "pointer"; s.background = BG;
+  body.appendChild(cv);
+  var prevOverflow = root.style.overflow;
   root.style.overflow = "hidden";
   var ctx = cv.getContext("2d"), W = 0, H = 0, dpr = 1;
+  if (!ctx) { cv.parentNode.removeChild(cv); root.style.overflow = prevOverflow; release(); return; }
   function size() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = window.innerWidth; H = window.innerHeight;
@@ -34,153 +49,127 @@
   window.addEventListener("resize", size);
 
   var logo = new Image();
-  logo.width = 512; logo.height = 512;
   logo.src = "/static/icons/logo.svg?v=3";
 
-  var COLORS = ["#7c5cff", "#ff4fa3", "#19d3ff", "#ffffff", "#ffc24d", "#b8ff5c"];
-  var seed = 7;
-  function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
-  var parts = [], N = 130, i;
-  for (i = 0; i < N; i++) {
-    parts.push({
-      a: rnd() * Math.PI * 2, r: 0.55 + rnd() * 0.6, w: 10 + rnd() * 22, spin: (rnd() - 0.5) * 9,
-      delay: rnd() * 0.38, swirl: 2.2 + rnd() * 1.6, c: COLORS[(rnd() * COLORS.length) | 0], rot: rnd() * 6.28
-    });
+  // where the logo lands: the logo in the header (it is sticky, so it is at the top of the screen)
+  var target = null;
+  function findTarget() {
+    var el = document.querySelector(".top .brand .logo"), r = el && el.getBoundingClientRect();
+    if (r && r.width > 0 && r.bottom > 0 && r.top < H) target = { x: r.left + r.width / 2, y: r.top + r.height / 2, d: r.width };
+    else target = { x: 36, y: 36, d: 38 };
   }
 
   function clamp(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
-  function easeIn(x) { return x * x * x; }
   function easeOut(x) { return 1 - Math.pow(1 - x, 3); }
-  function back(x) { var c = 1.9; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); }
+  function easeInOut(x) { return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
+  function back(x) { var c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); }
+  function lerp(a, b, k) { return a + (b - a) * k; }
 
-  var word = "Sipna Papers", t0 = 0, done = false;
-
-  function sheet(x, y, w, rot, color, alpha) {
+  function roundRect(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+  }
+  function drawLogo(x, y, d, alpha, glow) {
     ctx.save();
-    ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha = alpha;
-    ctx.fillStyle = color;
-    ctx.fillRect(-w * 0.35, -w * 0.5, w * 0.7, w);
-    ctx.globalAlpha = alpha * 0.55; ctx.fillStyle = "#07070f";
-    ctx.fillRect(-w * 0.25, -w * 0.28, w * 0.5, w * 0.06);
-    ctx.fillRect(-w * 0.25, -w * 0.12, w * 0.5, w * 0.06);
+    ctx.globalAlpha = alpha;
+    if (glow > 0) { ctx.shadowColor = "rgba(124,92,255,0.9)"; ctx.shadowBlur = glow; }
+    if (logo.complete && logo.naturalWidth) {
+      ctx.drawImage(logo, x - d / 2, y - d / 2, d, d);
+    } else {
+      var g = ctx.createLinearGradient(x - d / 2, y - d / 2, x + d / 2, y + d / 2);
+      g.addColorStop(0, "#5B3DF5"); g.addColorStop(0.55, "#A62FEA"); g.addColorStop(1, "#FF4F9A");
+      ctx.fillStyle = g; roundRect(x - d / 2, y - d / 2, d, d, d * 0.23); ctx.fill();
+    }
     ctx.restore();
   }
 
+  // the logo's place and size at time t (it waits in the middle, then flies to the header)
+  function place(t, cx, cy, d0) {
+    var f = easeInOut(clamp((t - FLY0) / FLY));
+    var x = lerp(cx, target.x, f), y = lerp(cy, target.y, f) - Math.sin(f * Math.PI) * 18;   // a slight arc on the way up
+    return { x: x, y: y, d: lerp(d0, target.d, f), f: f };
+  }
+
+  var t0 = 0, done = false, word = "Sipna Papers", measured = false;
+
   function frame(now) {
     if (done) return;
-    if (!t0) t0 = now;
+    if (!t0) { t0 = now; findTarget(); cv.style.background = "transparent"; }   // the dark colour only covers the page until the first drawing
     var t = now - t0, cx = W / 2, cy = H / 2 - 12;
-    var maxR = Math.hypot(W, H) / 2;
+    var d0 = Math.max(56, Math.min(88, Math.min(W, H) * 0.17));
     ctx.globalCompositeOperation = "source-over";
     ctx.globalAlpha = 1;
     ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = "#07070f";
+    ctx.fillStyle = BG;
     ctx.fillRect(0, 0, W, H);
 
-    var shake = t > BURST && t < BURST + 260 ? (1 - (t - BURST) / 260) * 7 : 0;
-    ctx.save();
-    if (shake) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    // the soft glow in the middle of the dark screen
+    var big = Math.hypot(W, H) * 0.55;
+    var gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, big);
+    gr.addColorStop(0, "rgba(124,92,255,0.26)");
+    gr.addColorStop(0.45, "rgba(99,102,241,0.10)");
+    gr.addColorStop(1, "rgba(5,7,12,0)");
+    ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
 
-    // glow behind the logo
-    var g = clamp((t - BURST) / 500);
-    if (g > 0) {
-      var gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, maxR * 0.5);
-      gr.addColorStop(0, "rgba(124,92,255," + (0.45 * g) + ")");
-      gr.addColorStop(0.5, "rgba(255,79,163," + (0.14 * g) + ")");
-      gr.addColorStop(1, "rgba(7,7,15,0)");
-      ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
-    }
+    if (!measured && t > FLY0 - 120) { measured = true; findTarget(); }   // measure again once the header and fonts are surely in
+    var a = clamp(t / IN), p = place(t, cx, cy, d0);
+    var pulse = clamp((t - PULSE0) / PULSE);
 
-    // sheets spiralling into the centre, with trails
-    if (t < FLY + 80) {
-      for (i = 0; i < N; i++) {
-        var p = parts[i];
-        var k = clamp((t / FLY - p.delay) / (1 - p.delay));
-        if (k <= 0) continue;
-        var e = easeIn(k), r = p.r * maxR * (1 - e), ang = p.a + (1 - e) * p.swirl;
-        var x = cx + Math.cos(ang) * r, y = cy + Math.sin(ang) * r;
-        var k2 = Math.max(0, k - 0.07), e2 = easeIn(k2), r2 = p.r * maxR * (1 - e2), a2 = p.a + (1 - e2) * p.swirl;
-        ctx.globalAlpha = 0.35 * (1 - k * 0.5);
-        ctx.strokeStyle = p.c; ctx.lineWidth = Math.max(1, p.w * 0.12);
-        ctx.beginPath(); ctx.moveTo(cx + Math.cos(a2) * r2, cy + Math.sin(a2) * r2); ctx.lineTo(x, y); ctx.stroke();
-        var sc = 0.4 + 0.9 * (1 - e * 0.8);
-        sheet(x, y, p.w * sc, p.rot + p.spin * k, p.c, 1 - e * 0.35);
-      }
-    }
-
-    // shockwave
-    var sw = clamp((t - BURST) / 650);
-    if (sw > 0 && sw < 1) {
-      ctx.globalAlpha = (1 - sw) * 0.9;
-      ctx.strokeStyle = "#fff"; ctx.lineWidth = 10 * (1 - sw) + 1;
-      ctx.beginPath(); ctx.arc(cx, cy, easeOut(sw) * maxR * 0.55, 0, 6.2832); ctx.stroke();
-      ctx.globalAlpha = (1 - sw) * 0.6; ctx.strokeStyle = "#ff4fa3"; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(cx, cy, easeOut(sw) * maxR * 0.4, 0, 6.2832); ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // logo
-    var ls = clamp((t - LOGO0) / 600);
-    var box = Math.max(96, Math.min(180, Math.min(W, H) * 0.3));
-    if (ls > 0) {
-      var sc2 = back(ls) * (t > IRIS0 ? 1 + easeIn(clamp((t - IRIS0) / (TOTAL - IRIS0))) * 0.5 : 1);
-      var d = box * sc2;
+    // the name under the logo, gone before the logo flies
+    var na = easeOut(a) * (1 - clamp((t - (FLY0 - 120)) / 200));
+    if (na > 0) {
+      var fs = Math.max(13, Math.min(16, W * 0.04));
       ctx.save();
-      ctx.translate(cx, cy); ctx.rotate((1 - easeOut(ls)) * -0.6);
-      if (logo.complete && logo.naturalWidth) {
-        ctx.shadowColor = "rgba(124,92,255,.8)"; ctx.shadowBlur = 40;
-        ctx.drawImage(logo, -d / 2, -d / 2, d, d);
-      } else {
-        var fg = ctx.createLinearGradient(-d / 2, -d / 2, d / 2, d / 2);
-        fg.addColorStop(0, "#5B3DF5"); fg.addColorStop(1, "#FF4F9A");
-        ctx.fillStyle = fg; ctx.fillRect(-d / 2, -d / 2, d, d);
-      }
+      ctx.globalAlpha = na * 0.78;
+      ctx.font = "600 " + fs + "px Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
+      ctx.textAlign = "center"; ctx.textBaseline = "top";
+      ctx.fillStyle = "#e7e9ff";
+      ctx.fillText(word, cx, cy + d0 / 2 + 16 + (1 - easeOut(a)) * 8);
       ctx.restore();
     }
 
-    // name, letter by letter, with a short glitch as each lands
-    var fs = Math.max(26, Math.min(48, W * 0.09));
-    ctx.font = "800 " + fs + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-    ctx.textBaseline = "middle";
-    var tw = ctx.measureText(word).width, x0 = cx - tw / 2, ty = cy + box / 2 + fs * 1.15, acc = 0;
-    for (i = 0; i < word.length; i++) {
-      var ch = word.charAt(i), cw = ctx.measureText(ch).width;
-      var lk = clamp((t - TXT0 - i * 38) / 260);
-      if (lk > 0 && ch !== " ") {
-        var off = (1 - easeOut(lk)) * 46, gl = lk < 1 ? (Math.random() - 0.5) * 8 : 0;
-        ctx.globalAlpha = lk;
-        if (lk < 1) { ctx.fillStyle = "#19d3ff"; ctx.fillText(ch, x0 + acc + gl + 2, ty - off); ctx.fillStyle = "#ff4fa3"; ctx.fillText(ch, x0 + acc - gl - 2, ty - off); }
-        ctx.fillStyle = "#f5f4ff"; ctx.fillText(ch, x0 + acc, ty - off);
-      }
-      acc += cw;
-    }
-    // name, letter by letter, with a short glitch as each lands
-    var fs = Math.max(26, Math.min(48, W * 0.09));
-    ctx.font = "800 " + fs + "px system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
-    ctx.textBaseline = "middle";
-    var tw = ctx.measureText(word).width, x0 = cx - tw / 2, ty = cy + box / 2 + fs * 1.15, acc = 0;
-    for (i = 0; i < word.length; i++) {
-      var ch = word.charAt(i), cw = ctx.measureText(ch).width;
-      var lk = clamp((t - TXT0 - i * 38) / 260);
-      if (lk > 0 && ch !== " ") {
-        var off = (1 - easeOut(lk)) * 46, gl = lk < 1 ? (Math.random() - 0.5) * 8 : 0;
-        ctx.globalAlpha = lk;
-        if (lk < 1) { ctx.fillStyle = "#19d3ff"; ctx.fillText(ch, x0 + acc + gl + 2, ty - off); ctx.fillStyle = "#ff4fa3"; ctx.fillText(ch, x0 + acc - gl - 2, ty - off); }
-        ctx.fillStyle = "#f5f4ff"; ctx.fillText(ch, x0 + acc, ty - off);
-      }
-      acc += cw;
-    }
-    ctx.globalAlpha = 1;
-    ctx.restore();
-
-    // iris: cut a growing hole so the app shows through
-    if (t > IRIS0) {
-      var ir = easeIn(clamp((t - IRIS0) / (TOTAL - IRIS0)));
+    // the circle that uncovers the page grows out of the header logo
+    var o = clamp((t - OPEN0) / OPEN), r = 0;
+    if (o > 0) {
+      release();
+      var maxR = Math.hypot(Math.max(target.x, W - target.x), Math.max(target.y, H - target.y)) + 6;
+      r = easeInOut(o) * maxR;
       ctx.globalCompositeOperation = "destination-out";
-      ctx.beginPath(); ctx.arc(cx, cy, ir * maxR * 1.15, 0, 6.2832); ctx.fill();
+      ctx.fillStyle = "#000";                                            // fully opaque, so the hole is fully clear
+      ctx.beginPath(); ctx.arc(target.x, target.y, r, 0, 6.2832); ctx.fill();
       ctx.globalCompositeOperation = "source-over";
-      ctx.strokeStyle = "rgba(255,79,163," + (0.9 * (1 - ir)) + ")"; ctx.lineWidth = 6;
-      ctx.beginPath(); ctx.arc(cx, cy, ir * maxR * 1.15, 0, 6.2832); ctx.stroke();
+      // a thin glowing edge, so the circle shows in the dark theme too
+      var ring = ctx.createLinearGradient(target.x - r, target.y - r, target.x + r, target.y + r);
+      ring.addColorStop(0, "rgba(124,92,255,1)"); ring.addColorStop(0.5, "rgba(255,79,163,1)"); ring.addColorStop(1, "rgba(25,211,255,1)");
+      ctx.save();
+      ctx.globalAlpha = 0.85 * (1 - o * 0.7);
+      ctx.strokeStyle = ring; ctx.lineWidth = 2;
+      ctx.shadowColor = "rgba(124,92,255,0.8)"; ctx.shadowBlur = 16;
+      ctx.beginPath(); ctx.arc(target.x, target.y, r, 0, 6.2832); ctx.stroke();
+      ctx.restore();
+    }
+
+    // the logo: pops in, breathes once with a halo, then flies to the header with a short trail
+    if (r < target.d * 0.75) {
+      if (pulse > 0 && pulse < 1) {
+        ctx.save();
+        ctx.globalAlpha = (1 - pulse) * 0.55;
+        ctx.strokeStyle = "#a18bff"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, cy, d0 * 0.62 + easeOut(pulse) * d0 * 1.1, 0, 6.2832); ctx.stroke();
+        ctx.restore();
+      }
+      var breathe = 1 + Math.sin(pulse * Math.PI) * 0.09;
+      var scale = t < IN ? back(a) : breathe;
+      if (p.f > 0 && p.f < 1) {
+        for (var k = 2; k >= 1; k--) {
+          var q = place(t - k * 22, cx, cy, d0);
+          drawLogo(q.x, q.y, q.d, 0.1 * (3 - k) * Math.sin(p.f * Math.PI), 0);   // a faint trail, strongest mid-flight
+        }
+      }
+      drawLogo(p.x, p.y, p.d * scale, Math.min(1, a * 1.6), 40 * (1 - p.f) + 4);
     }
 
     if (t >= TOTAL) return end();
@@ -191,6 +180,7 @@
   function end(how) {
     if (done) return;
     done = true;
+    release();
     window.removeEventListener("resize", size);
     window.removeEventListener("keydown", onKey, true);
     root.style.overflow = prevOverflow;
@@ -215,6 +205,6 @@
   cv.addEventListener("pointerdown", function (e) { if (e.cancelable) e.preventDefault(); end("tap"); });
   cv.addEventListener("click", function () { end("now"); });             // browsers without pointer events
   window.addEventListener("keydown", onKey, true);
-  setTimeout(function () { end(); }, TOTAL + 400);
+  setTimeout(function () { end(); }, TOTAL + 600);
   requestAnimationFrame(frame);
 })();

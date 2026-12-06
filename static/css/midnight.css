@@ -382,11 +382,21 @@ a { color: var(--link); }
   .orb-2 { animation: orb2 17s ease-in-out infinite; }
   .orb-3 { animation: orb3 19s ease-in-out infinite; }
   .search:focus-within::before { animation: spin 6s linear infinite; opacity: 0.9; }
-  .hero-title .w { animation: word-in 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-  .hero-title .w:nth-child(1) { animation-delay: 0.15s; } .hero-title .w:nth-child(2) { animation-delay: 0.31s; }
-  .hero-title .w:nth-child(3) { animation-delay: 0.47s; }
-  .hero-lead, .hero-b > .search, .hero-b > .chips, .hero-browse { animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-  .hero-lead { animation-delay: 0.8s; } .hero-b > .search { animation-delay: 0.9s; } .hero-b > .chips { animation-delay: 1s; } .hero-browse { animation-delay: 1.05s; }
+  /* The Browse page appears like the reference video: everything starts faint and blurred, then sharpens in order,
+     top to bottom. Under the opening (html.sp-opening, set by intro.js) it waits until the circle starts to grow. */
+  .page-home .hero-b > .pill, .hero-title .w, .hero-lead, .hero-b > .search, .hero-b > .chips, .hero-browse,
+  .page-home .stack, .page-home .stat4 { animation: appear 0.85s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+  .page-home .hero-b > .pill { animation-delay: 0.05s; }
+  .hero-title .w:nth-child(1) { animation-delay: 0.14s; } .hero-title .w:nth-child(2) { animation-delay: 0.26s; }
+  .hero-title .w:nth-child(3) { animation-delay: 0.38s; }
+  .page-home .stack { animation-duration: 1s; animation-delay: 0.3s; }
+  .hero-lead { animation-delay: 0.52s; } .hero-b > .search { animation-delay: 0.62s; } .hero-b > .chips { animation-delay: 0.72s; }
+  .hero-browse { animation-delay: 0.8s; }
+  .page-home .stat4:nth-child(1) { animation-delay: 0.86s; } .page-home .stat4:nth-child(2) { animation-delay: 0.94s; }
+  .page-home .stat4:nth-child(3) { animation-delay: 1.02s; } .page-home .stat4:nth-child(4) { animation-delay: 1.1s; }
+  .sp-opening .page-home .hero-b > .pill, .sp-opening .hero-title .w, .sp-opening .hero-lead, .sp-opening .hero-b > .search,
+  .sp-opening .hero-b > .chips, .sp-opening .hero-browse, .sp-opening .page-home .stack,
+  .sp-opening .page-home .stat4 { animation-play-state: paused; }
   .stack .pp { animation: float 6s ease-in-out infinite; }
   .stack .pp-2 { animation-delay: 1.2s; } .stack .pp-3 { animation-delay: 2.4s; }
   .stack-chip { animation: float-chip 7s 1s ease-in-out infinite; }
@@ -397,8 +407,12 @@ a { color: var(--link); }
 @keyframes orb1 { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(70px, 50px) scale(1.18); } }
 @keyframes orb2 { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-60px, 70px) scale(0.88); } }
 @keyframes orb3 { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(40px, -50px); } }
-@keyframes word-in { from { opacity: 0; filter: blur(12px); transform: translateY(16px); } to { opacity: 1; filter: blur(0); transform: none; } }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes appear {
+  0% { opacity: 0; filter: blur(16px); transform: translateY(14px) scale(0.985); }
+  50% { opacity: 1; filter: blur(4px); }
+  100% { opacity: 1; filter: none; transform: none; }
+}
 @keyframes float { 0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); } 50% { transform: translateY(-10px) rotate(calc(var(--r, 0deg) + 1.4deg)); } }
 @keyframes float-chip { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
 @keyframes reveal { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }

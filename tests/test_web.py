@@ -808,14 +808,21 @@ class PostgresPercentSigns(unittest.TestCase):
 
 
 class OpeningAnimation(unittest.TestCase):
-    def test_intro_is_on_the_page_runs_once_and_lasts_three_seconds(self):
+    def test_home_opening_plays_once_per_visit_and_is_short(self):
         import os
-        js = open(os.path.join(os.path.dirname(__file__), "..", "static", "js", "intro.js"), encoding="utf-8").read()
-        self.assertIn("TOTAL = 3000", js)
-        self.assertIn("localStorage.getItem", js)
+        here = os.path.dirname(__file__)
+        js = open(os.path.join(here, "..", "static", "js", "intro.js"), encoding="utf-8").read()
+        self.assertIn("TOTAL = 1800", js)                                 # under two seconds
+        self.assertIn('classList.contains("page-home")', js)              # the Browse page only
+        self.assertIn("sessionStorage.getItem", js)                       # once each time the app is opened
         self.assertIn("prefers-reduced-motion", js)
-        base = open(os.path.join(os.path.dirname(__file__), "..", "templates", "base.html"), encoding="utf-8").read()
+        self.assertIn("setTimeout(release, 4000)", js)                    # the page never stays waiting under it
+        self.assertIn('end("tap")', js)                                   # one tap skips it
+        base = open(os.path.join(here, "..", "templates", "base.html"), encoding="utf-8").read()
         self.assertIn("js/intro.js", base)
+        css = open(os.path.join(here, "..", "static", "css", "midnight.css"), encoding="utf-8").read()
+        self.assertIn("@keyframes appear", css)                           # the page sharpens into view
+        self.assertIn(".sp-opening .page-home .stat4 { animation-play-state: paused; }", css)
 
 
 class SemesterFiveSubjects(MisfiledPapers):
