@@ -373,7 +373,7 @@ a { color: var(--link); }
   .hero-b > .chips { grid-area: chips; }
   .hero-b > .stack { grid-area: stack; align-self: center; margin: 40px auto 0; transform: scale(1.22); }
   .hero-b > .chips { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-inline: 0; }
-  .tiles { grid-template-columns: repeat(3, 1fr); }      /* First year on top, then three even rows of three */
+  .tiles { grid-template-columns: repeat(3, 1fr); }
 }
 
 /* ------------------------------------------------------------ motion (only for people who have not asked for less) */
@@ -601,14 +601,10 @@ a { color: var(--link); }
   .search:focus-within::before { animation-duration: 5s; }
 }
 
-/* ------------------------------------------------------------ branch cards: all the same size.
-   First year keeps its full-width card at the top. The other nine (IT, CSE ... OE, MDM, PEC) share one shape and one
-   height: each card fills its cell, and a long name is cut to two lines with "…", so no card is taller than the rest. */
+/* ------------------------------------------------------------ branch cards: the six department cards the same size.
+   First year, OE, MDM and PEC keep their full-width cards. IT, CSE, ENTC, CIVIL, MECH and AIDS share one height:
+   each card fills its cell and a long name is cut to two lines with "…", so no card is taller than the rest. */
 .tiles > li { display: flex; min-width: 0; }
 .tiles > li > .tile { flex: 1; min-width: 0; }
 .tiles > li:not(.tile-wide) > .tile { min-height: 172px; }
-.tile-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.tile > .tile-name.has-note { -webkit-line-clamp: 1; margin-bottom: 0; }       /* OE, MDM, PEC: the name, then one short line */
-.tile-note { position: relative; z-index: 1; margin: 1px 0 10px; max-width: 100%; font-size: 0.8rem; line-height: 1.35; color: var(--muted);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tile-code { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tiles > li:not(.tile-wide) .tile-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }

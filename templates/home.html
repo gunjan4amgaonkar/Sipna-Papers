@@ -2,7 +2,16 @@
 {% from "_macros.html" import paper_label, icon, branch_icon, sheet with context %}
 {% set n_depts = BRANCHES|length - ELECTIVE_BRANCHES|length %}
 {% macro count_tag(code) %}<span class="tile-count {{ 'is-empty' if not counts.get(code) }}">{% if counts.get(code) %}{{ counts[code] }} paper{{ 's' if counts[code] != 1 }}{% else %}Coming soon{% endif %}</span>{% endmacro %}
-{# First year keeps its full-width card at the top #}
+{% macro tile(code, name) %}
+  <li>
+    <a class="tile bt-{{ code|lower }}" href="{{ url_for('dept', code=code) }}"{{ ' data-empty' if not counts.get(code) }}>
+      <span class="tile-ico" aria-hidden="true">{{ branch_icon(code, 20) }}</span>
+      <span class="tile-code">{{ code }}</span>
+      <span class="tile-name">{{ name }}</span>
+      {{ count_tag(code) }}
+    </a>
+  </li>
+{% endmacro %}
 {% macro wide_tile(code, title, sub) %}
   <li class="tile-wide">
     <a class="tile bt-{{ code|lower }}" href="{{ url_for('dept', code=code) }}"{{ ' data-empty' if not counts.get(code) }}>
@@ -11,18 +20,6 @@
         <span class="tile-code">{{ title }}</span>
         <span class="tile-name">{{ sub }}</span>
       </span>
-      {{ count_tag(code) }}
-    </a>
-  </li>
-{% endmacro %}
-{# every other branch card has the same shape and size: a short label (IT, CSE, OE ...) and a line or two under it #}
-{% macro tile(code, label, sub, note=None) %}
-  <li>
-    <a class="tile bt-{{ code|lower }}" href="{{ url_for('dept', code=code) }}"{{ ' data-empty' if not counts.get(code) }}>
-      <span class="tile-ico" aria-hidden="true">{{ branch_icon(code, 20) }}</span>
-      <span class="tile-code">{{ label }}</span>
-      <span class="tile-name{{ ' has-note' if note }}">{{ sub }}</span>
-      {% if note %}<span class="tile-note">{{ note }}</span>{% endif %}
       {{ count_tag(code) }}
     </a>
   </li>
@@ -73,10 +70,10 @@
   <div class="block-head"><h2>Pick your branch</h2><span class="muted">Tap to dive in</span></div>
   <ul class="tiles">
     {{ wide_tile('ASH', 'First year', 'Same subjects for every branch') }}
-    {% for code, name in BRANCHES if code == 'IT' %}{{ tile(code, code, name) }}{% endfor %}
-    {% for code, name in BRANCHES if code not in ('ASH', 'IT') and code not in ELECTIVE_BRANCHES %}{{ tile(code, code, name) }}{% endfor %}
-    {% for code, name in BRANCHES if code in ('OE', 'MDM', 'PEC') %}
-      {{ tile(code, code, name.split(' (')[0], 'Choose-one subjects' if code == 'PEC' else 'Semester 3 to 8') }}
+    {% for code, name in BRANCHES if code == 'IT' %}{{ tile(code, name) }}{% endfor %}
+    {% for code, name in BRANCHES if code not in ('ASH', 'IT') and code not in ELECTIVE_BRANCHES %}{{ tile(code, name) }}{% endfor %}
+    {% for code, name in BRANCHES if code in ELECTIVE_BRANCHES and code in ('OE', 'MDM', 'PEC') %}
+      {{ wide_tile(code, name, 'Choose-one subjects · grouped PEC-1, PEC-2 …' if code == 'PEC' else 'Semester 3 to 8 · all subjects') }}
     {% endfor %}
   </ul>
 </section>
