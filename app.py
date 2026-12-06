@@ -242,7 +242,8 @@ def create_app(overrides: dict | None = None) -> Flask:
         g.no_page_cache = "_flashes" in session          # a pending message must be shown, not skipped
         key = None if g.no_page_cache else _cache_key()
         hit = page_cache.get(key) if key else None
-        if hit and hit[0] == dbm.DATA_VERSION[0] and time.time() - hit[1] < 300:
+        ttl = 30 if request.endpoint == "home" else 300       # the home page numbers (downloads too) stay close to live
+        if hit and hit[0] == dbm.DATA_VERSION[0] and time.time() - hit[1] < ttl:
             g.page_cached = True
             return Response(hit[2], mimetype="text/html")
 

@@ -1,7 +1,7 @@
 // Keeps the app installable and the look instant on repeat visits.
 // Pages and papers are never cached, so students always see the newest papers.
-const CACHE = "sipna-papers-v92";
-const ASSETS = ["/static/waking.html?v=2", "/static/css/waking.css?v=1", "/static/js/waking.js?v=1", "/static/icons/logo.svg?v=3", "/static/css/app.css?v=36", "/static/js/app.js?v=54", "/static/js/theme.js?v=1", "/static/js/suggest.js?v=4", "/static/css/midnight.css?v=6", "/static/fonts/inter-400.woff", "/static/fonts/inter-600.woff", "/static/fonts/inter-700.woff", "/static/fonts/inter-display-800.woff", "/static/js/net.js?v=2", "/static/js/touch.js?v=3", "/static/js/intro.js?v=9", "/static/js/compress-to-kb.js?v=1", "/static/js/jb2.js?v=1", "/static/js/install.js?v=2", "/static/icons/icon-192.png?v=3", "/offline"];
+const CACHE = "sipna-papers-v93";
+const ASSETS = ["/static/waking.html?v=2", "/static/css/waking.css?v=1", "/static/js/waking.js?v=1", "/static/icons/logo.svg?v=3", "/static/css/app.css?v=36", "/static/js/app.js?v=55", "/static/js/theme.js?v=1", "/static/js/suggest.js?v=4", "/static/css/midnight.css?v=7", "/static/fonts/inter-400.woff", "/static/fonts/inter-600.woff", "/static/fonts/inter-700.woff", "/static/fonts/inter-display-800.woff", "/static/js/net.js?v=2", "/static/js/touch.js?v=3", "/static/js/intro.js?v=9", "/static/js/compress-to-kb.js?v=1", "/static/js/jb2.js?v=1", "/static/js/install.js?v=2", "/static/icons/icon-192.png?v=3", "/offline"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting()));

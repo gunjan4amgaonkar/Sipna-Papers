@@ -250,47 +250,9 @@
     })();
   })();
 
-  // ---------------------------------------------------------------- count-up numbers
-  // Each number counts up when it is on screen, after the home page opening has uncovered the page, and in step
-  // with its card sharpening into view (the card's CSS animation delay).
-  (function () {
-    var els = $$("[data-count]").filter(function (el) {
-      var n = parseInt(el.getAttribute("data-count"), 10);
-      return isFinite(n) && n >= 2 && !reduceMotion;
-    });
-    if (!els.length) return;
-    var shownAt = 0;
-    function run(el) {
-      var target = parseInt(el.getAttribute("data-count"), 10), start = null, dur = 900;
-      function frame(t) {
-        if (start === null) start = t;
-        var p = Math.min(1, (t - start) / dur);
-        el.textContent = String(Math.round(target * (1 - Math.pow(1 - p, 3))));
-        if (p < 1) requestAnimationFrame(frame);
-      }
-      requestAnimationFrame(frame);
-    }
-    function later(el) {
-      var host = el.closest(".stat4, .pill"), wait = 0;
-      if (host) wait = (parseFloat(getComputedStyle(host).animationDelay) || 0) * 1000 + 250 - (Date.now() - shownAt);
-      setTimeout(function () { run(el); }, Math.max(0, wait));
-    }
-    function go() {
-      shownAt = Date.now();
-      if (!("IntersectionObserver" in window)) return els.forEach(later);
-      var io = new IntersectionObserver(function (entries) {
-        entries.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); later(e.target); } });
-      }, { threshold: 0.5 });
-      els.forEach(function (el) { io.observe(el); });
-    }
-    els.forEach(function (el) { el.textContent = "0"; });
-    if (document.documentElement.classList.contains("sp-opening")) {
-      var started = false;
-      var once = function () { if (!started) { started = true; go(); } };
-      window.addEventListener("sp-reveal", once);
-      setTimeout(once, 4200);
-    } else go();
-  })();
+  // ---------------------------------------------------------------- numbers
+  // The live numbers (papers, subjects, departments, downloads) are written into the page by the server and show
+  // straight away: no counting up from 0, no waiting for the opening or for scrolling.
 
   // ---------------------------------------------------------------- copy course code
   function copyText(text) {

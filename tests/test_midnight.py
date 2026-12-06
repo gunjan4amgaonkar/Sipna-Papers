@@ -46,6 +46,23 @@ class HomeLayout(WebCase):
         self.assertRegex(html, r'class="tile bt-it" href="/dept/IT">')
         self.assertEqual(len(order), len(set(order)))           # every branch once
 
+    def test_every_branch_card_has_the_same_shape(self):
+        html = self.c.get("/").get_data(as_text=True)
+        self.assertEqual(html.count('class="tile-wide"'), 1)          # only First year keeps its full-width card
+        self.assertRegex(html, r'<li class="tile-wide">\s*<a class="tile bt-ash"')
+        for code in ("oe", "mdm", "pec"):                               # OE, MDM and PEC look like the other branches
+            self.assertRegex(html, r'<li>\s*<a class="tile bt-%s"' % code)
+        css = open(os.path.join(os.path.dirname(__file__), "..", "static", "css", "midnight.css"), encoding="utf-8").read()
+        self.assertIn(".tiles > li:not(.tile-wide) > .tile { min-height: 172px; }", css)   # one height for all of them
+
+    def test_numbers_show_straight_away(self):
+        html = self.c.get("/").get_data(as_text=True)
+        self.assertRegex(html, r'<b data-count="(\d+)">\1</b><span>Papers</span>')   # the real number is in the page itself
+        js = open(os.path.join(os.path.dirname(__file__), "..", "static", "js", "app.js"), encoding="utf-8").read()
+        self.assertNotIn('textContent = "0"', js)                  # never reset to 0 to count up
+        css = open(os.path.join(os.path.dirname(__file__), "..", "static", "css", "midnight.css"), encoding="utf-8").read()
+        self.assertNotIn(".stats4, .block, .callout { animation: reveal", css)   # the numbers do not wait for scrolling
+
     def test_line_icons_instead_of_emoji(self):
         for path in ["/", "/dept/IT", "/dept/OE", "/search", "/search?q=zzzzzz", "/offline"]:
             body = re.sub(r'data-text="[^"]*"', "", self.c.get(path, follow_redirects=True).get_data(as_text=True))
