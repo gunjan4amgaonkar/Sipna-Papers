@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, branch_icon with context %}
 {% block title %}Professional Electives papers - Sipna Papers{% endblock %}
 {% block content %}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a> <span aria-hidden="true">/</span> <span>PEC</span></nav>
 
 <header class="banner bt-pec pop">
-  <span class="banner-emoji" aria-hidden="true">📘</span>
+  <span class="banner-emoji banner-ico" aria-hidden="true">{{ branch_icon('PEC', 26) }}</span>
   <div>
     <h1>Professional Electives</h1>
     <p class="banner-sub"><b>{{ total }}</b> paper{{ 's' if total != 1 }} · pick your group</p>

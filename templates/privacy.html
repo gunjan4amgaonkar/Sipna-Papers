@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Privacy - Sipna Papers{% endblock %}
+{% block content %}
+{% macro item(ico, tone, title) %}<li class="info-card"><span class="info-ico ic-{{ tone }}" aria-hidden="true">{{ icon(ico, 20) }}</span><div><h2>{{ title }}</h2><p>{{ caller() }}</p></div></li>{% endmacro %}
+<article class="doc pop">
+  <h1 class="page-title">Privacy</h1>
+  <p class="doc-meta">Last updated December 2026</p>
+  <p class="lead">Short version: no accounts, no ads, no trackers. We keep as little as we can.</p>
+  <ul class="info-list">
+    {% call item('users', 'violet', 'No account needed') %}You never sign up. We don’t ask for your name, email or phone number.{% endcall %}
+    {% call item('upload', 'cyan', 'When you upload a paper') %}We keep the paper’s pages and the details read from it: subject, exam, semester and year. Uploaded papers are public for everyone to view and download.{% endcall %}
+    {% call item('spark', 'pink', 'AI reads the paper') %}The pages you upload go to Google’s Gemini AI so it can read the subject, exam and year from the paper. Only the paper goes there, nothing about you.{% endcall %}
+    {% call item('shield', 'green', 'Spam protection') %}To stop spam, we store a scrambled code made from your internet address, never the address itself. It can’t be turned back into the address.{% endcall %}
+    {% call item('chart', 'lime', 'Download counter') %}We count how many times papers are opened or downloaded. Only the number, nothing about who.{% endcall %}
+    {% call item('phone', 'amber', 'On your phone') %}Your browser remembers your light or dark choice, whether you have seen the opening animation and whether you installed the app. That stays on your phone.{% endcall %}
+    {% call item('lock', 'violet', 'Cookies') %}Students get no cookies from us. Only club members who check papers sign in with a password, and only they get a sign-in cookie.{% endcall %}
+    <li class="info-card"><span class="info-ico ic-pink" aria-hidden="true">{{ icon('flag', 20) }}</span><div><h2>Want a paper removed?</h2><p>If a paper is yours and you want it taken down, tell us and the team will remove it.</p><a class="info-link" href="{{ url_for('contact') }}">Contact the team</a></div></li>
+  </ul>
+</article>
+{% endblock %}

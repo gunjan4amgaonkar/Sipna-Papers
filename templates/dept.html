@@ -1,15 +1,15 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, branch_icon with context %}
 {% from "_macros.html" import subject_cards with context %}
 {% set kind = elective_kind_of_section(code) if '-' in code else none %}
 {% set dept_part = code.split('-')[1] if '-' in code else code %}
-{% set EMOJI = {'CSE': '💻', 'ENTC': '📡', 'IT': '🌐', 'CIVIL': '🏗️', 'MECH': '⚙️', 'AIDS': '🤖', 'OE': '🎯', 'MDM': '🧩', 'PEC': '📘', 'ASH': '🎓'} %}
 {% block title %}{{ BRANCH_NAMES[code] }} papers - Sipna Papers{% endblock %}
 {% block content %}
 {% set here = (current[1] if code == 'ASH' else semester_label(current[0])) if current else none %}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a> <span aria-hidden="true">/</span> {% if kind %}<a href="{{ url_for('dept', code=kind) }}">{{ kind }}</a> <span aria-hidden="true">/</span> {% if here %}<a href="{{ url_for('dept', code=code) }}">{{ dept_part }}</a>{% else %}<span>{{ dept_part }}</span>{% endif %}{% else %}{% if here %}<a href="{{ url_for('dept', code=code) }}">{{ code }}</a>{% else %}<span>{{ code }}</span>{% endif %}{% endif %}{% if here %} <span aria-hidden="true">/</span> <span>{{ here }}</span>{% endif %}</nav>
 
 <header class="banner bt-{{ dept_part|lower }} pop">
-  <span class="banner-emoji" aria-hidden="true">{{ EMOJI.get(dept_part, '📘') }}</span>
+  <span class="banner-emoji banner-ico" aria-hidden="true">{{ branch_icon(dept_part, 26) }}</span>
   <div>
     <h1>{{ BRANCH_NAMES[code] }}</h1>
     <p class="banner-sub"><b>{{ total }}</b> paper{{ 's' if total != 1 }} · {{ "pick a semester" if which is none else "tap a glowing tag to open it" }}</p>
@@ -87,7 +87,7 @@
       {{ subject_cards(subjects) }}
     {% else %}
       <div class="empty" data-filter-empty-keep>
-        <p><strong>Nothing here yet 👀</strong> {{ semester_label(group) }} {{ season_name }} papers are not uploaded yet.</p>
+        <p><strong>Nothing here yet.</strong> {{ semester_label(group) }} {{ season_name }} papers are not uploaded yet.</p>
         <a class="btn-small" href="{{ url_for('upload') }}">Upload</a>
       </div>
     {% endif %}
@@ -108,7 +108,7 @@
     {{ subject_cards(subjects) }}
   {% else %}
     <div class="empty" data-filter-empty-keep>
-      <p><strong>Nothing here yet 👀</strong> Got one from a senior? Be the hero and upload it.</p>
+      <p><strong>Nothing here yet.</strong> Got one from a senior? Be the hero and upload it.</p>
       <a class="btn-small" href="{{ url_for('upload') }}">Upload</a>
     </div>
   {% endif %}
@@ -117,7 +117,7 @@
 {% endif %}
 
 {% if which is not none %}<div id="no-match" class="empty empty-center" hidden>
-  <p><strong>No subject matches that 🔍</strong> Try fewer letters, or search every department.</p>
+  <p><strong>No subject matches that.</strong> Try fewer letters, or search every department.</p>
   <a class="btn-small" href="{{ url_for('search') }}">Search everywhere</a>
 </div>{% endif %}
 {% endblock %}

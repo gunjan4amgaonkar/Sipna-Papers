@@ -283,6 +283,11 @@ class Database:
                 waiting INTEGER NOT NULL,
                 corrected INTEGER NOT NULL
             )""",
+            # running totals shown on the home page (for now only "downloads": papers opened or saved, nothing about who)
+            """CREATE TABLE IF NOT EXISTS counters (
+                name TEXT PRIMARY KEY,
+                n BIGINT NOT NULL
+            )""",
             "CREATE INDEX IF NOT EXISTS idx_papers_branch ON papers (branch, semester)",
             "CREATE INDEX IF NOT EXISTS idx_papers_subject ON papers (subject_code)",
             "CREATE INDEX IF NOT EXISTS idx_log_ts ON upload_log (kind, ts)",

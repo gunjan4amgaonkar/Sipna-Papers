@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}About - Sipna Papers{% endblock %}
+{% block content %}
+<article class="doc pop">
+  <h1 class="page-title">About Sipna Papers</h1>
+  <p class="lead">Every MSE 1, MSE 2 and ESE paper of Sipna College of Engineering &amp; Technology, Amravati, in one place. Free to use, no login, made for your phone.</p>
+
+  <h2 class="doc-h2">How it works</h2>
+  <ol class="steps">
+    <li class="info-card"><span class="step-n" aria-hidden="true">1</span><div><h3>Someone uploads a paper</h3><p>A photo or a PDF of a paper they wrote. Anyone can do it, no account needed.</p></div></li>
+    <li class="info-card"><span class="step-n" aria-hidden="true">2</span><div><h3>It gets read and filed</h3><p>AI reads the paper’s header to find the subject, exam and year, and files it under the right department and semester.</p></div></li>
+    <li class="info-card"><span class="step-n" aria-hidden="true">3</span><div><h3>The team keeps it clean</h3><p>Club members check uploads and remove wrong or repeated papers. When two copies of a paper don’t match, the paper is marked so students check it.</p></div></li>
+  </ol>
+
+  <h2 class="doc-h2">Why past papers</h2>
+  <p class="doc-p">They show what gets asked and how it is asked. Sipna Papers puts every department’s papers in one place, sorted by semester and exam, so you can find one in seconds.</p>
+
+  <section class="info-card info-made">
+    <span class="info-ico ic-violet" aria-hidden="true">{{ icon('users', 20) }}</span>
+    <div><h2>Made by students</h2><p>Built and run by students of Sipna COET. Not an official college website.</p></div>
+  </section>
+
+  <div class="doc-actions">
+    <a class="btn btn-grad" href="{{ url_for('upload') }}">Upload a paper</a>
+    <a class="btn btn-glass" href="{{ url_for('contact') }}">Contact the team</a>
+  </div>
+</article>
+{% endblock %}

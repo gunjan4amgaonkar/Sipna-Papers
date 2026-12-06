@@ -1,15 +1,16 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
 {% block title %}Upload a paper - Sipna Papers{% endblock %}
 {% block content %}
 <h1 class="page-title pop">Upload a paper</h1>
 <p class="lead pop">Just add the paper. We read it and file it under the right department and exam for you.</p>
-<p class="tt-hint"><span aria-hidden="true">📅</span> Have the exam time-table? <a href="{{ url_for('timetable_page') }}">Add it</a></p>
+<p class="tt-hint"><span class="tt-ico" aria-hidden="true">{{ icon('calendar', 16) }}</span> Have the exam time-table? <a href="{{ url_for('timetable_page') }}">Add it</a></p>
 
 {% if want %}<p class="note want pop">Adding <b>{{ want.exam_label }}</b>{% if want.subject %} for <b>{{ want.subject }}</b>{% endif %}. Take a clear photo of the paper (or pick the PDF) and we file it for you.</p>{% endif %}
 
 <form id="upload-form" class="form" action="{{ url_for('upload') }}" method="post" enctype="multipart/form-data">
   <section class="step pop">
-    <span class="step-num" aria-hidden="true">📄</span>
+    <span class="step-num" aria-hidden="true">{{ icon('doc', 18) }}</span>
     <div class="field">
       <label for="files">Paper (PDF or photos)</label>
       <label class="dropzone" for="files" id="dropzone">

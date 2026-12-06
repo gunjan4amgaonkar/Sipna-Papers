@@ -454,7 +454,9 @@
     held.forEach(function (f, idx) {
       total += f.size;
       var li = document.createElement("li");
-      var ico = document.createElement("span"); ico.className = "f-ico"; ico.textContent = f.type === "application/pdf" ? "📄" : "🖼️";
+      var ico = document.createElement("span"); ico.className = "f-ico"; ico.innerHTML = f.type === "application/pdf"      // line icons, same style as the rest of the app
+        ? '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4"/></svg>'
+        : '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v14H4zM4 15l4.5-4.5 4 4 3-3L20 15M15 8.5h.01"/></svg>';
       var name = document.createElement("span"); name.className = "f-name";
       name.textContent = f.type === "application/pdf" ? "PDF" : "Photo";
       var size = document.createElement("span"); size.className = "f-size"; size.textContent = f.spSaved ? mb(f.spSaved.to) + " (was " + mb(f.spSaved.from) + ")" : mb(f.size);

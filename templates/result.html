@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, branch_icon with context %}
 {% block title %}{{ o.title }} - Sipna Papers{% endblock %}
 {% block content %}
 <section class="result result-{{ o.kind }} pop" {{ 'data-celebrate' if o.kind == 'published' }}>
-  <p class="big-emoji" aria-hidden="true">{{ {'published': '🎉', 'rejected': '🙅'}.get(o.kind, 'ℹ️') }}</p>
+  <p class="big-emoji big-ico big-{{ o.kind }}" aria-hidden="true">{{ icon({'published': 'check-circle', 'rejected': 'x-circle'}.get(o.kind, 'info'), 30) }}</p>
   <h1>{{ o.title }}</h1>
   <p class="lead">{{ o.message }}</p>
   {% if o.kind == 'published' %}<p class="thanks">Students can find it right now. Thank you for helping them.</p>{% endif %}
@@ -12,7 +13,7 @@
     {% if it.status == 'heading' %}<li class="item-heading"><strong>{{ it.text }}</strong></li>{% else %}
     <li class="subj item-{{ it.status }}">
       <div class="subj-main">
-        <span class="subj-title">{{ {'added': '✅', 'duplicate': '♻️', 'needs_details': '✍️', 'skipped': '⏭️'}.get(it.status, '•') }} {{ it.text }}</span>
+        <span class="subj-title"><span class="item-ico" aria-hidden="true">{{ icon({'added': 'check', 'duplicate': 'repeat', 'needs_details': 'pencil', 'skipped': 'skip'}.get(it.status, 'doc'), 16) }}</span> {{ it.text }}</span>
       </div>
       {% if it.link %}<a class="btn-small {{ '' if it.status == 'needs_details' else 'btn-quiet' }}" href="{{ it.link }}">{{ it.link_text or 'Open' }}</a>{% endif %}
     </li>{% endif %}

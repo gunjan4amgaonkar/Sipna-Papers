@@ -1,11 +1,12 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, branch_icon with context %}
 {% set kind_name = BRANCH_NAMES[code] %}
 {% block title %}{{ kind_name }} papers - Sipna Papers{% endblock %}
 {% block content %}
 <nav class="crumbs" aria-label="Breadcrumb"><a href="{{ url_for('home') }}">Home</a> <span aria-hidden="true">/</span> <span>{{ code }}</span></nav>
 
 <header class="banner bt-{{ code|lower }} pop">
-  <span class="banner-emoji" aria-hidden="true">{{ '🎯' if code == 'OE' else '🧩' }}</span>
+  <span class="banner-emoji banner-ico" aria-hidden="true">{{ branch_icon(code, 26) }}</span>
   <div>
     <h1>{{ kind_name }}</h1>
     <p class="banner-sub"><b>{{ total }}</b> paper{{ 's' if total != 1 }} · semester 3 to 8 · pick the department that offers the subject</p>

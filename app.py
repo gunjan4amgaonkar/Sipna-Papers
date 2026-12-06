@@ -35,7 +35,7 @@ from seed import seed_if_needed
 HERE = os.path.dirname(os.path.abspath(__file__))
 CODE_RE = re.compile(r"^[A-Z0-9]{6,40}$")
 CACHED_PAGES = {"home", "dept", "dept_sem", "dept_term", "search"}
-BROWSE_PAGES = {"home", "dept", "dept_sem", "dept_term", "upload", "search"}
+BROWSE_PAGES = {"home", "dept", "dept_sem", "dept_term", "upload", "search", "about", "privacy", "contact"}
 JOB_RE = re.compile(r"^[0-9]{10}[A-Za-z0-9_-]{20,48}$")
 JOB_LOST_AFTER = 600      # seconds: a job that has not finished by then was lost (the server restarted)
 
@@ -202,7 +202,7 @@ def create_app(overrides: dict | None = None) -> Flask:
             "ELECTIVE_DEPARTMENTS": rules.ELECTIVE_DEPARTMENTS, "elective_kind_of_section": rules.elective_kind_of_section,
             "semester_label": rules.semester_label, "semester_short": rules.semester_short, "semester_badge": rules.semester_badge, "year_title": store.year_title,
             "csrf_token": csrf_token, "is_admin": is_admin(),
-            "ACTIVE_GROUPS": catalog_module.load().groups(),
+            "ACTIVE_GROUPS": catalog_module.load().groups(), "YEAR": time.localtime().tm_year,
         }
 
     # ---- remembered pages: browsing hits the (far away) database and re-renders the same page for everyone,
@@ -284,7 +284,9 @@ def create_app(overrides: dict | None = None) -> Flask:
             counts = store.section_counts(store.branch_counts(c))
             latest = store.latest_papers(c, 6)
             total = store.total_papers(c)
-        return render_template("home.html", counts=counts, latest=latest, total=total)
+            subjects = store.total_subjects(c)
+            downloads = store.get_counter(c, "downloads")
+        return render_template("home.html", counts=counts, latest=latest, total=total, subjects=subjects, downloads=downloads)
 
     @app.route("/timetable", methods=["GET", "POST"])
     def timetable_page():
@@ -468,6 +470,12 @@ def create_app(overrides: dict | None = None) -> Flask:
             data = store.paper_file(c, paper_id) if p else None
         if not p or data is None:
             abort(404)
+        if request.method == "GET":
+            try:        # the home page's download count: only a number, never anything about who
+                with db.session() as c:
+                    store.bump_counter(c, "downloads")
+            except Exception:
+                app.logger.exception("Could not count a download")
         name = f"{p['subject_code']}_{p['exam_type']}_{p['season'].title()}{p['exam_year']}.pdf"
         resp = Response(data, mimetype="application/pdf")
         resp.headers["Content-Disposition"] = f'{"attachment" if download else "inline"}; filename="{name}"'
@@ -749,6 +757,22 @@ def create_app(overrides: dict | None = None) -> Flask:
     @app.get("/offline")
     def offline():
         return render_template("offline.html")
+
+    @app.get("/about")
+    def about():
+        return render_template("about.html")
+
+    @app.get("/privacy")
+    def privacy():
+        return render_template("privacy.html")
+
+    @app.get("/contact")
+    def contact():
+        wa = cfg.CONTACT_WHATSAPP
+        if wa and not wa.lower().startswith("https://"):
+            digits = "".join(ch for ch in wa if ch.isdigit())
+            wa = f"https://wa.me/{digits}" if len(digits) >= 10 else ""
+        return render_template("contact.html", email=cfg.CONTACT_EMAIL, whatsapp=wa)
 
     # ------------------------------------------------------------------ admin
     @app.route("/admin/login", methods=["GET", "POST"])

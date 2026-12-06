@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
 {% block title %}{{ title }} - Sipna Papers{% endblock %}
 {% block content %}
 <section class="result pop">
-  <p class="big-emoji" aria-hidden="true">🧭</p>
+  <p class="big-emoji big-ico" aria-hidden="true">{{ icon('compass', 30) }}</p>
   <h1>{{ title }}</h1>
   <p class="lead">{{ text }}</p>
   <div class="result-actions">

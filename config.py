@@ -46,5 +46,10 @@ class Config:
     ADMIN_SESSION_HOURS = _int("ADMIN_SESSION_HOURS", 8)          # a team sign-in ends by itself after this long
     SEARCHES_PER_MINUTE_PER_IP = _int("SEARCHES_PER_MINUTE_PER_IP", 300)   # searches that hit the database
 
+    # Optional contact details for the Contact page. Each card stays hidden until its value is set.
+    # CONTACT_WHATSAPP takes a group invite link (https://chat.whatsapp.com/...) or a phone number with country code.
+    CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "").strip()
+    CONTACT_WHATSAPP = os.environ.get("CONTACT_WHATSAPP", "").strip()
+
     SEED_ON_START = _flag("SEED_ON_START", True)
     DEBUG = _flag("FLASK_DEBUG", False)

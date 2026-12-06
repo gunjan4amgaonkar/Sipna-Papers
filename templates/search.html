@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icon, branch_icon with context %}
 {% from "_macros.html" import subject_cards with context %}
 {% block title %}Search - Sipna Papers{% endblock %}
 {% block content %}
@@ -6,13 +7,13 @@
 <form class="search pop" action="{{ url_for('search') }}" method="get" role="search">
   <label class="sr" for="q">Search by subject name, exam and season</label>
   <svg class="search-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-  <input id="q" name="q" type="search" value="{{ q }}" placeholder="e.g. OOP MSE 1 winter" autocomplete="off" enterkeyhint="search" {{ 'autofocus' if not q }}>
+  <input id="q" name="q" type="search" value="{{ q }}" placeholder="Subject, semester or exam" autocomplete="off" enterkeyhint="search" {{ 'autofocus' if not q }}>
   <button type="submit" aria-label="Search"><span>Go</span></button>
 </form>
 
 {% if not q %}
   <div class="empty empty-center">
-    <p class="big-emoji" aria-hidden="true">🔎</p>
+    <p class="big-emoji big-ico" aria-hidden="true">{{ icon('search', 30) }}</p>
     <p><strong>Search every department at once.</strong> Type a subject name. Add the exam or season if you like, for example “object oriented mse 1 winter”.</p>
   </div>
 {% elif subjects %}
@@ -20,7 +21,7 @@
   <section class="block">{{ subject_cards(subjects, true) }}</section>
 {% else %}
   <div class="empty empty-center">
-    <p class="big-emoji" aria-hidden="true">🫥</p>
+    <p class="big-emoji big-ico" aria-hidden="true">{{ icon('search-x', 30) }}</p>
     <p><strong>Nothing found for “{{ q }}”.</strong> Check the spelling, or try part of the name (like “data struct”) or just the exam (like “mse 2”). If the paper is missing, you can add it.</p>
     <a class="btn-small" href="{{ url_for('upload') }}">Upload a paper</a>
   </div>

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block title %}Contact - Sipna Papers{% endblock %}
+{% block content %}
+<article class="doc pop">
+  <h1 class="page-title">Contact</h1>
+  <p class="lead">A wrong paper, a question, or a paper you want taken down? Here is how to reach the team.</p>
+  <ul class="info-list">
+    {% if email and '@' in email %}
+    <li class="info-card"><span class="info-ico ic-violet" aria-hidden="true">{{ icon('mail', 20) }}</span><div><h2>Email the team</h2><p>For questions and take-down requests: <b class="contact-value">{{ email }}</b></p><a class="btn-small btn-grad" href="mailto:{{ email }}">{{ icon('mail', 16) }}Write to us</a></div></li>
+    {% endif %}
+    {% if whatsapp %}
+    <li class="info-card"><span class="info-ico ic-green" aria-hidden="true">{{ icon('wa', 20) }}</span><div><h2>WhatsApp</h2><p>Quick questions and paper requests.</p><a class="btn-small btn-glass" href="{{ whatsapp }}" target="_blank" rel="noopener">{{ icon('wa', 16) }}Message on WhatsApp</a></div></li>
+    {% endif %}
+    <li class="info-card"><span class="info-ico ic-pink" aria-hidden="true">{{ icon('flag', 20) }}</span><div><h2>Wrong or blurry paper</h2><p>Upload a clearer copy of the same paper. When two copies don’t match, the paper is marked so students check it, and the team takes a look.</p><a class="btn-small btn-glass" href="{{ url_for('upload') }}">{{ icon('upload', 16) }}Upload a copy</a></div></li>
+    <li class="info-card"><span class="info-ico ic-cyan" aria-hidden="true">{{ icon('upload', 20) }}</span><div><h2>Have papers to share?</h2><p>Upload them. Every paper helps the next batch.</p><a class="btn-small btn-grad" href="{{ url_for('upload') }}">{{ icon('upload', 16) }}Upload a paper</a></div></li>
+  </ul>
+  {% if not (email and '@' in email) and not whatsapp %}<p class="note">Email and WhatsApp details for the team will be added here soon.</p>{% endif %}
+  <p class="doc-small">Sipna Papers is run by students and is not an official college website. For official exam matters, contact the college office.</p>
+</article>
+{% endblock %}

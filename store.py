@@ -25,6 +25,20 @@ def total_papers(c) -> int:
     return c.one("SELECT COUNT(*) AS n FROM papers")["n"]
 
 
+def total_subjects(c) -> int:
+    """How many different subjects have at least one paper."""
+    return c.one("SELECT COUNT(DISTINCT subject_code) AS n FROM papers")["n"]
+
+
+def bump_counter(c, name: str) -> None:
+    c.run("INSERT INTO counters (name, n) VALUES (?, 1) ON CONFLICT (name) DO UPDATE SET n = counters.n + 1", (name,))
+
+
+def get_counter(c, name: str) -> int:
+    row = c.one("SELECT n FROM counters WHERE name = ?", (name,))
+    return int(row["n"]) if row else 0
+
+
 def branch_papers(c, branch: str) -> list[dict]:
     """The papers of a section. The OE page is one list of the papers of every OE-<department> section."""
     where, param = ("(p.branch = 'OE' OR p.branch LIKE ?)", "OE-%") if branch == "OE" else ("p.branch = ?", branch)

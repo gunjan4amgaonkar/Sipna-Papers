@@ -1,4 +1,4 @@
-/* Neural network behind every page: glowing dots in the app's colours, joined by thin lines, with small
+/* Neural network behind every page except home: glowing dots in the app's colours, joined by thin lines, with small
    signals travelling along them. Dots drift toward a finger or the mouse.
    Kind to phones: fewer dots on small or slow devices and with Data Saver, paused while the page is hidden,
    and a still picture (no movement) for people who ask for reduced motion. */
@@ -92,6 +92,7 @@
   function stop() { if (raf) cancelAnimationFrame(raf); raf = 0; }
 
   function boot() {
+    if (document.body.classList.contains("page-home")) return;   // the home page has its own soft glow instead
     var aurora = document.querySelector(".aurora");
     if (aurora && aurora.parentNode) aurora.parentNode.insertBefore(cv, aurora.nextSibling);
     else document.body.insertBefore(cv, document.body.firstChild);

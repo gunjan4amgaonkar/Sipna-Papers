@@ -1,16 +1,53 @@
 {% extends "base.html" %}
-{% from "_macros.html" import paper_label with context %}
-{% set EMOJI = {'CSE': '💻', 'ENTC': '📡', 'IT': '🌐', 'CIVIL': '🏗️', 'MECH': '⚙️', 'AIDS': '🤖', 'OE': '🎯', 'MDM': '🧩', 'PEC': '📘', 'ASH': '🎓'} %}
+{% from "_macros.html" import paper_label, icon, branch_icon, sheet with context %}
+{% set n_depts = BRANCHES|length - ELECTIVE_BRANCHES|length %}
+{% macro count_tag(code) %}<span class="tile-count {{ 'is-empty' if not counts.get(code) }}">{% if counts.get(code) %}{{ counts[code] }} paper{{ 's' if counts[code] != 1 }}{% else %}Coming soon{% endif %}</span>{% endmacro %}
+{% macro tile(code, name) %}
+  <li>
+    <a class="tile bt-{{ code|lower }}" href="{{ url_for('dept', code=code) }}">
+      <span class="tile-ico" aria-hidden="true">{{ branch_icon(code, 22) }}</span>
+      <span class="tile-code">{{ code }}</span>
+      <span class="tile-name">{{ name }}</span>
+      {{ count_tag(code) }}
+    </a>
+  </li>
+{% endmacro %}
+{% macro wide_tile(code, title, sub) %}
+  <li class="tile-wide">
+    <a class="tile bt-{{ code|lower }}" href="{{ url_for('dept', code=code) }}">
+      <span class="tile-ico" aria-hidden="true">{{ branch_icon(code, 22) }}</span>
+      <span class="tile-wide-text">
+        <span class="tile-code">{{ title }}</span>
+        <span class="tile-name">{{ sub }}</span>
+      </span>
+      {{ count_tag(code) }}
+    </a>
+  </li>
+{% endmacro %}
 {% block content %}
-<section class="hero">
+<section class="hero hero-b">
+  <div class="hero-glow" aria-hidden="true"><i class="orb orb-1"></i><i class="orb orb-2"></i><i class="orb orb-3"></i><i class="hero-grid"></i></div>
   <p class="pill pop"><span class="live" aria-hidden="true"></span> <b data-count="{{ total }}">{{ total }}</b> papers and growing</p>
-  <h1 class="pop"><span class="w">Crack</span> <span class="w">your</span> <span class="w">exams</span> <span class="w">with</span> <span class="w grad">past</span> <span class="w grad">papers.</span></h1>
-  <p class="lead pop">MSE 1, MSE 2 and ESE papers for every Sipna COET department. Free. No login. Made for your phone.</p>
+  <h1 class="hero-title"><span class="w">Your</span> <span class="w">Academic</span> <span class="w">Archive,</span> <span class="w grad">Reimagined.</span></h1>
+  <p class="lead hero-lead">Explore previous year question papers, prepare smarter, and ace your exams.</p>
+  <div class="hero-ctas">
+    <a class="btn btn-grad" href="{{ url_for('search') }}">Explore papers</a>
+    <a class="btn btn-glass" href="#branches">Browse departments</a>
+  </div>
+
+  {% set stack = latest[:3] %}
+  {% if stack %}
+  <div class="stack stack-{{ stack|length }}" aria-hidden="true">
+    {% for p in stack %}{{ sheet(p, 'pp-' ~ loop.index) }}{% endfor %}
+    {% set f = stack[0] %}
+    <span class="stack-chip"><span class="stack-tick">{{ icon('check', 14, 2.6) }}</span>Filed under {{ f.branch.split('-')[0] }} · {{ semester_short(f.semester) }} · {{ EXAM_LABEL[f.exam_type] }}</span>
+  </div>
+  {% endif %}
 
   <form class="search pop" action="{{ url_for('search') }}" method="get" role="search">
     <label class="sr" for="q">Search by subject name, exam and season</label>
     <svg class="search-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input id="q" name="q" type="search" placeholder="e.g. OOP MSE 1 winter" autocomplete="off" enterkeyhint="search">
+    <input id="q" name="q" type="search" placeholder="Subject, semester or exam" autocomplete="off" enterkeyhint="search">
     <button type="submit" aria-label="Search"><span>Go</span></button>
   </form>
 
@@ -23,60 +60,47 @@
   {% endif %}
 </section>
 
-<section class="stats pop" aria-label="Library at a glance">
-  <div class="stat"><b data-count="{{ total }}">{{ total }}</b><span>Papers</span></div>
-  <div class="stat"><b data-count="{{ BRANCHES|length - ELECTIVE_BRANCHES|length }}">{{ BRANCHES|length - ELECTIVE_BRANCHES|length }}</b><span>Departments</span></div>
-  <div class="stat"><b>3</b><span>Exams each</span></div>
+<section class="stats4" aria-label="Sipna Papers in numbers">
+  <div class="stat4 st-papers"><span class="stat-ico" aria-hidden="true">{{ icon('doc', 18) }}</span><b data-count="{{ total }}">{{ total }}</b><span>Papers</span></div>
+  <div class="stat4 st-subjects"><span class="stat-ico" aria-hidden="true">{{ icon('book', 18) }}</span><b data-count="{{ subjects }}">{{ subjects }}</b><span>Subjects</span></div>
+  <div class="stat4 st-depts"><span class="stat-ico" aria-hidden="true">{{ icon('grid', 18) }}</span><b data-count="{{ n_depts }}">{{ n_depts }}</b><span>Departments</span></div>
+  <div class="stat4 st-downloads"><span class="stat-ico" aria-hidden="true">{{ icon('chart', 18) }}</span>
+    {% if downloads %}<b data-count="{{ downloads }}">{{ downloads }}</b><span>Downloads</span>{% else %}<b>New</b><span>Downloads</span><small>Counting from this update</small>{% endif %}
+  </div>
 </section>
 
-<section class="block">
+<section class="block" id="branches">
   <div class="block-head"><h2>Pick your branch</h2><span class="muted">Tap to dive in</span></div>
   <ul class="tiles">
-    <li class="tile-wide">
-      <a class="tile bt-ash" href="{{ url_for('dept', code='ASH') }}">
-        <span class="tile-emoji" aria-hidden="true">{{ EMOJI['ASH'] }}</span>
-        <span class="tile-wide-text">
-          <span class="tile-code">First year</span>
-          <span class="tile-name">Same subjects for every branch</span>
-        </span>
-        <span class="tile-count {{ 'is-empty' if not counts.get('ASH') }}">{% if counts.get('ASH') %}{{ counts['ASH'] }} paper{{ 's' if counts['ASH'] != 1 }}{% else %}Coming soon{% endif %}</span>
-      </a>
-    </li>
-    {% for code, name in BRANCHES if code != 'ASH' and code not in ELECTIVE_BRANCHES %}
-      <li>
-        <a class="tile bt-{{ code|lower }}" href="{{ url_for('dept', code=code) }}">
-          <span class="tile-emoji" aria-hidden="true">{{ EMOJI.get(code, '📘') }}</span>
-          <span class="tile-code">{{ code }}</span>
-          <span class="tile-name">{{ name }}</span>
-          <span class="tile-count {{ 'is-empty' if not counts.get(code) }}">{% if counts.get(code) %}{{ counts[code] }} paper{{ 's' if counts[code] != 1 }}{% else %}Coming soon{% endif %}</span>
-        </a>
-      </li>
-    {% endfor %}
+    {{ wide_tile('ASH', 'First year', 'Same subjects for every branch') }}
+    {% for code, name in BRANCHES if code == 'IT' %}{{ tile(code, name) }}{% endfor %}
+    {% for code, name in BRANCHES if code not in ('ASH', 'IT') and code not in ELECTIVE_BRANCHES %}{{ tile(code, name) }}{% endfor %}
     {% for code, name in BRANCHES if code in ELECTIVE_BRANCHES and code in ('OE', 'MDM', 'PEC') %}
-    <li class="tile-wide">
-      <a class="tile bt-{{ code|lower }}" href="{{ url_for('dept', code=code) }}">
-        <span class="tile-emoji" aria-hidden="true">{{ EMOJI.get(code, '📘') }}</span>
-        <span class="tile-wide-text">
-          <span class="tile-code">{{ name }}</span>
-          <span class="tile-name">{{ 'Choose-one subjects · grouped PEC-1, PEC-2 …' if code == 'PEC' else 'Semester 3 to 8 · all subjects' }}</span>
-        </span>
-        <span class="tile-count {{ 'is-empty' if not counts.get(code) }}">{% if counts.get(code) %}{{ counts[code] }} paper{{ 's' if counts[code] != 1 }}{% else %}Coming soon{% endif %}</span>
-      </a>
-    </li>
+      {{ wide_tile(code, name, 'Choose-one subjects · grouped PEC-1, PEC-2 …' if code == 'PEC' else 'Semester 3 to 8 · all subjects') }}
     {% endfor %}
   </ul>
 </section>
 
 {% if latest %}
 <section class="block" id="recent">
-  <div class="block-head"><h2>Fresh drops 🔥</h2><span class="muted">Swipe →</span></div>
-  <ul class="rail" aria-label="Recently added papers">
+  <div class="block-head"><h2>Fresh drops</h2><a class="head-link" href="{{ url_for('search') }}">Search all</a></div>
+  <ul class="rail pcards" aria-label="Recently added papers">
     {% for p in latest %}
-      <li class="drop-card ex-{{ p.exam_type|lower }}">
-        <span class="exam-badge">{{ EXAM_LABEL[p.exam_type] }}</span>
-        <a class="drop-title" href="{{ url_for('subject', code=p.subject_code) }}#{{ p.exam_type }}">{{ p.subject_name }}</a>
-        <span class="drop-sub">{{ paper_label(p) }} · {{ BRANCH_NAMES[p.branch] }}</span>
-        <a class="btn-small" href="{{ url_for('paper_view', paper_id=p.id) }}" target="_blank" rel="noopener">Open PDF</a>
+      <li class="pcard ex-{{ p.exam_type|lower }}">
+        <div class="pcard-preview" aria-hidden="true">
+          {{ sheet(p, 'pp-mini') }}
+          <span class="pdf-chip">PDF</span>
+          <span class="exam-badge">{{ EXAM_LABEL[p.exam_type] }}</span>
+        </div>
+        <div class="pcard-body">
+          <h3 class="pcard-title"><a href="{{ url_for('subject', code=p.subject_code) }}#{{ p.exam_type }}">{{ p.subject_name }}</a></h3>
+          <p class="pcard-code">{{ p.subject_code }}</p>
+          <p class="pcard-tags"><span>{{ p.branch.split('-')[0] }}</span><span>{{ semester_short(p.semester) }}</span><span>{{ paper_label(p) }}</span><span>{{ p.pages }} page{{ 's' if p.pages != 1 }}</span></p>
+          <div class="pcard-actions">
+            <a class="btn-small btn-grad" href="{{ url_for('paper_view', paper_id=p.id) }}" target="_blank" rel="noopener">{{ icon('eye', 17) }}View paper</a>
+            <a class="btn-small btn-glass" href="{{ url_for('paper_download', paper_id=p.id) }}" aria-label="Download {{ p.subject_name }} {{ EXAM_LABEL[p.exam_type] }} {{ paper_label(p) }}">{{ icon('dl', 17) }}Download</a>
+          </div>
+        </div>
       </li>
     {% endfor %}
   </ul>
@@ -84,6 +108,7 @@
 {% endif %}
 
 <section class="callout">
+  <span class="callout-ico" aria-hidden="true">{{ icon('upload', 22, 2.2) }}</span>
   <div class="callout-text">
     <h2>Got a paper we don’t have?</h2>
     <p>Upload it in under a minute. We check it for you and tell you right away if it is already here. Your seniors’ papers help the next batch.</p>
