@@ -100,10 +100,10 @@
     if (installBtn) { hideTip(); installBtn.hidden = true; }
   });
 
-  // A short nudge, once per visit: "install the app". It waits until the opening animations are finished.
+  // A short nudge, once per visit: "install the app". It waits until the opening animation is finished.
   function overlayRunning() {
     var cs = document.querySelectorAll("canvas"), i;
-    for (i = 0; i < cs.length; i++) if (cs[i].style.zIndex === "2147483647" || cs[i].style.zIndex === "2147483646") return true;
+    for (i = 0; i < cs.length; i++) if (cs[i].style.zIndex === "2147483647") return true;
     return false;
   }
   // A small bubble that sits right under the install icon, with an arrow pointing at it.
@@ -218,7 +218,7 @@
   })();
 
   // ---------------------------------------------------------------- "Reimagined." types itself in, then sparkles
-  // Waits for the opening animations (full-screen canvases on top of the page) so the moment is not hidden.
+  // Waits for the opening animation (a full-screen canvas on top of the page) so the moment is not hidden.
   (function () {
     var wrap = document.querySelector("[data-type]");
     if (!wrap) return;
@@ -229,7 +229,7 @@
       var cs = document.querySelectorAll("canvas"), i, z;
       for (i = 0; i < cs.length; i++) {
         z = cs[i].style.zIndex;
-        if ((z === "2147483647" || z === "2147483646") && cs[i].style.opacity !== "0") return true;
+        if (z === "2147483647" && cs[i].style.opacity !== "0") return true;
       }
       return false;
     }

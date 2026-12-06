@@ -51,6 +51,13 @@ class HomeLayout(WebCase):
             body = re.sub(r'data-text="[^"]*"', "", self.c.get(path, follow_redirects=True).get_data(as_text=True))
             self.assertIsNone(EMOJI.search(body), path)        # share texts sent to WhatsApp may keep theirs
 
+    def test_no_stamp_opening_but_the_still_papers_stay(self):
+        html = self.c.get("/").get_data(as_text=True)
+        self.assertNotIn("stamp.js", html)                      # the flying MSE 1 / MSE 2 / ESE papers with the stamp are gone
+        self.assertEqual(self.c.get("/static/js/stamp.js").status_code, 404)
+        self.assertIn("intro.js", html)                         # the SP logo opening stays
+        self.assertIn('class="stack', html)                     # the three papers drawn in the hero stay
+
     def test_subject_page_has_view_and_download(self):
         html = self.c.get("/subject/BTITPC03IT3T").get_data(as_text=True)
         self.assertIn("paper-thumb", html)

@@ -22,8 +22,7 @@
   {% block head %}{% endblock %}
 </head>
 <body class="page-{{ request.endpoint or 'x' }}">
-  <script src="{{ url_for('static', filename='js/intro.js') }}?v=7"></script>
-  <script src="{{ url_for('static', filename='js/stamp.js') }}?v=8"></script>
+  <script src="{{ url_for('static', filename='js/intro.js') }}?v=8"></script>
   <div class="aurora" aria-hidden="true"></div>
   <a class="skip" href="#main">Skip to content</a>
 
@@ -109,7 +108,7 @@
   </nav>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=52" defer></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=53" defer></script>
   <script src="{{ url_for('static', filename='js/suggest.js') }}?v=4" defer></script>
   <script src="{{ url_for('static', filename='js/net.js') }}?v=2" defer></script>
   <script src="{{ url_for('static', filename='js/touch.js') }}?v=3" defer></script>
