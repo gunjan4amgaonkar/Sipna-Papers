@@ -4,8 +4,8 @@
 {% macro count_tag(code) %}<span class="tile-count {{ 'is-empty' if not counts.get(code) }}">{% if counts.get(code) %}{{ counts[code] }} paper{{ 's' if counts[code] != 1 }}{% else %}Coming soon{% endif %}</span>{% endmacro %}
 {% macro tile(code, name) %}
   <li>
-    <a class="tile bt-{{ code|lower }}" href="{{ url_for('dept', code=code) }}">
-      <span class="tile-ico" aria-hidden="true">{{ branch_icon(code, 22) }}</span>
+    <a class="tile bt-{{ code|lower }}" href="{{ url_for('dept', code=code) }}"{{ ' data-empty' if not counts.get(code) }}>
+      <span class="tile-ico" aria-hidden="true">{{ branch_icon(code, 20) }}</span>
       <span class="tile-code">{{ code }}</span>
       <span class="tile-name">{{ name }}</span>
       {{ count_tag(code) }}
@@ -14,8 +14,8 @@
 {% endmacro %}
 {% macro wide_tile(code, title, sub) %}
   <li class="tile-wide">
-    <a class="tile bt-{{ code|lower }}" href="{{ url_for('dept', code=code) }}">
-      <span class="tile-ico" aria-hidden="true">{{ branch_icon(code, 22) }}</span>
+    <a class="tile bt-{{ code|lower }}" href="{{ url_for('dept', code=code) }}"{{ ' data-empty' if not counts.get(code) }}>
+      <span class="tile-ico" aria-hidden="true">{{ branch_icon(code, 20) }}</span>
       <span class="tile-wide-text">
         <span class="tile-code">{{ title }}</span>
         <span class="tile-name">{{ sub }}</span>
@@ -30,21 +30,8 @@
   <p class="pill pop"><span class="live" aria-hidden="true"></span> <b data-count="{{ total }}">{{ total }}</b> papers and growing</p>
   <h1 class="hero-title"><span class="w">Your</span> <span class="w">Academic</span> <span class="w">Archive,</span> <span class="type-wrap" data-type><span class="type-ghost">Reimagined.</span><span class="type-live" aria-hidden="true"><span class="type-text"></span><span class="caret"></span></span><i class="spk spk-1" aria-hidden="true"></i><i class="spk spk-2" aria-hidden="true"></i><i class="spk spk-3" aria-hidden="true"></i><i class="spk spk-4" aria-hidden="true"></i><i class="spk spk-5" aria-hidden="true"></i><i class="spk spk-6" aria-hidden="true"></i></span></h1>
   <p class="lead hero-lead">Explore previous year question papers, prepare smarter, and ace your exams.</p>
-  <div class="hero-ctas">
-    <a class="btn btn-grad" href="{{ url_for('search') }}">Explore papers</a>
-    <a class="btn btn-glass" href="#branches">Browse departments</a>
-  </div>
 
-  {% set stack = latest[:3] %}
-  {% if stack %}
-  <div class="stack stack-{{ stack|length }}" aria-hidden="true">
-    {% for p in stack %}{{ sheet(p, 'pp-' ~ loop.index) }}{% endfor %}
-    {% set f = stack[0] %}
-    <span class="stack-chip"><span class="stack-tick">{{ icon('check', 14, 2.6) }}</span>Filed under {{ f.branch.split('-')[0] }} · {{ semester_short(f.semester) }} · {{ EXAM_LABEL[f.exam_type] }}</span>
-  </div>
-  {% endif %}
-
-  <form class="search pop" action="{{ url_for('search') }}" method="get" role="search">
+  <form class="search" action="{{ url_for('search') }}" method="get" role="search">
     <label class="sr" for="q">Search by subject name, exam and season</label>
     <svg class="search-ico" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <input id="q" name="q" type="search" placeholder="Subject, semester or exam" autocomplete="off" enterkeyhint="search">
@@ -54,8 +41,18 @@
   {% set seen = [] %}
   {% for p in latest %}{% if p.subject_name not in seen and seen|length < 4 %}{% set _ = seen.append(p.subject_name) %}{% endif %}{% endfor %}
   {% if seen %}
-  <div class="chips pop" aria-label="Quick searches">
+  <div class="chips" aria-label="Quick searches">
     {% for n in seen %}<a class="chip" href="{{ url_for('search', q=n) }}">{{ n }}</a>{% endfor %}
+  </div>
+  {% endif %}
+  <a class="hero-browse" href="#branches">Or browse by department <span aria-hidden="true">{{ icon('chev-down', 18) }}</span></a>
+
+  {% set stack = latest[:3] %}
+  {% if stack %}
+  <div class="stack stack-{{ stack|length }}" aria-hidden="true">
+    {% for p in stack %}{{ sheet(p, 'pp-' ~ loop.index) }}{% endfor %}
+    {% set f = stack[0] %}
+    <span class="stack-chip"><span class="stack-tick">{{ icon('check', 14, 2.6) }}</span>Filed under {{ f.branch.split('-')[0] }} · {{ semester_short(f.semester) }} · {{ EXAM_LABEL[f.exam_type] }}</span>
   </div>
   {% endif %}
 </section>

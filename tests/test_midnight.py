@@ -29,8 +29,8 @@ class HomeLayout(WebCase):
         html = self.c.get("/").get_data(as_text=True)
         self.assertIn("Academic", html)
         self.assertIn("Reimagined.", html)
-        self.assertIn("Explore papers", html)
-        self.assertIn("Browse departments", html)
+        self.assertIn("Or browse by department", html)
+        self.assertLess(html.index('role="search"'), html.index('class="stack'))   # search comes before the decoration
         self.assertIn("<span>Subjects</span>", html)
         self.assertIn("<span>Downloads</span>", html)
         self.assertIn("Counting from this update", html)       # nothing downloaded yet: no made-up number
@@ -39,8 +39,11 @@ class HomeLayout(WebCase):
         self.assertIn('id="branches"', html)
 
     def test_it_comes_right_after_first_year(self):
-        order = re.findall(r'class="tile bt-([a-z]+)"', self.c.get("/").get_data(as_text=True))
+        html = self.c.get("/").get_data(as_text=True)
+        order = re.findall(r'class="tile bt-([a-z]+)"', html)
         self.assertEqual(order[:2], ["ash", "it"])
+        self.assertRegex(html, r'class="tile bt-cse" href="/dept/CSE" data-empty>')      # no papers yet: shown quieter
+        self.assertRegex(html, r'class="tile bt-it" href="/dept/IT">')
         self.assertEqual(len(order), len(set(order)))           # every branch once
 
     def test_line_icons_instead_of_emoji(self):
@@ -57,7 +60,7 @@ class HomeLayout(WebCase):
 class InfoPages(WebCase):
     def test_pages_open_are_linked_from_the_footer_and_keep_the_csp(self):
         home = self.c.get("/").get_data(as_text=True)
-        for path, text in [("/about", "How it works"), ("/privacy", "Students get no cookies"),
+        for path, text in [("/about", "View or download it"), ("/privacy", "Students get no cookies"),
                            ("/contact", "Wrong or blurry paper")]:
             self.assertIn(f'href="{path}"', home)
             r = self.c.get(path)
@@ -68,9 +71,12 @@ class InfoPages(WebCase):
             self.assertNotRegex(html, r'\sstyle="', path)
             self.assertIn("default-src 'self'", r.headers["Content-Security-Policy"])
 
-    def test_about_has_no_placeholder_team_names(self):
-        html = self.c.get("/about").get_data(as_text=True)
-        self.assertNotIn("[", re.sub(r"<[^>]+>", "", html).split("About Sipna Papers", 1)[1])
+    def test_about_only_says_how_to_find_view_download_and_upload(self):
+        text = re.sub(r"<[^>]+>", " ", self.c.get("/about").get_data(as_text=True)).split("About Sipna Papers", 1)[1]
+        for part in ("Find a paper", "View or download it", "Upload a paper"):
+            self.assertIn(part, text)
+        for inside in ("AI", "Gemini", "How it works", "Club members", "["):
+            self.assertNotIn(inside, text)
 
 
 class ContactDetails(unittest.TestCase):

@@ -4,26 +4,31 @@
 {% block content %}
 <article class="doc pop">
   <h1 class="page-title">About Sipna Papers</h1>
-  <p class="lead">Every MSE 1, MSE 2 and ESE paper of Sipna College of Engineering &amp; Technology, Amravati, in one place. Free to use, no login, made for your phone.</p>
+  <p class="lead">Previous year MSE 1, MSE 2 and ESE papers of Sipna College of Engineering &amp; Technology, Amravati. Free to use, no login.</p>
 
-  <h2 class="doc-h2">How it works</h2>
+  <h2 class="doc-h2">Find a paper</h2>
   <ol class="steps">
-    <li class="info-card"><span class="step-n" aria-hidden="true">1</span><div><h3>Someone uploads a paper</h3><p>A photo or a PDF of a paper they wrote. Anyone can do it, no account needed.</p></div></li>
-    <li class="info-card"><span class="step-n" aria-hidden="true">2</span><div><h3>It gets read and filed</h3><p>AI reads the paper’s header to find the subject, exam and year, and files it under the right department and semester.</p></div></li>
-    <li class="info-card"><span class="step-n" aria-hidden="true">3</span><div><h3>The team keeps it clean</h3><p>Club members check uploads and remove wrong or repeated papers. When two copies of a paper don’t match, the paper is marked so students check it.</p></div></li>
+    <li class="info-card"><span class="step-n" aria-hidden="true">1</span><div><h3>Search or browse</h3><p>Type the subject name in the search box, for example “OOP” or “data structures”. Or open your branch, then your semester.</p></div></li>
+    <li class="info-card"><span class="step-n" aria-hidden="true">2</span><div><h3>Open the subject</h3><p>Its papers are grouped by exam (MSE 1, MSE 2 and ESE), with the season and year on each one.</p></div></li>
   </ol>
 
-  <h2 class="doc-h2">Why past papers</h2>
-  <p class="doc-p">They show what gets asked and how it is asked. Sipna Papers puts every department’s papers in one place, sorted by semester and exam, so you can find one in seconds.</p>
+  <h2 class="doc-h2">View or download it</h2>
+  <ul class="steps">
+    <li class="info-card"><span class="info-ico ic-violet" aria-hidden="true">{{ icon('eye', 20) }}</span><div><h3>View</h3><p>Tap <b>View</b> to open the paper in your browser.</p></div></li>
+    <li class="info-card"><span class="info-ico ic-cyan" aria-hidden="true">{{ icon('dl', 20) }}</span><div><h3>Download</h3><p>Tap <b>Download</b> to save the PDF on your phone. You can open it later, even without internet.</p></div></li>
+    <li class="info-card"><span class="info-ico ic-green" aria-hidden="true">{{ icon('wa', 20) }}</span><div><h3>Share</h3><p>Tap the WhatsApp button to send the paper to your friends.</p></div></li>
+  </ul>
 
-  <section class="info-card info-made">
-    <span class="info-ico ic-violet" aria-hidden="true">{{ icon('users', 20) }}</span>
-    <div><h2>Made by students</h2><p>Built and run by students of Sipna COET. Not an official college website.</p></div>
-  </section>
+  <h2 class="doc-h2">Upload a paper</h2>
+  <ol class="steps">
+    <li class="info-card"><span class="step-n" aria-hidden="true">1</span><div><h3>Tap Upload</h3><p>The <b>+</b> button at the bottom of the screen, or <b>Upload</b> at the top on a computer.</p></div></li>
+    <li class="info-card"><span class="step-n" aria-hidden="true">2</span><div><h3>Add the paper</h3><p>Pick the PDF, or take a photo of every page from your camera or gallery. Photos are kept in the order you pick them.</p></div></li>
+    <li class="info-card"><span class="step-n" aria-hidden="true">3</span><div><h3>Press Upload</h3><p>The paper shows up under its subject. If it is already there, you are told right away. If a photo is hard to read, you may be asked to fill in the subject and exam yourself.</p></div></li>
+  </ol>
 
   <div class="doc-actions">
     <a class="btn btn-grad" href="{{ url_for('upload') }}">Upload a paper</a>
-    <a class="btn btn-glass" href="{{ url_for('contact') }}">Contact the team</a>
+    <a class="btn btn-glass" href="{{ url_for('search') }}">Search papers</a>
   </div>
 </article>
 {% endblock %}
