@@ -389,7 +389,7 @@ a { color: var(--link); }
   .page-home .hero-b > .pill { animation-delay: 0.05s; }
   .hero-title .w:nth-child(1) { animation-delay: 0.14s; } .hero-title .w:nth-child(2) { animation-delay: 0.26s; }
   .hero-title .w:nth-child(3) { animation-delay: 0.38s; }
-  .page-home .stack { animation-duration: 1s; animation-delay: 0.3s; }
+  .page-home .stack { animation-name: appear-soft; animation-duration: 1s; animation-delay: 0.3s; }
   .hero-lead { animation-delay: 0.52s; } .hero-b > .search { animation-delay: 0.62s; } .hero-b > .chips { animation-delay: 0.72s; }
   .hero-browse { animation-delay: 0.8s; }
   .page-home .stat4:nth-child(1) { animation-delay: 0.86s; } .page-home .stat4:nth-child(2) { animation-delay: 0.94s; }
@@ -408,6 +408,7 @@ a { color: var(--link); }
 @keyframes orb2 { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(-60px, 70px) scale(0.88); } }
 @keyframes orb3 { 0%, 100% { transform: translate(0, 0); } 50% { transform: translate(40px, -50px); } }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes appear-soft { 0% { opacity: 0; filter: blur(16px); } 50% { opacity: 1; filter: blur(4px); } 100% { opacity: 1; filter: none; } }
 @keyframes appear {
   0% { opacity: 0; filter: blur(16px); transform: translateY(14px) scale(0.985); }
   50% { opacity: 1; filter: blur(4px); }
@@ -505,3 +506,96 @@ a { color: var(--link); }
 .tab-fab span:last-child { margin-top: 0; }
 .tab.on:not(.tab-fab)::after { bottom: 3px; height: 3px; }
 .tab:not(.tab-fab)::before { inset: 6px 14%; }
+
+/* ------------------------------------------------------------ glowing gradient edges, always on (not only while pressed).
+   Every card gets a thin gradient edge in its own colours, a soft glow around it and a faint wash of the same colours
+   inside. Branch cards use the branch colours, number cards their own tint, paper cards the exam colour, the rest the
+   theme's violet, cyan and pink. Pressing or pointing makes the glow stronger. */
+:root { --gl-a: 72%; --gl-b: 58%; --gl-ha: 88%; --gl-hb: 70%; --gl-in: 42%; --wash-a: 22%; --wash-b: 15%; --ring-o: 1; --ring-w: 2px; }
+:root[data-theme="light"] { --gl-a: 46%; --gl-b: 34%; --gl-ha: 58%; --gl-hb: 44%; --gl-in: 22%; --wash-a: 13%; --wash-b: 9%; --ring-o: 0.9; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) { --gl-a: 46%; --gl-b: 34%; --gl-ha: 58%; --gl-hb: 44%; --gl-in: 22%; --wash-a: 13%; --wash-b: 9%; --ring-o: 0.9; }
+}
+.tile, .stat4, .pcard, .pill, .chip, .stack-chip, .info-card, .subj, .paper, .semrow {
+  --g1: #7c5cff; --g2: #ff4fa3;
+  --press: var(--card-edge), 0 0 0 1px color-mix(in srgb, var(--g1) 70%, transparent),
+           0 0 30px -2px color-mix(in srgb, var(--g1) 62%, transparent), 0 0 46px -6px color-mix(in srgb, var(--g2) 50%, transparent);
+  border-color: transparent;
+  background: radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, var(--g1) var(--wash-a), transparent), transparent 60%),
+              radial-gradient(120% 90% at 100% 100%, color-mix(in srgb, var(--g2) var(--wash-b), transparent), transparent 62%), var(--card);
+  box-shadow: var(--card-edge), inset 0 0 22px -8px color-mix(in srgb, var(--g1) var(--gl-in), transparent),
+              0 12px 36px -10px color-mix(in srgb, var(--g1) var(--gl-a), transparent),
+              0 0 30px -4px color-mix(in srgb, var(--g2) var(--gl-b), transparent);
+}
+.pill, .chip, .stack-chip {      /* small pills: the same thick edge, a tighter glow */
+  box-shadow: var(--card-edge), inset 0 0 12px -4px color-mix(in srgb, var(--g1) var(--gl-in), transparent),
+              0 0 18px -3px color-mix(in srgb, var(--g1) var(--gl-a), transparent);
+}
+.pill, .chip, .info-card, .subj, .paper, .semrow { position: relative; }
+.tile::before, .stat4::before, .pcard::before, .pill::before, .chip::before, .stack-chip::before,
+.info-card::before, .subj::before, .paper::before, .semrow::before {
+  content: ""; position: absolute; inset: 0; z-index: 3; border-radius: inherit; padding: var(--ring-w); pointer-events: none;
+  background: linear-gradient(135deg, var(--g1), color-mix(in srgb, var(--g1) 55%, transparent) 40%,
+              color-mix(in srgb, var(--g2) 55%, transparent) 62%, var(--g2));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;
+  opacity: var(--ring-o); transition: opacity 0.25s;
+}
+@media (hover: hover) {
+  .tile:hover, .stat4:hover, .pcard:hover, .chip:hover, .info-card:hover, .subj:hover, .paper:hover, .semrow:hover {
+    border-color: transparent;
+    box-shadow: var(--card-edge), inset 0 0 26px -8px color-mix(in srgb, var(--g1) var(--gl-in), transparent),
+                0 16px 44px -10px color-mix(in srgb, var(--g1) var(--gl-ha), transparent),
+                0 0 36px -2px color-mix(in srgb, var(--g2) var(--gl-hb), transparent);
+  }
+  .tile:hover::before, .stat4:hover::before, .pcard:hover::before, .chip:hover::before, .info-card:hover::before,
+  .subj:hover::before, .paper:hover::before, .semrow:hover::before { opacity: 1; }
+}
+
+/* each card's own colours */
+.tile { --g1: var(--c1, #7c5cff); --g2: var(--c2, #ff4fa3); }
+.tile[data-empty] { --gl-a: 40%; --gl-b: 30%; --gl-in: 22%; --wash-a: 10%; --wash-b: 7%; }      /* branches with no papers yet glow less */
+.tile[data-empty]::before { opacity: 0.6; }
+.stat4.st-papers { --g1: #7c5cff; --g2: #ff4fa3; } .stat4.st-subjects { --g1: #19d3ff; --g2: #7c5cff; }
+.stat4.st-depts { --g1: #ff4fa3; --g2: #ff8a3d; } .stat4.st-downloads { --g1: #b8ff5c; --g2: #19d3ff; }
+.pcard.ex-mse1 { --g1: #7c5cff; --g2: #19d3ff; } .pcard.ex-mse2 { --g1: #19d3ff; --g2: #7c5cff; } .pcard.ex-ese { --g1: #ff4fa3; --g2: #7c5cff; }
+.chip, .stack-chip { --g1: #7c5cff; --g2: #19d3ff; }
+.stack-chip { background: var(--bar); }                                          /* keeps its frosted glass */
+
+/* the glow needs room: the scrolling rows would cut it off at their edges */
+.hero-b > .chips { padding-top: 14px; padding-bottom: 18px; margin-top: 0; margin-bottom: -14px; }
+.pcards { padding-top: 28px; margin-top: -24px; padding-bottom: 40px; }
+
+/* search box and upload card: their flowing ring is brighter and they glow too */
+.search::before, .callout::before { padding: 2px; opacity: 1; }
+.search { box-shadow: var(--shadow), inset 0 0 22px -8px rgba(124, 92, 255, 0.45), 0 0 36px -6px rgba(124, 92, 255, 0.6), 0 0 54px -14px rgba(25, 211, 255, 0.5); }
+.callout { box-shadow: var(--card-edge), inset 0 0 26px -8px rgba(124, 92, 255, 0.45), 0 18px 46px -14px rgba(124, 92, 255, 0.72), 0 0 38px -6px rgba(255, 79, 163, 0.5); }
+:root[data-theme="light"] .search { box-shadow: var(--shadow), inset 0 0 18px -8px rgba(91, 61, 240, 0.25), 0 0 32px -8px rgba(91, 61, 240, 0.42), 0 0 48px -16px rgba(14, 165, 233, 0.36); }
+:root[data-theme="light"] .callout { box-shadow: var(--card-edge), inset 0 0 20px -8px rgba(91, 61, 240, 0.25), 0 18px 44px -16px rgba(91, 61, 240, 0.45), 0 0 34px -8px rgba(214, 31, 127, 0.32); }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .search { box-shadow: var(--shadow), inset 0 0 18px -8px rgba(91, 61, 240, 0.25), 0 0 32px -8px rgba(91, 61, 240, 0.42), 0 0 48px -16px rgba(14, 165, 233, 0.36); }
+  :root:not([data-theme]) .callout { box-shadow: var(--card-edge), inset 0 0 20px -8px rgba(91, 61, 240, 0.25), 0 18px 44px -16px rgba(91, 61, 240, 0.45), 0 0 34px -8px rgba(214, 31, 127, 0.32); }
+}
+
+/* header and bottom bar: a thin gradient line of light */
+.top::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; pointer-events: none; opacity: 0.85;
+  box-shadow: 0 0 14px rgba(124, 92, 255, 0.55);
+  background: linear-gradient(90deg, transparent, rgba(124, 92, 255, 0.9) 20%, rgba(25, 211, 255, 0.8) 50%, rgba(255, 79, 163, 0.9) 80%, transparent);
+}
+.tabbar::before {
+  content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 2px; pointer-events: none; opacity: 0.95;
+  background: linear-gradient(90deg, rgba(124, 92, 255, 0.95), rgba(25, 211, 255, 0.6), rgba(255, 79, 163, 0.95));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;
+}
+.tabbar { box-shadow: var(--card-edge), inset 0 0 22px -8px rgba(124, 92, 255, 0.4), 0 20px 40px -10px rgba(0, 0, 0, 0.6), 0 0 40px -8px rgba(124, 92, 255, 0.7); }
+:root[data-theme="light"] .tabbar { box-shadow: var(--card-edge), 0 18px 36px -14px rgba(30, 30, 90, 0.3), 0 0 28px -12px rgba(91, 61, 240, 0.35); }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) .tabbar { box-shadow: var(--card-edge), 0 18px 36px -14px rgba(30, 30, 90, 0.3), 0 0 28px -12px rgba(91, 61, 240, 0.35); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .search::before { animation: spin 14s linear infinite; }                     /* the search ring flows slowly all the time */
+  .search:focus-within::before { animation-duration: 5s; }
+}

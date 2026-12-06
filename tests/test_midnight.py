@@ -51,6 +51,16 @@ class HomeLayout(WebCase):
             body = re.sub(r'data-text="[^"]*"', "", self.c.get(path, follow_redirects=True).get_data(as_text=True))
             self.assertIsNone(EMOJI.search(body), path)        # share texts sent to WhatsApp may keep theirs
 
+    def test_cards_glow_all_the_time_in_their_own_colours(self):
+        css = open(os.path.join(os.path.dirname(__file__), "..", "static", "css", "midnight.css"), encoding="utf-8").read()
+        self.assertIn("--ring-w: 2px", css)                                  # the thick gradient edge
+        self.assertIn(".tile { --g1: var(--c1, #7c5cff); --g2: var(--c2, #ff4fa3); }", css)   # branch cards: the branch colours
+        self.assertIn(".pcard.ex-ese", css)                                  # paper cards: the exam colour
+        self.assertIn("inset 0 0 22px -8px", css)                            # the glow inside the edge
+        html = self.c.get("/").get_data(as_text=True)
+        self.assertIn("midnight.css", html)
+        self.assertNotIn('style="', html)                                     # still no inline styles (CSP)
+
     def test_no_stamp_opening_but_the_still_papers_stay(self):
         html = self.c.get("/").get_data(as_text=True)
         self.assertNotIn("stamp.js", html)                      # the flying MSE 1 / MSE 2 / ESE papers with the stamp are gone
